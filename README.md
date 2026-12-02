@@ -1,4 +1,6 @@
-# Re:verse Landing Studio
+# GxG-landings-engine
+
+## Re:verse Landing Studio
 
 Один шаблон + CSV с версиями → отдельные статические лендинги → один Vercel-проект с адресами `/v/<code>/`.
 
