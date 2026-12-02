@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>re:verse — Landing Studio</title>
+    <link rel="stylesheet" href="/studio/studio.css" />
+    <script src="/studio/studio.js" defer></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="/"
+        ><img
+          src="/assets/asset00.png"
+          width="118"
+          height="19"
+          alt="re:verse"
+        /><span>Landing Studio</span></a
+      >
+      <div class="header-right">
+        <span class="local-tag">Локальный редактор</span
+        ><button class="button ghost" id="settings-open">Настройки</button>
+      </div>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">ОДИН ДИЗАЙН · РАЗНЫЕ СЦЕНАРИИ</p>
+          <h1>Лендинг для каждой задачи.</h1>
+          <p class="muted">
+            Меняйте смысл. Сохраняйте дизайн. Публикуйте выбранные версии.
+          </p>
+        </div>
+        <div class="stats">
+          <strong id="version-count">—</strong
+          ><span>версий<br />одного шаблона</span>
+        </div>
+      </section>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Режим работы">
+          <button role="tab" aria-selected="true" data-tab="versions">
+            Версии</button
+          ><button role="tab" aria-selected="false" data-tab="editor">
+            Редактор</button
+          ><button role="tab" aria-selected="false" data-tab="template">
+            Шаблон
+          </button>
+        </div>
+        <div class="tools">
+          <button class="button ghost" id="import">Импорт CSV</button
+          ><button class="button ghost" id="export">Экспорт CSV</button
+          ><button class="button" id="add">Новая версия</button
+          ><input type="file" id="csv-file" accept=".csv,text/csv" hidden />
+        </div>
+      </div>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <div class="workspace">
+        <section class="main-panel">
+          <div id="versions-view">
+            <div class="table-head">
+              <label
+                ><input id="select-all" type="checkbox" /> Выбрать все
+                включённые</label
+              ><span class="muted" id="save-state">Сохранено в CSV</span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th><span class="sr-only">Выбор</span></th>
+                    <th>Версия / JTBD</th>
+                    <th>Заголовок</th>
+                    <th>Кампания</th>
+                    <th>Блоки</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="version-rows"></tbody>
+              </table>
+            </div>
+            <div class="table-note">
+              <span>Источник: reverse-jtbd.md</span
+              ><span>UTF-8 CSV · <span id="field-count">22</span> поля</span>
+            </div>
+          </div>
+          <div id="editor-view" hidden>
+            <div class="editor-top">
+              <div>
+                <p class="eyebrow">РЕДАКТИРОВАНИЕ ВЕРСИИ</p>
+                <h2 id="editor-name"></h2>
+              </div>
+              <select id="version-picker" aria-label="Выбрать версию"></select>
+            </div>
+            <div class="edit-tabs">
+              <button class="active" data-group="copy">Тексты</button
+              ><button data-group="media">Медиа</button
+              ><button data-group="blocks">Блоки</button
+              ><button data-group="seo">SEO и UTM</button>
+            </div>
+            <form id="editor-form"></form>
+            <div class="editor-actions">
+              <button class="button ghost" id="duplicate">Дублировать</button
+              ><button class="button danger" id="remove">Удалить версию</button>
+            </div>
+          </div>
+          <div id="template-view" hidden>
+            <div class="editor-top">
+              <div>
+                <p class="eyebrow">ОБЩИЙ ДЛЯ ВСЕХ ВЕРСИЙ</p>
+                <h2>Шаблон лендинга</h2>
+              </div>
+              <label class="button ghost" for="template-file"
+                >Загрузить HTML</label
+              ><input
+                id="template-file"
+                type="file"
+                accept=".html,text/html"
+                hidden
+              />
+            </div>
+            <p class="muted">
+              Переменные: <code>{{title}}</code>, <code>{{offer}}</code>.
+              Секции: <code>&lt;!-- block:hero --&gt;</code> …
+              <code>&lt;!-- /block:hero --&gt;</code>. HTML — доверенный код,
+              содержимое CSV экранируется.
+            </p>
+            <label class="sr-only" for="template-code">HTML-шаблон</label
+            ><textarea id="template-code" spellcheck="false"></textarea
+            ><button class="button" id="save-template">Сохранить шаблон</button>
+          </div>
+        </section>
+        <aside class="preview-panel">
+          <div class="preview-head">
+            <div>
+              <p class="eyebrow">ПРЕДПРОСМОТР</p>
+              <strong id="preview-name">—</strong>
+            </div>
+            <div class="device-toggle">
+              <button data-device="desktop" class="active" aria-label="Десктоп">
+                Desktop</button
+              ><button data-device="mobile" aria-label="Мобильный">
+                Mobile
+              </button>
+            </div>
+          </div>
+          <div class="browser-bar">
+            <span class="browser-icon">◉</span
+            ><span id="preview-path">/v/…/</span
+            ><button id="expand-preview" aria-label="Раскрыть предпросмотр">
+              ⤢
+            </button>
+          </div>
+          <div id="preview-stage">
+            <div id="preview-viewport">
+              <iframe
+                id="preview"
+                title="Предпросмотр выбранной версии"
+                sandbox="allow-scripts allow-forms"
+              ></iframe>
+            </div>
+          </div>
+          <p class="preview-caption">Предпросмотр не отправляет заявки.</p>
+        </aside>
+      </div>
+      <section class="release-bar">
+        <div class="selection-summary">
+          <strong
+            ><span id="selected-count">0</span>
+            <span id="selected-label">версий выбрано</span></strong
+          ><span class="muted" id="selected-codes">—</span>
+        </div>
+        <div class="release-actions">
+          <span id="dirty-badge" hidden>Есть изменения</span
+          ><button class="button ghost" id="save">Сохранить таблицу</button
+          ><button class="button secondary" id="build">Собрать</button
+          ><button class="button primary" id="deploy">Опубликовать</button>
+        </div>
+      </section>
+      <section class="history-section">
+        <div class="history-heading">
+          <h2>Сборки и публикации</h2>
+          <span class="muted"
+            >Выбранный набор заменяет набор в целевом окружении.</span
+          >
+        </div>
+        <div id="jobs">
+          <p class="empty-history">
+            Соберите версии, чтобы получить готовые страницы и ссылки.
+          </p>
+        </div>
+      </section>
+    </main>
+    <dialog id="settings-dialog">
+      <form id="settings-form">
+        <div class="dialog-head">
+          <h2>Настройки проекта</h2>
+          <button
+            type="button"
+            class="button ghost"
+            data-close="settings-dialog"
+            aria-label="Закрыть"
+          >
+            ✕
+          </button>
+        </div>
+        <p class="muted">Один Vercel-проект. Адрес каждой версии: /v/код/.</p>
+        <label
+          >Основной домен<input
+            name="baseUrl"
+            placeholder="https://example.com"
+            type="url"
+          /><small
+            >Пустое поле: noindex, без canonical. Заполните перед
+            production.</small
+          ></label
+        ><label
+          >Vercel Project ID<input
+            name="projectId"
+            placeholder="prj_…" /></label
+        ><label>Vercel Team ID<input name="orgId" placeholder="team_…" /></label
+        ><label
+          >Google Analytics 4<input
+            name="analyticsId"
+            placeholder="G-…"
+          /><small
+            >Необязательно. Подключается только после согласия
+            посетителя.</small
+          ></label
+        ><label
+          >PostHog Project API Key<input
+            name="posthogKey"
+            placeholder="phc_…"
+          /><small
+            >Необязательно. Публичный ключ проекта; события идут только после
+            согласия посетителя.</small
+          ></label
+        ><label
+          >PostHog Host<input
+            name="posthogHost"
+            placeholder="https://us.i.posthog.com"
+          /><small>EU-проект: https://eu.i.posthog.com</small></label
+        >
+        <label class="check-label"><input name="demoMode" type="checkbox" checked>Демонстрационный режим — не принимать заявки</label>
+        <p class="config-note" id="token-status"></p>
+        <p class="config-note">
+          Заявки: серверный LEAD_WEBHOOK_URL в Vercel. Без него опубликованная
+          форма покажет, что приём заявок не подключён.
+        </p>
+        <button class="button primary" type="submit">
+          Сохранить настройки
+        </button>
+      </form>
+    </dialog>
+    <dialog id="deploy-dialog">
+      <div class="dialog-head">
+        <h2>Публикация на Vercel</h2>
+        <button
+          class="button ghost"
+          data-close="deploy-dialog"
+          aria-label="Закрыть"
+        >
+          ✕
+        </button>
+      </div>
+      <p>Будет опубликован весь выбранный набор:</p>
+      <p id="deploy-selection" class="mono"></p>
+      <p class="config-note">
+        В этом окружении останутся только выбранные версии. Каждая получит адрес
+        /v/код/.
+      </p>
+      <label class="check-label"
+        ><input type="checkbox" id="production" /> Production — обновить
+        основной адрес проекта</label
+      >
+      <p class="muted">
+        По умолчанию создаётся отдельный Preview, основной сайт не меняется.
+      </p>
+      <button class="button primary" id="deploy-confirm">
+        Собрать и опубликовать
+      </button>
+    </dialog>
+  </body>
+</html>

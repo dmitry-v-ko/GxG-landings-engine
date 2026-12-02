@@ -1,0 +1,195 @@
+import { readFile, mkdir, writeFile, cp, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  parseCSV,
+  selectRows,
+  render,
+  hash,
+  escapeHTML,
+  validateSettings,
+} from "./engine.mjs";
+export async function readProject(root) {
+  const [csv, template, settingsText] = await Promise.all(
+    ["data/versions.csv", "templates/landing.html", "data/settings.json"].map(
+      (p) => readFile(join(root, p), "utf8"),
+    ),
+  );
+  const settings = validateSettings(JSON.parse(settingsText));
+  return {
+    rows: parseCSV(csv),
+    csv,
+    template,
+    settings,
+    revision: hash(csv),
+    templateRevision: hash(template),
+    settingsRevision: hash(settingsText),
+  };
+}
+export async function build({
+  root,
+  codes,
+  outputRoot = join(root, "builds"),
+}) {
+  const { rows, template, settings, csv } = await readProject(root);
+  const selected = selectRows(rows, codes);
+  const rendered = selected.map((r) => {
+    let html = render(template, r, settings);
+    if (!settings.baseUrl || settings.demoMode)
+      html = html
+        .replace(/<link\s+rel="canonical"\s+href=""\s*\/?>/g, "")
+        .replace(/<meta\s+property="og:url"\s+content=""\s*\/?>/g, "");
+    else
+      html = html.replace(
+        /(<meta property="og:image" content=")\//,
+        `$1${settings.baseUrl.replace(/\/$/, "")}/`,
+      );
+    return html;
+  });
+  const styles = await readFile(join(root, "public/landing.css"), "utf8");
+  const assets = new Set(
+    [
+      ...rendered.join("\n").matchAll(/\/assets\/([a-zA-Z0-9_./-]+)/g),
+      ...styles.matchAll(/\/assets\/([a-zA-Z0-9_./-]+)/g),
+    ].map((m) => m[1]),
+  );
+  for (const asset of assets) {
+    if (asset.split("/").some((s) => s === ".." || s === "."))
+      throw Error("Unsafe asset");
+    if (!(await stat(join(root, "public/assets", asset))).isFile())
+      throw Error("Missing asset " + asset);
+  }
+  const id =
+    new Date().toISOString().replace(/[:.]/g, "-") +
+    "-" +
+    randomUUID().slice(0, 8);
+  const directory = join(outputRoot, id);
+  await mkdir(directory, { recursive: true });
+  await Promise.all(
+    ["public/assets", "public/v", "api", "lib"].map((d) =>
+      mkdir(join(directory, d), { recursive: true }),
+    ),
+  );
+  for (const asset of assets) {
+    await mkdir(join(directory, "public/assets", asset, ".."), {
+      recursive: true,
+    });
+    await cp(
+      join(root, "public/assets", asset),
+      join(directory, "public/assets", asset),
+    );
+  }
+  await Promise.all(
+    ["landing.css", "landing.js"].map((f) =>
+      cp(join(root, "public", f), join(directory, "public", f)),
+    ),
+  );
+  for (let i = 0; i < selected.length; i++) {
+    await mkdir(join(directory, "public/v", selected[i].code));
+    await writeFile(
+      join(directory, "public/v", selected[i].code, "index.html"),
+      rendered[i],
+      { flag: "wx" },
+    );
+  }
+  await cp(
+    join(root, "src/subscribe.mjs"),
+    join(directory, "api/subscribe.mjs"),
+  );
+  await cp(join(root, "src/leads.mjs"), join(directory, "lib/leads.mjs"));
+  await writeFile(
+    join(directory, "lib/versions.json"),
+    JSON.stringify(
+      Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
+    ),
+  );
+  await writeFile(join(directory, "lib/runtime.json"), JSON.stringify({demoMode: settings.demoMode === true}));
+  const manifest = {
+    id,
+    createdAt: new Date().toISOString(),
+    templateHash: hash(template),
+    tableHash: hash(csv),
+    versions: selected.map((r) => ({
+      code: r.code,
+      name: r.name,
+      path: `/v/${r.code}/`,
+      campaign: r.utm_campaign,
+    })),
+    settings,
+  };
+  await writeFile(
+    join(directory, "manifest.json"),
+    JSON.stringify(manifest, null, 2),
+  );
+  await writeFile(
+    join(directory, "package.json"),
+    JSON.stringify({
+      private: true,
+      type: "module",
+      engines: { node: "22.x" },
+    }),
+  );
+  await writeFile(
+    join(directory, "vercel.json"),
+    JSON.stringify(
+      {
+        framework: null,
+        buildCommand: "",
+        installCommand: "",
+        outputDirectory: "public",
+        cleanUrls: true,
+        trailingSlash: true,
+        redirects: [
+          {
+            source: "/",
+            destination: `/v/${selected[0].code}/`,
+            permanent: false,
+          },
+        ],
+        headers: [
+          {
+            source: "/(.*)",
+            headers: [
+              { key: "X-Content-Type-Options", value: "nosniff" },
+              {
+                key: "Referrer-Policy",
+                value: "strict-origin-when-cross-origin",
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  );
+  await writeFile(
+    join(directory, "public/index.html"),
+    `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="robots" content="noindex"><title>re:verse</title><a href="/v/${selected[0].code}/">Открыть re:verse</a></html>`,
+  );
+  await writeFile(
+    join(directory, "public/404.html"),
+    '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Страница не найдена — re:verse</title><link rel="stylesheet" href="/landing.css"><main class="wrap section"><h1>Этой версии нет</h1><p>Она могла быть снята с публикации.</p><a class="button" href="/">На главную</a></main></html>',
+  );
+  const base = (settings.demoMode ? "" : settings.baseUrl || "").replace(/\/$/, "");
+  await writeFile(
+    join(directory, "public/robots.txt"),
+    base
+      ? `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`
+      : "User-agent: *\nDisallow: /\n",
+  );
+  await writeFile(
+    join(directory, "public/sitemap.xml"),
+    '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      (base
+        ? selected
+            .map(
+              (r) =>
+                `<url><loc>${escapeHTML(base + "/v/" + r.code + "/")}</loc></url>`,
+            )
+            .join("")
+        : "") +
+      "</urlset>",
+  );
+  return { id, directory, manifest };
+}

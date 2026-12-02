@@ -1,0 +1,11 @@
+node_modules/
+builds/
+state/
+.env
+.env.*
+!.env.example
+.vercel/
+reference/
+.DS_Store
+*.tmp
+docs/qa/*.json

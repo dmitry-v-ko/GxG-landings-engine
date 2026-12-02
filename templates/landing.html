@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{seo_title}}</title>
+    <meta name="description" content="{{seo_description}}" />
+    <meta name="robots" content="{{robots}}" />
+    <link rel="canonical" href="{{canonical}}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="{{seo_title}}" />
+    <meta property="og:description" content="{{seo_description}}" />
+    <meta property="og:image" content="{{hero_image}}" />
+    <meta property="og:url" content="{{canonical}}" />
+    <link rel="icon" href="/assets/asset00.png" />
+    <link rel="stylesheet" href="/landing.css" />
+    <script src="/landing.js" defer></script>
+  </head>
+  <body
+    data-version="{{code}}"
+    data-campaign="{{utm_campaign}}"
+    data-preview="{{preview}}"
+    data-analytics="{{analytics_id}}"
+    data-posthog-key="{{posthog_key}}"
+    data-posthog-host="{{posthog_host}}"
+  >
+    <a class="skip" href="#main">К содержанию</a>
+    <header class="nav">
+      <a href="#hero" aria-label="re:verse — начало"
+        ><img src="/assets/asset00.png" alt="re:verse" width="113" height="20"
+      /></a>
+      <nav aria-label="Основная навигация">
+        <a href="#how" data-nav-block="how">Как работает</a
+        ><a href="#control" data-nav-block="control">Ваш контроль</a
+        ><a href="#faq" data-nav-block="faq">Вопросы</a>
+      </nav>
+      <a class="button small" href="#closing" data-cta="nav">{{cta}}</a>
+    </header>
+    <main id="main">
+      <!-- block:hero -->
+      <section class="hero" id="hero">
+        <div class="film">
+          <img src="{{hero_image}}" alt="" fetchpriority="high" /><video
+            data-src="{{hero_video}}"
+            muted
+            loop
+            playsinline
+            preload="none"
+            aria-label="Атмосферное видео re:verse"
+            hidden
+          ></video>
+        </div>
+        <div class="scrim"></div>
+        <div class="wrap hero-content">
+          <div class="hero-copy">
+            <p class="eyebrow">{{eyebrow}}</p>
+            <h1>{{title}}</h1>
+            <p class="lead">{{offer}}</p>
+            <p class="promise">{{promise}}</p>
+            <button class="button" data-open="hero-form" data-cta="hero">
+              {{cta}}
+            </button>
+            <form id="hero-form" class="signup" hidden data-source="hero">
+              <label for="hero-email">Email для приглашения</label>
+              <div class="form-row">
+                <input
+                  id="hero-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="you@example.com"
+                  maxlength="254"
+                  required
+                /><button class="button" type="submit">Отправить</button>
+              </div>
+              <label class="consent"
+                ><input name="consent" type="checkbox" required /> Согласен на
+                обработку email для приглашения в бета-тест.</label
+              ><input
+                class="trap"
+                name="website"
+                tabindex="-1"
+                autocomplete="off"
+                aria-hidden="true"
+              />
+              <p class="form-status" role="status" aria-live="polite"></p>
+            </form>
+            <p class="micro">Закрытый бета-тест · Приглашение по email</p>
+          </div>
+        </div>
+        <button class="video-toggle" hidden type="button">Пауза видео</button>
+      </section>
+      <!-- /block:hero -->
+      <!-- block:time -->
+      <section class="time">
+        <div class="wrap narrow">
+          <p class="eyebrow">Меньше держать в голове</p>
+          <h2>Больше места<br />для самой жизни.</h2>
+          <p class="lead">{{offer}}</p>
+          <p class="accent">{{promise}}</p>
+        </div>
+      </section>
+      <!-- /block:time -->
+      <!-- block:how -->
+      <section class="wrap split section" id="how">
+        <div class="photo">
+          <img
+            src="{{section_image}}"
+            alt="Момент из жизни с re:verse"
+            width="680"
+            height="850"
+            loading="lazy"
+          />
+        </div>
+        <div>
+          <p class="eyebrow">{{name}}</p>
+          <h2>{{section_title}}</h2>
+          <p class="lead">{{section_body}}</p>
+          <div class="quiet-list">
+            <p>{{benefit_1}}</p>
+            <p>{{benefit_2}}</p>
+            <p>{{benefit_3}}</p>
+          </div>
+        </div>
+      </section>
+      <!-- /block:how -->
+      <!-- block:intent -->
+      <section class="intent">
+        <div class="wrap split section">
+          <div>
+            <p class="eyebrow">Своими словами</p>
+            <h2>Просто скажите,<br />что вам нужно.</h2>
+            <p class="lead">
+              re:verse помогает превратить запрос в понятный план: что сделать,
+              почему и как это повлияет на ваши деньги.
+            </p>
+            <blockquote>«{{example}}»</blockquote>
+            <p class="accent">Вы видите варианты. Вы решаете.</p>
+          </div>
+          <div class="phones">
+            <img
+              src="/assets/asset01.jpg"
+              alt="Пример интерфейса: вопрос ассистенту"
+              width="300"
+              height="650"
+              loading="lazy"
+            /><img
+              src="/assets/asset05.jpg"
+              alt="Пример интерфейса: ответ с расчётом"
+              width="300"
+              height="650"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+      <!-- /block:intent -->
+      <!-- block:benefits -->
+      <section class="wrap section">
+        <p class="eyebrow">Что становится проще</p>
+        <h2>{{section_title}}</h2>
+        <div class="benefits">
+          <article>
+            <span>Ясность</span>
+            <h3>{{benefit_1}}</h3>
+          </article>
+          <article>
+            <span>Подготовка</span>
+            <h3>{{benefit_2}}</h3>
+          </article>
+          <article>
+            <span>Следующий шаг</span>
+            <h3>{{benefit_3}}</h3>
+          </article>
+        </div>
+      </section>
+      <!-- /block:benefits -->
+      <!-- block:control -->
+      <section class="wrap split section" id="control">
+        <div>
+          <p class="eyebrow">Ваши деньги. Ваши решения.</p>
+          <h2>Контроль<br />остаётся у вас.</h2>
+          <p class="lead">
+            re:verse считает, объясняет и готовит варианты. Действия с деньгами
+            — только после вашего подтверждения или по заранее заданному вами
+            правилу.
+          </p>
+          <div class="quiet-list">
+            <p>Вы выбираете, сколько тратить и откладывать.</p>
+            <p>Вы можете делать переводы и входить в банк сами.</p>
+            <p>Без оценок ваших трат и обещаний доходности.</p>
+          </div>
+        </div>
+        <div class="single-phone">
+          <img
+            src="/assets/asset03.jpg"
+            width="300"
+            height="650"
+            alt="Пример интерфейса: информация о расходах"
+            loading="lazy"
+          />
+        </div>
+      </section>
+      <!-- /block:control -->
+      <!-- block:faq -->
+      <section class="wrap section faq" id="faq">
+        <p class="eyebrow">Вопросы и ответы</p>
+        <h2>Давайте проясним.</h2>
+        <details>
+          <summary>Ассистент сам двигает мои деньги?</summary>
+          <p>
+            Без вашего подтверждения или заранее заданного вами правила — нет.
+            Расчёт и подготовку можно делегировать, а решение остаётся за вами.
+          </p>
+        </details>
+        <details>
+          <summary>Это инвестиционный советник?</summary>
+          <p>
+            Нет. re:verse не выбирает ценные бумаги, не управляет портфелем и не
+            обещает доходность. Его задача — помочь с финансовыми планами и
+            повседневными делами.
+          </p>
+        </details>
+        <details>
+          <summary>Что я получу после заявки?</summary>
+          <p>
+            Вы оставите email для приглашения в закрытый бета-тест. Это заявка
+            на доступ, а не открытие финансового счёта. Доступность отдельных
+            функций зависит от стадии разработки.
+          </p>
+        </details>
+        <details>
+          <summary>Планирование решит нехватку денег?</summary>
+          <p>
+            Если дохода постоянно не хватает на базовые расходы, один
+            планировщик проблему не решит. Ассистент помогает увидеть картину и
+            варианты, без обещаний невозможного.
+          </p>
+        </details>
+      </section>
+      <!-- /block:faq -->
+      <!-- block:closing -->
+      <section class="closing" id="closing">
+        <div class="wrap narrow">
+          <p class="eyebrow">re:verse · private beta</p>
+          <h2>{{closing_title}}</h2>
+          <button class="button" data-open="closing-form" data-cta="closing">
+            {{cta}}
+          </button>
+          <form id="closing-form" class="signup" hidden data-source="closing">
+            <label for="closing-email">Email для приглашения</label>
+            <div class="form-row">
+              <input
+                id="closing-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                placeholder="you@example.com"
+                maxlength="254"
+                required
+              /><button class="button" type="submit">Отправить</button>
+            </div>
+            <label class="consent"
+              ><input name="consent" type="checkbox" required /> Согласен на
+              обработку email для приглашения в бета-тест.</label
+            ><input
+              class="trap"
+              name="website"
+              tabindex="-1"
+              autocomplete="off"
+              aria-hidden="true"
+            />
+            <p class="form-status" role="status" aria-live="polite"></p>
+          </form>
+          <p class="signature">Живите по своим правилам.</p>
+        </div>
+      </section>
+      <!-- /block:closing -->
+    </main>
+    <footer>
+      <img src="/assets/asset00.png" width="113" height="20" alt="re:verse" />
+      <p>AI-ассистент для вашей финансовой жизни.</p>
+      <span>© {{year}} re:verse · Private beta</span>
+    </footer>
+    <aside class="analytics-consent" hidden aria-label="Настройки аналитики">
+      <p>Разрешить анонимную аналитику посещений и нажатий?</p>
+      <button class="button small" data-analytics-choice="yes">Разрешить</button
+      ><button class="button secondary small" data-analytics-choice="no">
+        Отклонить
+      </button>
+    </aside>
+  </body>
+</html>

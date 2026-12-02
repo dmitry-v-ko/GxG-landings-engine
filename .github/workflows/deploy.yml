@@ -1,0 +1,49 @@
+name: Build landing versions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'data/**'
+      - 'templates/**'
+      - 'public/**'
+      - 'src/**'
+      - 'test/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: 'Version codes separated by commas; blank = enabled rows'
+        required: false
+        type: string
+      production:
+        description: 'Publish to production (baseUrl must be configured)'
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: reverse-landing-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.production && 'production' || 'preview' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run check
+      - name: Build and deploy selected versions
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERSION_CODES: ${{ inputs.versions }}
+          PRODUCTION: ${{ inputs.production }}
+        run: |
+          args=()
+          if [ -n "$VERSION_CODES" ]; then args+=(--versions "$VERSION_CODES"); fi
+          if [ "$PRODUCTION" = "true" ]; then args+=(--prod); fi
+          node src/cli.mjs deploy "${args[@]}"
