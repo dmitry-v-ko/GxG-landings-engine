@@ -49,6 +49,7 @@ export async function deploy(
   build,
   {
     production = false,
+    preview = false,
     token = process.env.VERCEL_TOKEN,
     onProgress = () => {},
   } = {},
@@ -81,6 +82,9 @@ export async function deploy(
   );
   if (project.id !== projectId || project.accountId !== orgId)
     throw Error("Vercel project/team mismatch");
+  // Vercel promotes a target-less first deployment to production.
+  if (preview && !project.targets?.production)
+    throw Error("Preview запрещён: у проекта ещё нет production-деплоя, Vercel опубликует его как production");
   onProgress("Загрузка файлов");
   const files = await deploymentFiles(build.directory);
   for (const file of files)
@@ -100,7 +104,8 @@ export async function deploy(
       name: project.name,
       project: projectId,
       files: files.map(({ file, sha, size }) => ({ file, sha, size })),
-      target: production ? "production" : "staging",
+      // Staging moves the shared public alias; a target-less preview gets only its own URL.
+      target: preview ? undefined : production ? "production" : "staging",
       projectSettings: {
         framework: null,
         outputDirectory: "public",
