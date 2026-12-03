@@ -21,7 +21,7 @@ import {
   BLOCKS,
 } from "./engine.mjs";
 import { build, readProject } from "./build.mjs";
-import { deploy } from "./deploy.mjs";
+import { deploy, vercelIds } from "./deploy.mjs";
 import { validateLead } from "./leads.mjs";
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const mime = {
@@ -158,7 +158,7 @@ export async function startServer({
             ...p,
             fields: FIELDS,
             blocks: BLOCKS,
-            deployReady: Boolean(process.env.VERCEL_TOKEN),
+            deployReady: Boolean(process.env.VERCEL_TOKEN && process.env.VERCEL_PROJECT_ID && process.env.VERCEL_ORG_ID),
             latest,
           });
         }
@@ -207,7 +207,7 @@ export async function startServer({
         if (url.pathname === "/api/settings") {
           busy = true;
           try {
-            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "projectId", "orgId", "demoMode"];
+            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "demoMode"];
             if (Object.keys(body.settings).some((k) => !allowed.includes(k)))
               throw Error("Неизвестная настройка");
             validateSettings(body.settings);
@@ -246,6 +246,7 @@ export async function startServer({
             throw Error(
               "Задайте VERCEL_TOKEN в окружении запуска и перезапустите редактор",
             );
+          if (url.pathname === "/api/deploy") vercelIds();
           busy = true;
           try {
             const p = await readProject(root);

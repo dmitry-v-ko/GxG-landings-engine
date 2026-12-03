@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 const mod = await import("../src/deploy.mjs").catch(() => ({}));
+const ids = { projectId: "prj_test", orgId: "team_test" };
 test("deploy polls until ready and does not confuse build failure with success", async () => {
   assert.equal(typeof mod.waitForDeployment, "function");
   let n = 0;
@@ -46,9 +47,9 @@ test("default deploy explicitly requests staging and keeps secrets out of files"
     {
       id: "test-build",
       directory,
-      manifest: { settings: { projectId: "prj_test", orgId: "team_test" } },
+      manifest: { settings: {} },
     },
-    { token: "fake-test-token" },
+    { token: "fake-test-token", ids },
   );
   assert.equal(requestBody.target, "staging");
   assert.equal(result.state, "READY");
@@ -86,9 +87,9 @@ for (const hasProduction of [true, false])
       {
         id: "test-build",
         directory,
-        manifest: { settings: { projectId: "prj_test", orgId: "team_test" } },
+        manifest: { settings: {} },
       },
-      { token: "fake-test-token", preview: true },
+      { token: "fake-test-token", ids, preview: true },
     );
     if (hasProduction) {
       await run;
@@ -98,3 +99,16 @@ for (const hasProduction of [true, false])
       assert.equal(requestBody, undefined);
     }
   });
+test("deploy takes Vercel IDs from the environment and names the missing variable", () => {
+  const env = { VERCEL_PROJECT_ID: ids.projectId, VERCEL_ORG_ID: ids.orgId };
+  assert.deepEqual(mod.vercelIds(env), ids);
+  for (const name of Object.keys(env)) {
+    assert.throws(() => mod.vercelIds({ ...env, [name]: "" }), new RegExp("Не задан " + name));
+    assert.throws(() => mod.vercelIds({ ...env, [name]: "bad" }), new RegExp("формат " + name));
+  }
+});
+test("settings with Vercel IDs are rejected so they cannot be committed again", async () => {
+  const { validateSettings } = await import("../src/engine.mjs");
+  for (const key of ["projectId", "orgId"])
+    assert.throws(() => validateSettings({ [key]: ids[key] }), /VERCEL_PROJECT_ID/);
+});
