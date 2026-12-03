@@ -11,5 +11,5 @@ const source=[
 ];
 const rows=source.map(([code,name,title,offer,promise,section_title,section_body,example,benefit_1,benefit_2,benefit_3,closing_title],i)=>({enabled:'true',code,name,eyebrow:'AI-ассистент для финансов · private beta',title,offer,promise,cta:'Вступить в бета-тест',utm_campaign:'reverse_'+code,hero_image:'/assets/asset04.jpg',hero_video:'',section_image:'/assets/asset06.jpg',blocks:i%2?'hero|how|intent|benefits|control|faq|closing':'hero|time|how|intent|benefits|control|faq|closing',section_title,section_body,example,benefit_1,benefit_2,benefit_3,closing_title,seo_title:name+' — re:verse',seo_description:offer}));
 await writeFile('data/versions.csv','\uFEFF'+toCSV(rows),{flag:'wx'});
-await writeFile('data/settings.json',JSON.stringify({baseUrl:'',analyticsId:'',projectId:'',orgId:'team_iQPYv8IY7Ydn3VuT6EZlagWA'},null,2),{flag:'wx'});
+await writeFile('data/settings.json',JSON.stringify({baseUrl:'',analyticsId:''},null,2),{flag:'wx'});
 await cp('reference/public/assets','public/assets',{recursive:true,errorOnExist:true,force:false});

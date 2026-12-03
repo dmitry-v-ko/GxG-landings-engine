@@ -253,11 +253,7 @@ export function validateSettings(s) {
     if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.hash || u.username || u.password)
       throw Error("posthogHost: HTTPS origin без пути");
   }
-  for (const [k, prefix] of [
-    ["projectId", "prj_"],
-    ["orgId", "team_"],
-  ])
-    if (s[k] && !new RegExp("^" + prefix + "[A-Za-z0-9]+$").test(s[k]))
-      throw Error("Неверный " + k);
+  if (s.projectId || s.orgId)
+    throw Error("Уберите projectId и orgId из data/settings.json: ID Vercel задаются в VERCEL_PROJECT_ID и VERCEL_ORG_ID");
   return s;
 }

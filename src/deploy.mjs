@@ -1,6 +1,18 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+export function vercelIds(env = process.env) {
+  const ids = { projectId: env.VERCEL_PROJECT_ID, orgId: env.VERCEL_ORG_ID };
+  for (const [name, value, pattern] of [
+    ["VERCEL_PROJECT_ID", ids.projectId, /^prj_[A-Za-z0-9]+$/],
+    ["VERCEL_ORG_ID", ids.orgId, /^team_[A-Za-z0-9]+$/],
+  ]) {
+    if (!value)
+      throw Error(`Не задан ${name}: добавьте его в .env, а для GitHub Actions — в secrets environment`);
+    if (!pattern.test(value)) throw Error("Неверный формат " + name);
+  }
+  return ids;
+}
 export async function deploymentFiles(directory) {
   const files = [];
   async function walk(relative = "") {
@@ -51,12 +63,12 @@ export async function deploy(
     production = false,
     preview = false,
     token = process.env.VERCEL_TOKEN,
+    ids = vercelIds(),
     onProgress = () => {},
   } = {},
 ) {
-  const { projectId, orgId, baseUrl } = build.manifest.settings;
-  if (!projectId || !orgId)
-    throw Error("Укажите projectId и orgId в настройках");
+  const { projectId, orgId } = ids;
+  const { baseUrl } = build.manifest.settings;
   if (!token)
     throw Error(
       "Для автономного деплоя задайте VERCEL_TOKEN в окружении запуска конструктора. Не вставляйте токен в таблицу.",

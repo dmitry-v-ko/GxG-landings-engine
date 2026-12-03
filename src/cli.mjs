@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { readProject, build } from "./build.mjs";
 import { validateRows } from "./engine.mjs";
-import { deploy } from "./deploy.mjs";
+import { deploy, vercelIds } from "./deploy.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const args = process.argv.slice(2),
   command = args.shift() || "help";
@@ -25,6 +25,7 @@ try {
     validateRows(p.rows);
     console.log(`Проверено версий: ${p.rows.length}`);
   } else if (command === "build" || command === "deploy") {
+    if (command === "deploy") vercelIds();
     const result = await build({ root, codes });
     console.log(
       JSON.stringify(
