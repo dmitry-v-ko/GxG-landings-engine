@@ -371,6 +371,15 @@ footer {
 footer p {
   margin: 0;
 }
+.footer-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .signup {
   max-width: 540px;
   text-align: left;

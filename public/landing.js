@@ -2,8 +2,12 @@
   const body = document.body,
     version = body.dataset.version,
     campaign = body.dataset.campaign,
-    preview = body.dataset.preview === "true";
-  const utm = {};
+    preview = body.dataset.preview === "true",
+    demo = body.dataset.demo === "true",
+    design = body.dataset.design,
+    environment = body.dataset.environment;
+  const utm = {},
+    safeUtm = {};
   const params = new URLSearchParams(location.search);
   for (const k of [
     "utm_source",
@@ -12,21 +16,41 @@
     "utm_content",
     "utm_term",
   ])
-    if (params.has(k)) utm[k] = params.get(k).slice(0, 150);
+    if (params.has(k)) {
+      utm[k] = params.get(k).slice(0, 150);
+      // Links can carry an email or other personal text: such values never reach analytics.
+      if (/^[\p{L}\p{N} _.|:-]{1,100}$/u.test(params.get(k)))
+        safeUtm[k] = params.get(k);
+    }
   const analyticsId = body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;
-  const phValid = /^phc_[A-Za-z0-9]+$/.test(phKey || "") && !!phHost;
+  const phValid =
+    /^phc_[A-Za-z0-9]+$/.test(phKey || "") &&
+    !!phHost &&
+    ["staging", "production"].includes(environment) &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const gaValid = /^G-[A-Z0-9]+$/.test(analyticsId || "");
+  const consentBox = document.querySelector(".analytics-consent"),
+    consentSettings = document.querySelector("[data-analytics-settings]");
+  let referrerHost = "direct";
+  try {
+    referrerHost = new URL(document.referrer).hostname || "direct";
+  } catch {}
   let analytics = false,
     posthog = false,
     viewSent = false;
+  let phMemoryId;
   const phId = () => {
-    let id;
+    if (phMemoryId) return phMemoryId;
     try {
-      id = localStorage.getItem("reverse-ph-id");
-      if (!id) localStorage.setItem("reverse-ph-id", (id = crypto.randomUUID()));
+      phMemoryId = localStorage.getItem("reverse-ph-id");
     } catch {}
-    return id || crypto.randomUUID();
+    phMemoryId ||= crypto.randomUUID();
+    try {
+      localStorage.setItem("reverse-ph-id", phMemoryId);
+    } catch {}
+    return phMemoryId;
   };
   const phCapture = (event, props) => {
     try {
@@ -39,24 +63,31 @@
           event,
           distinct_id: phId(),
           properties: {
+            ...safeUtm,
             ...props,
-            ...utm,
+            variant_id: version + "." + design,
+            design_variant: design,
+            environment,
+            build_id: body.dataset.build,
+            referrer_host: referrerHost,
+            device_type: innerWidth < 768 ? "mobile" : "desktop",
             $current_url: location.origin + location.pathname,
             $lib: "reverse-landing",
             $process_person_profile: false,
+            $geoip_disable: true,
           },
           timestamp: new Date().toISOString(),
         }),
       }).catch(() => {});
     } catch {}
   };
-  const track = (event, source = "") => {
+  const track = (event, source = "", extra = {}) => {
     const payload = { event, version, campaign, source };
     window.dispatchEvent(
       new CustomEvent("reverse:analytics", { detail: payload }),
     );
     if (analytics) window.gtag("event", event, { version, campaign, source });
-    if (posthog) phCapture(event, { version, campaign, source });
+    if (posthog) phCapture(event, { version, campaign, source, ...extra });
   };
   const sendView = () => {
     if (!viewSent) {
@@ -69,8 +100,10 @@
     posthog = true;
   };
   const enableAnalytics = () => {
-    if (analytics || preview || !/^G-[A-Z0-9]+$/.test(analyticsId)) return;
+    if (analytics || preview || !gaValid) return;
     analytics = true;
+    window["ga-disable-" + analyticsId] = false;
+    if (window.gtag) return;
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () {
       window.dataLayer.push(arguments);
@@ -95,22 +128,36 @@
     enablePosthog();
     if (analytics || posthog) sendView();
   };
-  if ((analyticsId || phValid) && !preview) {
+  const disableAll = () => {
+    analytics = posthog = false;
+    if (gaValid) window["ga-disable-" + analyticsId] = true;
+    phMemoryId = undefined;
+    try {
+      localStorage.removeItem("reverse-ph-id");
+    } catch {}
+  };
+  if ((gaValid || phValid) && !preview) {
+    consentSettings.hidden = false;
+    consentBox.querySelector("[data-consent-ga]").hidden = !gaValid;
     let consent;
     try {
       consent = localStorage.getItem("reverse-analytics");
     } catch {}
     if (consent === "yes") enableAll();
-    else if (consent !== "no")
-      document.querySelector(".analytics-consent").hidden = false;
+    else if (consent !== "no") consentBox.hidden = false;
   }
+  consentSettings?.addEventListener("click", () => {
+    consentBox.hidden = false;
+    consentBox.querySelector("button").focus();
+  });
   document.querySelectorAll("[data-analytics-choice]").forEach((b) =>
     b.addEventListener("click", () => {
       try {
         localStorage.setItem("reverse-analytics", b.dataset.analyticsChoice);
       } catch {}
-      document.querySelector(".analytics-consent").hidden = true;
+      consentBox.hidden = true;
       if (b.dataset.analyticsChoice === "yes") enableAll();
+      else disableAll();
     }),
   );
   document.querySelectorAll("[data-nav-block]").forEach((a) => {
@@ -137,9 +184,12 @@
       )
         return;
       const status = form.querySelector(".form-status");
-      if (preview) {
+      if (preview || demo) {
         status.textContent =
           "Демонстрация: приём заявок пока не включён. Email никуда не отправлен.";
+        track("lead_failed", form.dataset.source, {
+          failure_reason: "demo_mode",
+        });
         return;
       }
       const button = form.querySelector("button[type=submit]");
@@ -172,6 +222,17 @@
         form.querySelector(".consent").hidden = true;
         track("lead_submitted", form.dataset.source);
       } catch (err) {
+        track("lead_failed", form.dataset.source, {
+          failure_reason: [
+            "demo_mode",
+            "receiver_not_configured",
+            "delivery_failed",
+          ].includes(err.message)
+            ? err.message
+            : ["TypeError", "TimeoutError", "AbortError"].includes(err.name)
+              ? "network"
+              : "other",
+        });
         status.textContent =
           err.message === "receiver_not_configured"
             ? "Приём заявок пока не подключён. Пожалуйста, вернитесь позже."

@@ -20,6 +20,10 @@
     data-version="{{code}}"
     data-campaign="{{utm_campaign}}"
     data-preview="{{preview}}"
+    data-demo="{{demo}}"
+    data-environment="{{environment}}"
+    data-build="{{build_id}}"
+    data-design="{{design_variant}}"
     data-analytics="{{analytics_id}}"
     data-posthog-key="{{posthog_key}}"
     data-posthog-host="{{posthog_host}}"
@@ -281,9 +285,17 @@
       <img src="/assets/asset00.png" width="113" height="20" alt="re:verse" />
       <p>AI-ассистент для вашей финансовой жизни.</p>
       <span>© {{year}} re:verse · Private beta</span>
+      <button type="button" class="footer-link" data-analytics-settings hidden>
+        Настройки аналитики
+      </button>
     </footer>
     <aside class="analytics-consent" hidden aria-label="Настройки аналитики">
-      <p>Разрешить анонимную аналитику посещений и нажатий?</p>
+      <p>
+        Разрешить статистику посещений и нажатий? Мы используем PostHog (серверы
+        в ЕС) и случайный номер браузера, без email.<span data-consent-ga hidden>
+          Также используем Google Analytics.</span
+        >
+      </p>
       <button class="button small" data-analytics-choice="yes">Разрешить</button
       ><button class="button secondary small" data-analytics-choice="no">
         Отклонить

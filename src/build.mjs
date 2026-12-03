@@ -9,6 +9,7 @@ import {
   escapeHTML,
   validateSettings,
 } from "./engine.mjs";
+import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 export async function readProject(root) {
   const [csv, template, settingsText] = await Promise.all(
     ["data/versions.csv", "templates/landing.html", "data/settings.json"].map(
@@ -30,11 +31,23 @@ export async function build({
   root,
   codes,
   outputRoot = join(root, "builds"),
+  target = "local",
+  env = process.env,
 }) {
+  if (!["local", "staging", "production"].includes(target))
+    throw Error("Неизвестное окружение " + target);
   const { rows, template, settings, csv } = await readProject(root);
   const selected = selectRows(rows, codes);
+  const tracked = validateSettings({
+    ...settings,
+    posthogKey: await resolvePosthogKey({ settings, target, env }),
+  });
+  const id =
+    new Date().toISOString().replace(/[:.]/g, "-") +
+    "-" +
+    randomUUID().slice(0, 8);
   const rendered = selected.map((r) => {
-    let html = render(template, r, settings);
+    let html = render(template, r, tracked, { target, buildId: id });
     if (!settings.baseUrl || settings.demoMode)
       html = html
         .replace(/<link\s+rel="canonical"\s+href=""\s*\/?>/g, "")
@@ -46,6 +59,10 @@ export async function build({
       );
     return html;
   });
+  const warnings = assertTracking(
+    selected.map((row, i) => ({ row, html: rendered[i] })),
+    { settings: tracked, target },
+  );
   const styles = await readFile(join(root, "public/landing.css"), "utf8");
   const assets = new Set(
     [
@@ -59,10 +76,6 @@ export async function build({
     if (!(await stat(join(root, "public/assets", asset))).isFile())
       throw Error("Missing asset " + asset);
   }
-  const id =
-    new Date().toISOString().replace(/[:.]/g, "-") +
-    "-" +
-    randomUUID().slice(0, 8);
   const directory = join(outputRoot, id);
   await mkdir(directory, { recursive: true });
   await Promise.all(
@@ -107,6 +120,8 @@ export async function build({
   const manifest = {
     id,
     createdAt: new Date().toISOString(),
+    target,
+    analytics: { status: tracked.posthogKey ? "tracked" : "no_key", warnings },
     templateHash: hash(template),
     tableHash: hash(csv),
     versions: selected.map((r) => ({

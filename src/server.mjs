@@ -21,6 +21,7 @@ import {
   BLOCKS,
 } from "./engine.mjs";
 import { build, readProject } from "./build.mjs";
+import { assertTracking } from "./analytics.mjs";
 import { deploy } from "./deploy.mjs";
 import { validateLead } from "./leads.mjs";
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -207,7 +208,7 @@ export async function startServer({
         if (url.pathname === "/api/settings") {
           busy = true;
           try {
-            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "projectId", "orgId", "demoMode"];
+            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "designVariant", "projectId", "orgId", "demoMode"];
             if (Object.keys(body.settings).some((k) => !allowed.includes(k)))
               throw Error("Неизвестная настройка");
             validateSettings(body.settings);
@@ -230,7 +231,13 @@ export async function startServer({
             )
               throw Error("Шаблон слишком большой");
             const p = await readProject(root);
-            for (const r of p.rows) render(body.template, r, p.settings);
+            assertTracking(
+              p.rows.map((row) => ({
+                row,
+                html: render(body.template, row, p.settings),
+              })),
+              { settings: p.settings, target: "local" },
+            );
             const revision = await save(
               join(root, "templates/landing.html"),
               body.template,
@@ -270,7 +277,16 @@ export async function startServer({
           send(res, 202, job);
           (async () => {
             try {
-              const result = await build({ root, codes: body.codes });
+              const result = await build({
+                root,
+                codes: body.codes,
+                target:
+                  url.pathname !== "/api/deploy"
+                    ? "local"
+                    : body.production === true
+                      ? "production"
+                      : "staging",
+              });
               latest = { id: result.id, manifest: result.manifest };
               job.buildId = result.id;
               job.paths = result.manifest.versions.map(
@@ -290,6 +306,8 @@ export async function startServer({
               job.message = job.url
                 ? "Опубликовано на Vercel"
                 : "Сборка готова";
+              for (const warning of result.manifest.analytics.warnings)
+                job.message += ". Внимание: " + warning;
               await appendFile(
                 join(root, "state/history.jsonl"),
                 JSON.stringify(job) + "\n",

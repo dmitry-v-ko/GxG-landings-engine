@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFile } from "node:fs/promises";
+const script = await readFile("public/landing.js", "utf8");
+const tick = () => new Promise((r) => setImmediate(r));
+
+// Minimal browser: only what landing.js touches.
+function open({
+  data = {},
+  query = "",
+  hostname = "landing.example",
+  stored = {},
+  storage = true,
+  referrer = "https://news.example/private?email=a@b.c",
+  subscribe = async () => Response.json({ ok: true }),
+} = {}) {
+  const requests = [];
+  const element = (dataset = {}) => {
+    const listeners = {};
+    return {
+      dataset,
+      hidden: true,
+      textContent: "",
+      focus() {},
+      addEventListener: (type, fn) => (listeners[type] = fn),
+      fire: (type) => listeners[type]({ preventDefault() {} }),
+      querySelector: () => element(),
+    };
+  };
+  const consent = element(),
+    settings = element(),
+    yes = element({ analyticsChoice: "yes" }),
+    no = element({ analyticsChoice: "no" }),
+    cta = element({ cta: "hero" }),
+    form = Object.assign(element({ source: "hero" }), {
+      reportValidity: () => true,
+      elements: {
+        email: { value: "person@example.com" },
+        consent: { checked: true },
+        website: { value: "" },
+      },
+    });
+  const store = new Map(Object.entries(stored));
+  const blocked = () => {
+    throw Error("blocked");
+  };
+  const context = vm.createContext({
+    document: {
+      referrer,
+      body: {
+        dataset: {
+          version: "budget",
+          campaign: "reverse_budget",
+          preview: "false",
+          demo: "false",
+          environment: "staging",
+          build: "build-1",
+          design: "a",
+          analytics: "",
+          posthogKey: "phc_test",
+          posthogHost: "https://eu.i.posthog.com",
+          ...data,
+        },
+      },
+      querySelector: (s) =>
+        ({ ".analytics-consent": consent, "[data-analytics-settings]": settings })[s] ?? null,
+      querySelectorAll: (s) =>
+        ({ "[data-analytics-choice]": [yes, no], "[data-cta]": [cta], ".signup": [form] })[s] ?? [],
+    },
+    location: { hostname, search: query, origin: "https://" + hostname, pathname: "/v/budget/" },
+    localStorage: {
+      getItem: storage ? (k) => store.get(k) ?? null : blocked,
+      setItem: storage ? (k, v) => store.set(k, v) : blocked,
+      removeItem: storage ? (k) => store.delete(k) : blocked,
+    },
+    fetch: async (url, options) => {
+      requests.push({ url, body: JSON.parse(options.body) });
+      return url === "/api/subscribe" ? subscribe() : Response.json({});
+    },
+    crypto,
+    URL,
+    URLSearchParams,
+    AbortSignal,
+    innerWidth: 390,
+    matchMedia: () => ({ matches: true }),
+    CustomEvent: class {},
+    dispatchEvent() {},
+  });
+  context.window = context;
+  vm.runInContext(script, context);
+  return {
+    consent, settings, yes, no, cta, form, store, requests,
+    events: () => requests.filter((r) => r.url !== "/api/subscribe").map((r) => r.body),
+  };
+}
+
+test("accepted visitor sends exactly the documented fields to the EU host", () => {
+  const p = open({ query: "?utm_source=tg&utm_content=person@example.com&utm_term=a%2Bb" });
+  assert.equal(p.consent.hidden, false);
+  assert.equal(p.requests.length, 0);
+  p.yes.fire("click");
+  p.cta.fire("click");
+  const [view, click] = p.events();
+  assert.equal(p.requests[0].url, "https://eu.i.posthog.com/i/v0/e/");
+  assert.deepEqual([view.event, click.event], ["landing_view", "cta_click"]);
+  assert.equal(view.distinct_id, click.distinct_id);
+  assert.deepEqual(click.properties, {
+    utm_source: "tg",
+    version: "budget",
+    campaign: "reverse_budget",
+    source: "hero",
+    variant_id: "budget.a",
+    design_variant: "a",
+    environment: "staging",
+    build_id: "build-1",
+    referrer_host: "news.example",
+    device_type: "mobile",
+    $current_url: "https://landing.example/v/budget/",
+    $lib: "reverse-landing",
+    $process_person_profile: false,
+    $geoip_disable: true,
+  });
+  assert.ok(!JSON.stringify(p.requests).includes("@"));
+});
+test("nothing is sent or stored without acceptance, a key or a published page", () => {
+  for (const [name, options, act] of [
+    ["no answer", {}],
+    ["refusal", {}, (p) => p.no.fire("click")],
+    ["earlier refusal", { stored: { "reverse-analytics": "no" } }],
+    ["studio preview", { data: { preview: "true" } }, (p) => p.yes.fire("click")],
+    ["local build", { data: { environment: "local" } }, (p) => p.yes.fire("click")],
+    ["localhost", { hostname: "127.0.0.1" }, (p) => p.yes.fire("click")],
+    ["no key", { data: { posthogKey: "" } }, (p) => p.yes.fire("click")],
+  ]) {
+    const p = open(options);
+    act?.(p);
+    p.cta.fire("click");
+    assert.equal(p.requests.length, 0, name);
+    assert.ok(!p.store.has("reverse-ph-id"), name);
+  }
+});
+test("withdrawal stops sending and deletes the browser ID", () => {
+  const p = open({ stored: { "reverse-analytics": "yes" } });
+  assert.equal(p.events().length, 1);
+  assert.ok(p.store.has("reverse-ph-id"));
+  assert.equal(p.settings.hidden, false);
+  p.settings.fire("click");
+  assert.equal(p.consent.hidden, false);
+  p.no.fire("click");
+  p.cta.fire("click");
+  assert.equal(p.events().length, 1);
+  assert.ok(!p.store.has("reverse-ph-id"));
+  assert.equal(p.store.get("reverse-analytics"), "no");
+});
+test("blocked storage keeps one ID per page", () => {
+  const p = open({ storage: false });
+  p.yes.fire("click");
+  p.cta.fire("click");
+  assert.equal(new Set(p.events().map((e) => e.distinct_id)).size, 1);
+});
+test("demo pages measure visits but never call the lead endpoint", async () => {
+  const p = open({ data: { demo: "true" }, stored: { "reverse-analytics": "yes" } });
+  await p.form.fire("submit");
+  assert.ok(!p.requests.some((r) => r.url === "/api/subscribe"));
+  assert.deepEqual(p.events().map((e) => e.event), ["landing_view", "lead_failed"]);
+  assert.equal(p.events()[1].properties.failure_reason, "demo_mode");
+  assert.ok(!JSON.stringify(p.requests).includes("person@"));
+});
+test("lead events carry no email and only known failure reasons", async () => {
+  for (const [subscribe, event, reason] of [
+    [async () => Response.json({ ok: true }), "lead_submitted", undefined],
+    [async () => Response.json({ error: "delivery_failed" }, { status: 502 }), "lead_failed", "delivery_failed"],
+    [async () => Response.json({ error: "person@example.com" }, { status: 400 }), "lead_failed", "other"],
+    [async () => { throw new TypeError("person@example.com"); }, "lead_failed", "network"],
+  ]) {
+    const p = open({ stored: { "reverse-analytics": "yes" }, subscribe });
+    await p.form.fire("submit");
+    await tick();
+    const last = p.events().at(-1);
+    assert.equal(last.event, event);
+    assert.equal(last.properties.failure_reason, reason);
+    assert.ok(!JSON.stringify(p.events()).includes("@"));
+  }
+});
