@@ -10,6 +10,6 @@ export async function fixtureRoot(){
  const base=Object.fromEntries(FIELDS.map(k=>[k,'Test copy']));
  Object.assign(base,{enabled:'true',title:'Знайте свой остаток',hero_image:'/assets/asset04.jpg',hero_video:'',section_image:'/assets/asset06.jpg',blocks:'hero|how|closing'});
  await writeFile(join(root,'data/versions.csv'),toCSV(['budget','goals','admin'].map(code=>({...base,code,utm_campaign:'reverse_'+code}))));
- await writeFile(join(root,'data/settings.json'),JSON.stringify({baseUrl:'',analyticsId:'',projectId:'',orgId:'',demoMode:true}));
+ await writeFile(join(root,'data/settings.json'),JSON.stringify({baseUrl:'',analyticsId:'',demoMode:true}));
  return root;
 }
