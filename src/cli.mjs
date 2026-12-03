@@ -8,7 +8,7 @@ const args = process.argv.slice(2),
   command = args.shift() || "help";
 const codesIndex = args.indexOf("--versions"),
   codes = codesIndex >= 0 ? args[codesIndex + 1]?.split(",") : undefined;
-const allowed = new Set(["--versions", "--prod"]);
+const allowed = new Set(["--versions", "--prod", "--preview"]);
 try {
   for (let i = 0; i < args.length; i++) {
     if (!allowed.has(args[i])) throw Error("Неизвестный аргумент " + args[i]);
@@ -18,6 +18,8 @@ try {
       i++;
     }
   }
+  if (args.includes("--prod") && args.includes("--preview"))
+    throw Error("--prod и --preview нельзя указывать вместе");
   if (command === "validate") {
     const p = await readProject(root);
     validateRows(p.rows);
@@ -40,6 +42,7 @@ try {
         JSON.stringify(
           await deploy(result, {
             production: args.includes("--prod"),
+            preview: args.includes("--preview"),
             onProgress: console.log,
           }),
           null,
@@ -48,7 +51,7 @@ try {
       );
   } else if (command === "help")
     console.log(
-      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod]\nБез --versions собираются все строки enabled=true.",
+      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod | --preview]\nБез --versions собираются все строки enabled=true.",
     );
   else throw Error("Неизвестная команда " + command);
 } catch (e) {
