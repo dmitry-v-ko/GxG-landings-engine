@@ -193,6 +193,7 @@ h2 {
 }
 .hero-copy .button::after,
 .closing .button::after {
+  content: "→";
   content: "→" / "";
   margin-left: 0.28em;
 }
@@ -547,6 +548,7 @@ h2 {
 }
 .quiet-list p::before {
   counter-increment: row;
+  content: counter(row, decimal-leading-zero);
   content: counter(row, decimal-leading-zero) / "";
   flex: 0 0 32px;
   color: var(--accent);
@@ -576,7 +578,7 @@ h2 {
   line-height: 1.3;
 }
 
-/* Intent: the request as a row, two devices */
+/* Intent: two large product screens, the request and what comes back */
 .intent {
   background: linear-gradient(
     180deg,
@@ -587,68 +589,69 @@ h2 {
     #070c10 100%
   );
 }
-.intent .split {
-  gap: clamp(48px, 5vw, 64px);
+.intent-copy {
+  max-width: 720px;
+  margin-bottom: clamp(40px, 5vw, 64px);
 }
 .intent h2 {
   font-size: clamp(31px, 4vw, 48px);
 }
-blockquote {
-  margin: 36px 0 32px;
-  padding: 22px 0;
-  border-block: 1px solid var(--line);
-  color: var(--white);
-  font-size: 22px;
-  line-height: 1.5;
-  font-weight: 600;
+.screens {
+  display: grid;
+  gap: 20px;
 }
-.phones {
+.screen {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: clamp(16px, 1.8vw, 24px);
+  height: clamp(590px, 52vw, 680px);
+  padding: 0 24px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--fill);
 }
-.phones img,
+.screen blockquote,
+.screen .accent {
+  max-width: 440px;
+  padding: 36px 0;
+  font-size: 22px;
+  line-height: 1.4;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+}
+.screen blockquote {
+  color: var(--white);
+}
+/* The first device hangs from the top edge, so the typed request stays in view. */
+.screen:first-child {
+  flex-direction: column-reverse;
+}
+.screen img,
 .single-phone img {
   flex-shrink: 0;
+  width: 340px;
   height: auto;
+  padding: 10px;
   border: 1px solid var(--line-strong);
+  border-radius: 48px;
+  /* The padding is the device frame: the screen keeps its own inner radius. */
   background: var(--surface);
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
-}
-/* The padding is the device frame: the screen keeps its own inner radius. */
-.phones img {
-  width: clamp(150px, 17.5vw, 250px);
-  padding: 7px;
-  border-radius: 36px;
-}
-.phones img:first-child {
-  transform: translateY(clamp(-28px, -2vw, -16px));
-}
-.phones img:last-child {
-  transform: translateY(clamp(16px, 2vw, 28px));
 }
 .single-phone {
   display: flex;
   justify-content: center;
 }
-.single-phone img {
-  width: 340px;
-  padding: 10px;
-  border-radius: 48px;
-}
 
-/* Action cards: what is prepared, then who confirms it */
+/* Cards */
 .benefits {
   display: grid;
   gap: 20px;
   margin-top: 64px;
 }
 .benefits article {
-  display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  row-gap: 0;
   padding: 28px 30px;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -677,24 +680,11 @@ blockquote {
   box-shadow: 0 0 12px rgba(156, 195, 217, 0.8);
 }
 .benefits h3 {
-  margin-bottom: 20px;
   color: var(--white);
   font-size: 20px;
   line-height: 1.4;
   font-weight: 600;
 }
-.benefits p {
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-65);
-  font-size: 16px;
-  line-height: 1.5;
-}
-.benefits b {
-  color: var(--white);
-  font-weight: 600;
-}
-
 /* FAQ */
 .faq h2 {
   margin-bottom: clamp(36px, 5vw, 64px);
@@ -852,6 +842,7 @@ blockquote {
   font-weight: 600;
 }
 .signup[data-done="true"] .form-status::before {
+  content: "✓\00a0\00a0";
   content: "✓\00a0\00a0" / "";
 }
 .trap {
@@ -937,13 +928,9 @@ footer span {
   .split {
     grid-template-columns: 0.8fr 1.2fr;
   }
-  .intent .split {
-    grid-template-columns: 0.92fr 1.08fr;
-  }
   #control {
     grid-template-columns: 1.05fr 0.95fr;
   }
-  .phones,
   .single-phone {
     justify-content: flex-end;
   }
@@ -952,6 +939,7 @@ footer span {
   }
 }
 @media (min-width: 760px) {
+  .screens,
   .answers {
     grid-template-columns: 1fr 1fr;
   }
