@@ -42,7 +42,7 @@ Lighthouse 13.6.0, локальный Chrome, mobile throttling, URL:
 
 ## Vercel
 
-Проект `reverse-landing-versions` / `prj_JfsmXhVbkE2APeauUJVriWPY8Id6`, team `team_iQPYv8IY7Ydn3VuT6EZlagWA`.
+Проект `reverse-landing-versions`.
 
 Финальный staging deployment: `dpl_CdSf2V3HaJN2KNGmoV3vnoZHVnzj`, состояние **READY**.
 
