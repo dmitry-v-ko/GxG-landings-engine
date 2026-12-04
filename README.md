@@ -28,7 +28,7 @@ npm start
 - `data/versions.csv` — таблица, UTF-8, запятая, стандартные CSV-кавычки. Поддерживает переносы строк в ячейках. Редактор экспортирует UTF-8 BOM для Excel.
 - `templates/landing.html` — общий шаблон. Можно загрузить другой HTML во вкладке «Шаблон», соблюдая контракт ниже.
 - `public/assets/` — локальные иллюстрации и видео. Можно указывать собственные HTTPS URL.
-- `data/settings.json` — домен, GA4 ID, хост PostHog, метка дизайна и привязка Vercel. Секретов здесь нет.
+- `data/settings.json` — домен, GA4 ID, хост PostHog и метка дизайна. Секретов и ID Vercel здесь нет: ID задаются в `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID`.
 
 | Поле | Назначение |
 | --- | --- |

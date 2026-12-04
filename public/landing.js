@@ -55,9 +55,14 @@
     posthog = false,
     viewSent = false;
   // The saved answer is shared by all tabs. Without storage a refusal could not reach them,
-  // so blocked storage counts as a refusal.
+  // so storage that cannot be read or written counts as a refusal.
+  const storageCheck = "reverse-storage-check";
   const savedConsent = () => {
     try {
+      if (localStorage.getItem("reverse-analytics") === "yes") {
+        localStorage.setItem(storageCheck, "1");
+        localStorage.removeItem(storageCheck);
+      }
       return localStorage.getItem("reverse-analytics");
     } catch {
       return "no";
@@ -165,7 +170,10 @@
   };
   // Google Analytics also sends on its own, so react at once; pageshow covers a page
   // restored from the back/forward cache, which gets no storage events.
-  window.addEventListener("storage", stopIfWithdrawn);
+  window.addEventListener("storage", (e) => {
+    // The check writes too: reacting to it would make open tabs wake each other forever.
+    if (e.key !== storageCheck) stopIfWithdrawn();
+  });
   window.addEventListener("pageshow", stopIfWithdrawn);
   if ((gaValid || phValid) && !preview) {
     consentSettings.hidden = false;

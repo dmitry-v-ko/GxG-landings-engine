@@ -98,7 +98,7 @@ function open({
   vm.runInContext(script, context);
   return {
     consent, settings, yes, no, cta, form, store, requests, window: context,
-    fireWindow: (type) => windowListeners[type]?.({}),
+    fireWindow: (type, event = {}) => windowListeners[type]?.(event),
     events: () => requests.filter((r) => r.url !== "/api/subscribe").map((r) => r.body),
   };
 }
@@ -169,6 +169,24 @@ test("blocked storage sends nothing, because a refusal could not reach other tab
     assert.equal(p.requests.length, 0);
   }
 });
+test("a saved acceptance sends nothing while storage cannot be written", () => {
+  for (const stored of [
+    { "reverse-analytics": "yes" },
+    { "reverse-analytics": "yes", "reverse-ph-id": "old" },
+  ]) {
+    const p = open({ writable: false, stored, data: { analytics: "G-TEST" } });
+    p.cta.fire("click");
+    assert.equal(p.requests.length, 0);
+    assert.equal(p.window.dataLayer, undefined);
+  }
+});
+test("the storage write check does not make open tabs wake each other forever", () => {
+  const p = open({ stored: { "reverse-analytics": "yes" } });
+  let writes = 0;
+  p.window.localStorage.setItem = () => writes++;
+  p.fireWindow("storage", { key: "reverse-storage-check" });
+  assert.equal(writes, 0);
+});
 test("a refusal in one tab stops every open tab, even before it is notified", async () => {
   const store = new Map();
   const a = open({ store }),
@@ -217,7 +235,10 @@ test("a refusal in another tab switches Google Analytics off without a click", (
 });
 test("a refusal that cannot be written still removes the saved acceptance", () => {
   const store = new Map([["reverse-analytics", "yes"], ["reverse-ph-id", "old"]]);
-  const a = open({ store, writable: false });
+  const a = open({ store });
+  a.window.localStorage.setItem = () => {
+    throw Error("blocked");
+  };
   a.no.fire("click");
   a.cta.fire("click");
   assert.equal(a.events().length, 1);
