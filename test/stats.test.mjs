@@ -29,7 +29,7 @@ test("arguments are strict and the marker cannot carry a query", () => {
   for (const args of [
     [], ["toString"], ["versions", "--days", "0"], ["versions", "--days"],
     ["versions", "--env", "x"], ["versions", "--marker", "proof-12345"],
-    ["proof"], ["proof", "--marker", "x' OR 1=1 --"],
+    ["proof"], ["proof", "--marker", "proof-1234567"], ["proof", "--marker", "x' OR 1=1 --"],
   ])
     assert.throws(() => parseStatsArgs(args), /stats/);
 });

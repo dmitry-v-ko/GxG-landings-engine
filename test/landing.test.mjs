@@ -12,6 +12,9 @@ function open({
   hostname = "landing.example",
   stored = {},
   storage = true,
+  writable = true,
+  store = new Map(Object.entries(stored)),
+  gaNotice = true,
   referrer = "https://news.example/private?email=a@b.c",
   subscribe = async () => Response.json({ ok: true }),
 } = {}) {
@@ -41,13 +44,16 @@ function open({
         website: { value: "" },
       },
     });
-  const store = new Map(Object.entries(stored));
+  if (!gaNotice) consent.querySelector = (s) => (s === "[data-consent-ga]" ? null : element());
+  const windowListeners = {};
   const blocked = () => {
     throw Error("blocked");
   };
   const context = vm.createContext({
     document: {
       referrer,
+      createElement: () => ({}),
+      head: { append() {} },
       body: {
         dataset: {
           version: "budget",
@@ -71,7 +77,7 @@ function open({
     location: { hostname, search: query, origin: "https://" + hostname, pathname: "/v/budget/" },
     localStorage: {
       getItem: storage ? (k) => store.get(k) ?? null : blocked,
-      setItem: storage ? (k, v) => store.set(k, v) : blocked,
+      setItem: storage && writable ? (k, v) => store.set(k, v) : blocked,
       removeItem: storage ? (k) => store.delete(k) : blocked,
     },
     fetch: async (url, options) => {
@@ -86,11 +92,13 @@ function open({
     matchMedia: () => ({ matches: true }),
     CustomEvent: class {},
     dispatchEvent() {},
+    addEventListener: (type, fn) => (windowListeners[type] = fn),
   });
   context.window = context;
   vm.runInContext(script, context);
   return {
-    consent, settings, yes, no, cta, form, store, requests,
+    consent, settings, yes, no, cta, form, store, requests, window: context,
+    fireWindow: (type) => windowListeners[type]?.({}),
     events: () => requests.filter((r) => r.url !== "/api/subscribe").map((r) => r.body),
   };
 }
@@ -153,11 +161,92 @@ test("withdrawal stops sending and deletes the browser ID", () => {
   assert.ok(!p.store.has("reverse-ph-id"));
   assert.equal(p.store.get("reverse-analytics"), "no");
 });
-test("blocked storage keeps one ID per page", () => {
-  const p = open({ storage: false });
+test("blocked storage sends nothing, because a refusal could not reach other tabs", () => {
+  for (const options of [{ storage: false }, { writable: false }]) {
+    const p = open(options);
+    p.yes.fire("click");
+    p.cta.fire("click");
+    assert.equal(p.requests.length, 0);
+  }
+});
+test("a refusal in one tab stops every open tab, even before it is notified", async () => {
+  const store = new Map();
+  const a = open({ store }),
+    b = open({ store });
+  a.yes.fire("click");
+  b.yes.fire("click");
+  const id = a.events()[0].distinct_id;
+  b.no.fire("click");
+  a.cta.fire("click");
+  await a.form.fire("submit");
+  b.cta.fire("click");
+  assert.deepEqual(a.events().map((e) => e.event), ["landing_view"]);
+  assert.deepEqual(b.events().map((e) => e.event), ["landing_view"]);
+  assert.ok(!store.has("reverse-ph-id"));
+  a.yes.fire("click");
+  a.cta.fire("click");
+  assert.equal(a.events().at(-1).event, "cta_click");
+  assert.notEqual(a.events().at(-1).distinct_id, id);
+});
+test("a tab that slept through a refusal and a new acceptance drops the old browser ID", () => {
+  const store = new Map();
+  const a = open({ store }),
+    b = open({ store });
+  a.yes.fire("click");
+  const id = a.events()[0].distinct_id;
+  b.no.fire("click");
+  b.yes.fire("click");
+  a.cta.fire("click");
+  assert.notEqual(a.events().at(-1).distinct_id, id);
+  assert.equal(a.events().at(-1).distinct_id, store.get("reverse-ph-id"));
+});
+test("a refusal in another tab switches Google Analytics off without a click", () => {
+  for (const type of ["storage", "pageshow"]) {
+    const store = new Map();
+    const a = open({ store, data: { analytics: "G-TEST" } }),
+      b = open({ store });
+    a.yes.fire("click");
+    assert.equal(a.window["ga-disable-G-TEST"], false);
+    const sent = a.window.dataLayer.length;
+    b.no.fire("click");
+    a.fireWindow(type);
+    assert.equal(a.window["ga-disable-G-TEST"], true, type);
+    a.cta.fire("click");
+    assert.equal(a.window.dataLayer.length, sent);
+  }
+});
+test("a refusal that cannot be written still removes the saved acceptance", () => {
+  const store = new Map([["reverse-analytics", "yes"], ["reverse-ph-id", "old"]]);
+  const a = open({ store, writable: false });
+  a.no.fire("click");
+  a.cta.fire("click");
+  assert.equal(a.events().length, 1);
+  assert.equal(store.size, 0);
+});
+test("a page without the Google Analytics notice still tracks and accepts forms", async () => {
+  const p = open({ gaNotice: false });
   p.yes.fire("click");
   p.cta.fire("click");
-  assert.equal(new Set(p.events().map((e) => e.distinct_id)).size, 1);
+  await p.form.fire("submit");
+  assert.deepEqual(p.events().map((e) => e.event), ["landing_view", "cta_click", "lead_submitted"]);
+});
+test("phone numbers in UTM values never reach analytics; ad ids and dates do", () => {
+  const sent = (value) =>
+    open({
+      query: "?utm_content=" + encodeURIComponent(value),
+      stored: { "reverse-analytics": "yes" },
+    }).events()[0].properties.utm_content;
+  for (const phone of [
+    "79161234567", " 79161234567", "7 916 123-45-67", "8.916.123.45.67", "tel:79161234567",
+    "lead_5551234", "123456789012345", "٧٩١٦١٢٣٤٥٦٧", "20991399",
+    "79161234567_1202109876543210", "79161234567 20261204",
+  ])
+    assert.equal(sent(phone), undefined, phone);
+  for (const value of [
+    "123456", "1202109876543210", "1202109876543210_1202109876543211",
+    "20261204", "2026-12-04", "sale_2026-12-04_b", "proof-12345",
+  ])
+    assert.equal(sent(value), value);
 });
 test("demo pages measure visits but never call the lead endpoint", async () => {
   const p = open({ data: { demo: "true" }, stored: { "reverse-analytics": "yes" } });

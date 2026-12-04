@@ -1,4 +1,5 @@
 import { EU_HOST } from "./engine.mjs";
+import { vercelIds } from "./deploy.mjs";
 
 // The public capture key lives in the Vercel project, so every deploy (local, studio or CI)
 // picks it up with the token it already has. A local variable or the studio field wins.
@@ -10,8 +11,8 @@ export async function resolvePosthogKey({
 }) {
   const explicit = env.POSTHOG_PROJECT_KEY || settings.posthogKey;
   if (explicit) return explicit;
-  const { projectId, orgId } = settings;
-  if (target === "local" || !env.VERCEL_TOKEN || !projectId || !orgId) return "";
+  if (target === "local" || !env.VERCEL_TOKEN) return "";
+  const { projectId, orgId } = vercelIds(env);
   const vercelTarget = target === "production" ? "production" : "preview";
   const get = async (path) => {
     const response = await request(
@@ -76,6 +77,8 @@ export function inspectTracking({ html, row, settings, target }) {
       errors.push(`нет кнопки data-analytics-choice="${choice}"`);
   if (!has((t) => /\sdata-analytics-settings[\s>=]/.test(t)))
     errors.push("нет кнопки отзыва согласия data-analytics-settings");
+  if (!has((t) => /\sdata-consent-ga[\s>=]/.test(t)))
+    errors.push("нет текста о Google Analytics data-consent-ga");
   if (!has((t) => attribute(t, "data-cta")))
     errors.push("нет кнопки с data-cta");
   if (

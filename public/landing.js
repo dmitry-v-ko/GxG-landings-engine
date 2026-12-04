@@ -6,6 +6,17 @@
     demo = body.dataset.demo === "true",
     design = body.dataset.design,
     environment = body.dataset.environment;
+  // 7–15 digits, separators ignored, can be a phone number. Longer ids and 20YY-MM-DD dates cannot.
+  const hasPhone = (value) =>
+    (
+      value
+        .replace(/\p{N}{16,}/gu, "x")
+        .match(/\p{N}(?:[ _.|:-]*\p{N})*/gu) || []
+    ).some(
+      (group) =>
+        group.replace(/[ _.|:-]/g, "").length >= 7 &&
+        !/^20\d\d([ _.-]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])$/.test(group),
+    );
   const utm = {},
     safeUtm = {};
   const params = new URLSearchParams(location.search);
@@ -18,8 +29,11 @@
   ])
     if (params.has(k)) {
       utm[k] = params.get(k).slice(0, 150);
-      // Links can carry an email or other personal text: such values never reach analytics.
-      if (/^[\p{L}\p{N} _.|:-]{1,100}$/u.test(params.get(k)))
+      // Links can carry an email, a phone or other personal text: such values never reach analytics.
+      if (
+        /^[\p{L}\p{N} _.|:-]{1,100}$/u.test(params.get(k)) &&
+        !hasPhone(params.get(k))
+      )
         safeUtm[k] = params.get(k);
     }
   const analyticsId = body.dataset.analytics;
@@ -40,17 +54,26 @@
   let analytics = false,
     posthog = false,
     viewSent = false;
-  let phMemoryId;
+  // The saved answer is shared by all tabs. Without storage a refusal could not reach them,
+  // so blocked storage counts as a refusal.
+  const savedConsent = () => {
+    try {
+      return localStorage.getItem("reverse-analytics");
+    } catch {
+      return "no";
+    }
+  };
+  // Never cached: another tab may have deleted the ID.
   const phId = () => {
-    if (phMemoryId) return phMemoryId;
+    let id;
     try {
-      phMemoryId = localStorage.getItem("reverse-ph-id");
+      id = localStorage.getItem("reverse-ph-id");
+      if (!id) {
+        id = crypto.randomUUID();
+        localStorage.setItem("reverse-ph-id", id);
+      }
     } catch {}
-    phMemoryId ||= crypto.randomUUID();
-    try {
-      localStorage.setItem("reverse-ph-id", phMemoryId);
-    } catch {}
-    return phMemoryId;
+    return id;
   };
   const phCapture = (event, props) => {
     try {
@@ -86,6 +109,7 @@
     window.dispatchEvent(
       new CustomEvent("reverse:analytics", { detail: payload }),
     );
+    stopIfWithdrawn();
     if (analytics) window.gtag("event", event, { version, campaign, source });
     if (posthog) phCapture(event, { version, campaign, source, ...extra });
   };
@@ -124,6 +148,7 @@
     document.head.append(s);
   };
   const enableAll = () => {
+    if (savedConsent() !== "yes") return;
     enableAnalytics();
     enablePosthog();
     if (analytics || posthog) sendView();
@@ -131,18 +156,22 @@
   const disableAll = () => {
     analytics = posthog = false;
     if (gaValid) window["ga-disable-" + analyticsId] = true;
-    phMemoryId = undefined;
     try {
       localStorage.removeItem("reverse-ph-id");
     } catch {}
   };
+  const stopIfWithdrawn = () => {
+    if (savedConsent() !== "yes") disableAll();
+  };
+  // Google Analytics also sends on its own, so react at once; pageshow covers a page
+  // restored from the back/forward cache, which gets no storage events.
+  window.addEventListener("storage", stopIfWithdrawn);
+  window.addEventListener("pageshow", stopIfWithdrawn);
   if ((gaValid || phValid) && !preview) {
     consentSettings.hidden = false;
-    consentBox.querySelector("[data-consent-ga]").hidden = !gaValid;
-    let consent;
-    try {
-      consent = localStorage.getItem("reverse-analytics");
-    } catch {}
+    const gaNotice = consentBox.querySelector("[data-consent-ga]");
+    if (gaNotice) gaNotice.hidden = !gaValid;
+    const consent = savedConsent();
     if (consent === "yes") enableAll();
     else if (consent !== "no") consentBox.hidden = false;
   }
@@ -153,6 +182,9 @@
   document.querySelectorAll("[data-analytics-choice]").forEach((b) =>
     b.addEventListener("click", () => {
       try {
+        // If the write fails, an old acceptance must not survive a refusal.
+        if (b.dataset.analyticsChoice === "no")
+          localStorage.removeItem("reverse-analytics");
         localStorage.setItem("reverse-analytics", b.dataset.analyticsChoice);
       } catch {}
       consentBox.hidden = true;

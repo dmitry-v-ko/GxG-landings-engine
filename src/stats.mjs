@@ -50,13 +50,15 @@ export function parseStatsArgs(args) {
     else if (
       rest[i] === "--marker" &&
       question === "proof" &&
-      /^[a-z0-9-]{8,60}$/.test(value)
+      /^[a-z0-9-]{8,60}$/.test(value) &&
+      // The page drops UTM values that look like a phone number.
+      !/\d(-*\d){6}/.test(value)
     )
       options.marker = value;
     else throw Error(`stats: неверный аргумент ${rest[i]}`);
   }
   if (question === "proof" && !options.marker)
-    throw Error("stats proof: нужен --marker, 8–60 символов a-z, 0-9, дефис");
+    throw Error("stats proof: нужен --marker, 8–60 символов a-z, 0-9, дефис, меньше 7 цифр подряд");
   return options;
 }
 

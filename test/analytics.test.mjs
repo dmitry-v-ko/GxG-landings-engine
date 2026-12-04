@@ -58,6 +58,7 @@ test("every missing tracking element fails every build and names the version", a
     ['class="analytics-consent"', ""],
     ['data-analytics-choice="no"', ""],
     ["data-analytics-settings", ""],
+    ["data-consent-ga", ""],
     [/data-cta="[^"]*"/g, ""],
     [/data-source="[^"]*"/g, ""],
   ]) {
@@ -103,17 +104,17 @@ test("production refuses a build made for another environment before any request
           directory: "/nonexistent",
           manifest: {
             target,
-            settings: { projectId: "prj_x", orgId: "team_x", baseUrl: "https://x.example" },
+            settings: { baseUrl: "https://x.example" },
           },
         },
-        { production: true, token: "fake" },
+        { production: true, token: "fake", ids: { projectId: "prj_x", orgId: "team_x" } },
       ),
       /production/,
     );
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 test("deploy targets read the capture key from the matching Vercel environment", async () => {
-  const settings = { projectId: "prj_x", orgId: "team_x" };
+  const settings = {};
   const calls = [];
   const request = async (url) => {
     calls.push(url);
@@ -129,11 +130,18 @@ test("deploy targets read the capture key from the matching Vercel environment",
         : { value: url.includes("/env/prod?") ? "phc_prod" : "phc_pre" },
     );
   };
-  const vercel = { VERCEL_TOKEN: "fake" };
+  const vercel = { VERCEL_TOKEN: "fake", VERCEL_PROJECT_ID: "prj_x", VERCEL_ORG_ID: "team_x" };
   const resolve = (o) => resolvePosthogKey({ settings, env: vercel, request, ...o });
   assert.equal(await resolve({ target: "production" }), "phc_prod");
   assert.equal(await resolve({ target: "staging" }), "phc_pre");
+  assert.ok(calls.every((url) => url.includes("/projects/prj_x/env") && url.endsWith("?teamId=team_x")));
   calls.length = 0;
+  for (const name of ["VERCEL_PROJECT_ID", "VERCEL_ORG_ID"])
+    await assert.rejects(
+      resolve({ target: "staging", env: { ...vercel, [name]: "" } }),
+      new RegExp("Не задан " + name),
+    );
+  assert.equal(await resolve({ target: "staging", env: {} }), "");
   assert.equal(await resolve({ target: "local" }), "");
   assert.equal(await resolve({ target: "staging", env: { ...vercel, ...env } }), "phc_test");
   assert.equal(calls.length, 0);
