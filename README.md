@@ -9,7 +9,7 @@
 ## Запуск
 
 ```bash
-cd /Users/dk1/go/web-building/_output/reverse-builder
+cd /Users/dk1/go/GxG-landings-engine
 npm start
 ```
 
