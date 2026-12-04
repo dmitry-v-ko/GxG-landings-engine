@@ -2,8 +2,23 @@
   const body = document.body,
     version = body.dataset.version,
     campaign = body.dataset.campaign,
-    preview = body.dataset.preview === "true";
-  const utm = {};
+    preview = body.dataset.preview === "true",
+    demo = body.dataset.demo === "true",
+    design = body.dataset.design,
+    environment = body.dataset.environment;
+  // 7–15 digits, separators ignored, can be a phone number. Longer ids and 20YY-MM-DD dates cannot.
+  const hasPhone = (value) =>
+    (
+      value
+        .replace(/\p{N}{16,}/gu, "x")
+        .match(/\p{N}(?:[ _.|:-]*\p{N})*/gu) || []
+    ).some(
+      (group) =>
+        group.replace(/[ _.|:-]/g, "").length >= 7 &&
+        !/^20\d\d([ _.-]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])$/.test(group),
+    );
+  const utm = {},
+    safeUtm = {};
   const params = new URLSearchParams(location.search);
   for (const k of [
     "utm_source",
@@ -12,21 +27,58 @@
     "utm_content",
     "utm_term",
   ])
-    if (params.has(k)) utm[k] = params.get(k).slice(0, 150);
+    if (params.has(k)) {
+      utm[k] = params.get(k).slice(0, 150);
+      // Links can carry an email, a phone or other personal text: such values never reach analytics.
+      if (
+        /^[\p{L}\p{N} _.|:-]{1,100}$/u.test(params.get(k)) &&
+        !hasPhone(params.get(k))
+      )
+        safeUtm[k] = params.get(k);
+    }
   const analyticsId = body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;
-  const phValid = /^phc_[A-Za-z0-9]+$/.test(phKey || "") && !!phHost;
+  const phValid =
+    /^phc_[A-Za-z0-9]+$/.test(phKey || "") &&
+    !!phHost &&
+    ["staging", "production"].includes(environment) &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const gaValid = /^G-[A-Z0-9]+$/.test(analyticsId || "");
+  const consentBox = document.querySelector(".analytics-consent"),
+    consentSettings = document.querySelector("[data-analytics-settings]");
+  let referrerHost = "direct";
+  try {
+    referrerHost = new URL(document.referrer).hostname || "direct";
+  } catch {}
   let analytics = false,
     posthog = false,
     viewSent = false;
+  // The saved answer is shared by all tabs. Without storage a refusal could not reach them,
+  // so storage that cannot be read or written counts as a refusal.
+  const storageCheck = "reverse-storage-check";
+  const savedConsent = () => {
+    try {
+      if (localStorage.getItem("reverse-analytics") === "yes") {
+        localStorage.setItem(storageCheck, "1");
+        localStorage.removeItem(storageCheck);
+      }
+      return localStorage.getItem("reverse-analytics");
+    } catch {
+      return "no";
+    }
+  };
+  // Never cached: another tab may have deleted the ID.
   const phId = () => {
     let id;
     try {
       id = localStorage.getItem("reverse-ph-id");
-      if (!id) localStorage.setItem("reverse-ph-id", (id = crypto.randomUUID()));
+      if (!id) {
+        id = crypto.randomUUID();
+        localStorage.setItem("reverse-ph-id", id);
+      }
     } catch {}
-    return id || crypto.randomUUID();
+    return id;
   };
   const phCapture = (event, props) => {
     try {
@@ -39,24 +91,32 @@
           event,
           distinct_id: phId(),
           properties: {
+            ...safeUtm,
             ...props,
-            ...utm,
+            variant_id: version + "." + design,
+            design_variant: design,
+            environment,
+            build_id: body.dataset.build,
+            referrer_host: referrerHost,
+            device_type: innerWidth < 768 ? "mobile" : "desktop",
             $current_url: location.origin + location.pathname,
             $lib: "reverse-landing",
             $process_person_profile: false,
+            $geoip_disable: true,
           },
           timestamp: new Date().toISOString(),
         }),
       }).catch(() => {});
     } catch {}
   };
-  const track = (event, source = "") => {
+  const track = (event, source = "", extra = {}) => {
     const payload = { event, version, campaign, source };
     window.dispatchEvent(
       new CustomEvent("reverse:analytics", { detail: payload }),
     );
+    stopIfWithdrawn();
     if (analytics) window.gtag("event", event, { version, campaign, source });
-    if (posthog) phCapture(event, { version, campaign, source });
+    if (posthog) phCapture(event, { version, campaign, source, ...extra });
   };
   const sendView = () => {
     if (!viewSent) {
@@ -69,8 +129,10 @@
     posthog = true;
   };
   const enableAnalytics = () => {
-    if (analytics || preview || !/^G-[A-Z0-9]+$/.test(analyticsId)) return;
+    if (analytics || preview || !gaValid) return;
     analytics = true;
+    window["ga-disable-" + analyticsId] = false;
+    if (window.gtag) return;
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () {
       window.dataLayer.push(arguments);
@@ -91,26 +153,51 @@
     document.head.append(s);
   };
   const enableAll = () => {
+    if (savedConsent() !== "yes") return;
     enableAnalytics();
     enablePosthog();
     if (analytics || posthog) sendView();
   };
-  if ((analyticsId || phValid) && !preview) {
-    let consent;
+  const disableAll = () => {
+    analytics = posthog = false;
+    if (gaValid) window["ga-disable-" + analyticsId] = true;
     try {
-      consent = localStorage.getItem("reverse-analytics");
+      localStorage.removeItem("reverse-ph-id");
     } catch {}
+  };
+  const stopIfWithdrawn = () => {
+    if (savedConsent() !== "yes") disableAll();
+  };
+  // Google Analytics also sends on its own, so react at once; pageshow covers a page
+  // restored from the back/forward cache, which gets no storage events.
+  window.addEventListener("storage", (e) => {
+    // The check writes too: reacting to it would make open tabs wake each other forever.
+    if (e.key !== storageCheck) stopIfWithdrawn();
+  });
+  window.addEventListener("pageshow", stopIfWithdrawn);
+  if ((gaValid || phValid) && !preview) {
+    consentSettings.hidden = false;
+    const gaNotice = consentBox.querySelector("[data-consent-ga]");
+    if (gaNotice) gaNotice.hidden = !gaValid;
+    const consent = savedConsent();
     if (consent === "yes") enableAll();
-    else if (consent !== "no")
-      document.querySelector(".analytics-consent").hidden = false;
+    else if (consent !== "no") consentBox.hidden = false;
   }
+  consentSettings?.addEventListener("click", () => {
+    consentBox.hidden = false;
+    consentBox.querySelector("button").focus();
+  });
   document.querySelectorAll("[data-analytics-choice]").forEach((b) =>
     b.addEventListener("click", () => {
       try {
+        // If the write fails, an old acceptance must not survive a refusal.
+        if (b.dataset.analyticsChoice === "no")
+          localStorage.removeItem("reverse-analytics");
         localStorage.setItem("reverse-analytics", b.dataset.analyticsChoice);
       } catch {}
-      document.querySelector(".analytics-consent").hidden = true;
+      consentBox.hidden = true;
       if (b.dataset.analyticsChoice === "yes") enableAll();
+      else disableAll();
     }),
   );
   document.querySelectorAll("[data-nav-block]").forEach((a) => {
@@ -137,9 +224,12 @@
       )
         return;
       const status = form.querySelector(".form-status");
-      if (preview) {
+      if (preview || demo) {
         status.textContent =
           "Демонстрация: приём заявок пока не включён. Email никуда не отправлен.";
+        track("lead_failed", form.dataset.source, {
+          failure_reason: "demo_mode",
+        });
         return;
       }
       const button = form.querySelector("button[type=submit]");
@@ -172,6 +262,17 @@
         form.querySelector(".consent").hidden = true;
         track("lead_submitted", form.dataset.source);
       } catch (err) {
+        track("lead_failed", form.dataset.source, {
+          failure_reason: [
+            "demo_mode",
+            "receiver_not_configured",
+            "delivery_failed",
+          ].includes(err.message)
+            ? err.message
+            : ["TypeError", "TimeoutError", "AbortError"].includes(err.name)
+              ? "network"
+              : "other",
+        });
         status.textContent =
           err.message === "receiver_not_configured"
             ? "Приём заявок пока не подключён. Пожалуйста, вернитесь позже."

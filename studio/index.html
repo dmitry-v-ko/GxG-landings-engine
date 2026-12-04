@@ -226,16 +226,20 @@
             name="posthogKey"
             placeholder="phc_…"
           /><small
-            >Необязательно. Публичный ключ проекта; события идут только после
-            согласия посетителя.</small
+            >Обычно пусто: ключ берётся из переменной POSTHOG_PROJECT_KEY в
+            Vercel. События идут только после согласия посетителя.</small
           ></label
         ><label
           >PostHog Host<input
             name="posthogHost"
-            placeholder="https://us.i.posthog.com"
-          /><small>EU-проект: https://eu.i.posthog.com</small></label
+            placeholder="https://eu.i.posthog.com"
+          /><small>Пусто = EU-проект, https://eu.i.posthog.com</small></label
+        ><label
+          >Версия дизайна<input name="designVariant" placeholder="base" /><small
+            >Метка в событиях для всей сборки: base, a, b…</small
+          ></label
         >
-        <label class="check-label"><input name="demoMode" type="checkbox" checked>Демонстрационный режим — не принимать заявки</label>
+        <label class="check-label"><input name="demoMode" type="checkbox" checked>Демонстрационный режим — не принимать заявки (посещения измеряются)</label>
         <p class="config-note" id="token-status"></p>
         <p class="config-note">
           Заявки: серверный LEAD_WEBHOOK_URL в Vercel. Без него опубликованная

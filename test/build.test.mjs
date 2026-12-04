@@ -24,7 +24,8 @@ test("build produces only selected static routes and deployable API, without stu
   );
   assert.match(html, /<h1>Знайте/);
   assert.ok(!html.includes("{{"));
-  assert.match(html, /data-preview="true"/);
+  assert.match(html, /data-preview="false"/);
+  assert.match(html, /data-demo="true"/);
   assert.ok(!html.includes('rel="canonical"'), "preview must omit empty canonical");
   assert.equal(
     JSON.parse(await readFile(join(result.directory, "manifest.json"))).versions

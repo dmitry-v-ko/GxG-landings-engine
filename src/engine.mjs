@@ -33,6 +33,8 @@ export const BLOCKS = [
   "faq",
   "closing",
 ];
+export const EU_HOST = "https://eu.i.posthog.com";
+const POSTHOG_HOSTS = [EU_HOST, "https://us.i.posthog.com"];
 export const hash = (text) => createHash("sha256").update(text).digest("hex");
 export function parseCSV(input) {
   const text = String(input)
@@ -190,7 +192,12 @@ export const escapeHTML = (value) =>
         c
       ],
   );
-export function render(template, row, settings = {}) {
+export function render(
+  template,
+  row,
+  settings = {},
+  { target = "local", buildId = "local" } = {},
+) {
   const blocks = new Map();
   let marker = false;
   let html = template.replace(
@@ -219,10 +226,14 @@ export function render(template, row, settings = {}) {
     ...row,
     canonical: base ? `${base}/v/${row.code}/` : "",
     robots: base ? "index,follow" : "noindex,nofollow",
-    preview: settings.preview || settings.demoMode ? "true" : "false",
+    preview: settings.preview ? "true" : "false",
+    demo: settings.demoMode ? "true" : "false",
+    environment: target,
+    build_id: buildId,
+    design_variant: settings.designVariant || "base",
     analytics_id: settings.analyticsId || "",
     posthog_key: settings.posthogKey || "",
-    posthog_host: settings.posthogKey ? settings.posthogHost || "https://us.i.posthog.com" : "",
+    posthog_host: settings.posthogHost || EU_HOST,
     year: new Date().getFullYear(),
   };
   return html.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key) => {
@@ -248,11 +259,11 @@ export function validateSettings(s) {
     throw Error("analyticsId: ожидается GA4 G-…");
   if (s.posthogKey && !/^phc_[A-Za-z0-9]+$/.test(s.posthogKey))
     throw Error("posthogKey: ожидается PostHog Project API Key phc_…");
-  if (s.posthogHost) {
-    const u = new URL(s.posthogHost);
-    if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.hash || u.username || u.password)
-      throw Error("posthogHost: HTTPS origin без пути");
-  }
+  // Any other host, including eu.posthog.com, accepts nothing or loses events silently.
+  if (s.posthogHost && !POSTHOG_HOSTS.includes(s.posthogHost))
+    throw Error("posthogHost: допустимы только " + POSTHOG_HOSTS.join(" и "));
+  if (s.designVariant && !/^[a-z0-9-]{1,20}$/.test(s.designVariant))
+    throw Error("designVariant: a-z, 0-9, дефис, до 20 символов");
   if (s.projectId || s.orgId)
     throw Error("Уберите projectId и orgId из data/settings.json: ID Vercel задаются в VERCEL_PROJECT_ID и VERCEL_ORG_ID");
   return s;

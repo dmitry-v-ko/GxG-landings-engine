@@ -75,6 +75,11 @@ export async function deploy(
     );
   if (production && !baseUrl)
     throw Error("Для production задайте baseUrl — основной домен проекта");
+  const target = production ? "production" : "staging";
+  if ((build.manifest.target ?? "staging") !== target)
+    throw Error(
+      `Сборка сделана для ${build.manifest.target ?? "staging"}, а не для ${target}. Соберите заново.`,
+    );
   const query = "?teamId=" + encodeURIComponent(orgId);
   const request = async (path, options = {}) => {
     const r = await fetch("https://api.vercel.com" + path + query, {
