@@ -33,7 +33,7 @@
 | First screen height | 837 / 961 / 781 | 860 / 997 / 922 | 850 / 961 / 781. At 1440 the four-line heading needs 13 px more |
 | Photo area | 56% / 64% / 100% of the width, full height, position 50% 30% | 634×696 / 704×360 / 350×290 frame, 8 px border | Donor |
 | Side blend, 1440 | 11 steps from `#070c10` to clear over 66% of the width | 4 steps over a framed photo | Donor |
-| Side blend, 768 and phone | 768: same 11 steps over 76%. Phone: flat 62% | None | 768: up to 86% under the text. Phone: 50% at the top to 74% under the text. The longer Russian text crosses the bright part of the photo; donor values gave contrast 2.1 to 3.3, C gives at least 4.5 |
+| Side blend, 768 and phone | 768: same 11 steps over 76%. Phone: flat 62% | None | 768: up to 86% under the text. Phone: 50% over the photo and 76% under the whole text block, wherever it starts. The longer Russian text crosses the bright parts of the photo; donor values gave contrast 2.1 to 3.3, C gives at least 5.0 |
 | Top and bottom blends | 150 px and 280 px | None | Donor |
 | First-screen label | Geist Mono 13 px, 400, capitals, tracking .14em | Geist 12 / 12 / 10 px, 600, pill | Donor; on a phone 12 px and .1em, so the Russian label stays on one line |
 | H1 | 72 / 44.5 / 42 px, line 1.04, 700, −.03em, white | 80 / 53.8 / 37.8 px, 1.06, 500, −.055em, `#edf3f6` | Donor. Lines break automatically and evenly, since texts differ by version |
@@ -64,11 +64,11 @@
 | Card detail and small buttons | Present | None | None: the template has no such texts and the buttons would do nothing |
 | FAQ | Two columns (one on a phone), all answers always open | One column, closed, opens on click | Donor. See section 5 |
 | FAQ type | 19 px, 600, white; 16 px, 1.6, ink .65; padding 28; line on top | 20 px, 400; 17 px | Donor |
-| Closing scene | Full width, 680 px high, photo position 42%, blend down to 34% | Box, radius 40, 91% film over the photo | Donor's size and crop. Blend down to 48% (donor 34%), and 76% while the form is open: small text over the bright sky had contrast 2.1 |
+| Closing scene | Full width, 680 px high, photo position 42%, blend down to 34% | Box, radius 40, 91% film over the photo | Donor's size and crop. Blend down to 48% in the middle (donor 34%) and 74% behind the signature (donor 62%), and 76% while the form is open: small text over the bright sky had contrast 2.1 |
 | Closing heading | 72 / 44.5 / 42 px with a soft shadow | 76 / 42.2 / 42 px, 500 | Donor |
 | Closing label | None | Blue, 12 px | Mono, white instead of blue: blue on the bright sky is too weak |
 | Closing button | 18 px, padding 40 | 16 px, padding 28 | Donor |
-| Signature | Mono 14 px, .1em, ink .7 | Geist 15 px | Mono 14 px, .1em, ink .72: ink .7 fell just below 4.5 at 320 px |
+| Signature | Mono 14 px, .1em, ink .7 | Geist 15 px | Mono 14 px, .1em, ink .85: with ink .7 the line was too weak over the bright part of the photo at 430 and 768 px |
 | Form input | 56 px, full pill, ink .3 line, `#070c10` at 50%, blur 6 px | Radius 18, solid fill | Donor |
 | Form success | 18 px, 600, with ✓ | 16 px blue text | Donor |
 | Form error | Browser alert window | Blue line in the form | Blue line in the form: the forms' behavior must not change |
@@ -106,6 +106,7 @@ Only the repository's own illustrations, texts, colors and frames are used. No i
 
 ## 5. Other decisions
 
+- **Contrast over photos** is measured on the pixels under the letters: the page is captured with and without text, and the weakest single pixel counts. All seven versions, forms closed and open, at 320, 360, 390, 430, 768 and 1440 px. Minimum 4.5 for small text and 3 for text from 24 px.
 - **Texts:** the page text of all seven versions is identical to `main`, in the same order. The three sentences repeated in the cards in an earlier draft are gone. Repetitions that `main` already has (the three benefits, one heading, the offer and the promise each appear twice) stay, because texts are frozen.
 - **FAQ always open:** this is the donor's behavior. The live page has 8 questions, all answers visible, no button, and a click changes nothing.
 - **Film:** the donor plays an 18.9 MB film on the first screen. C shows the donor's own still frame from it, because the plan asks for a photo and `hero_video` is empty in `data/`. If a row gets `hero_video`, the film plays in the same place with the donor's round control. Text contrast over a moving film was not measured.

@@ -724,8 +724,8 @@ h2 {
     rgba(7, 12, 16, 0.76) 20%,
     rgba(7, 12, 16, 0.56) 33%,
     rgba(7, 12, 16, 0.48) 46%,
-    rgba(7, 12, 16, 0.5) 60%,
-    rgba(4, 8, 11, 0.62) 74%,
+    rgba(7, 12, 16, 0.58) 60%,
+    rgba(4, 8, 11, 0.74) 72%,
     rgba(4, 8, 11, 0.85) 87%,
     rgba(4, 8, 11, 0.96) 95%,
     #04080b 100%
@@ -764,7 +764,7 @@ h2 {
 }
 .signature {
   margin-top: 64px;
-  color: var(--ink-72);
+  color: var(--ink-85);
   font: 400 14px/1.4 var(--mono);
   letter-spacing: 0.1em;
 }
@@ -986,11 +986,15 @@ footer span {
     width: 100%;
   }
   .scrim {
+    background: rgba(7, 12, 16, 0.5);
+  }
+  /* Tied to the copy, whose height differs by version: together with the scrim
+     it keeps even the white details of the photo dark enough behind letters. */
+  .hero-content {
     background: linear-gradient(
       180deg,
-      rgba(7, 12, 16, 0.5) 0%,
-      rgba(7, 12, 16, 0.62) 25%,
-      rgba(7, 12, 16, 0.74) 45%
+      rgba(7, 12, 16, 0) 0,
+      rgba(7, 12, 16, 0.52) 40px
     );
   }
   .form-row .button {
