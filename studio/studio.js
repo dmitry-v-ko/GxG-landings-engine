@@ -467,8 +467,8 @@ $("#settings-open").onclick = () => {
     if (input) { if (input.type === "checkbox") input.checked = value === true; else input.value = value; }
   }
   $("#token-status").textContent = state.deployReady
-    ? "Vercel: токен доступен в окружении."
-    : "Для автономного деплоя задайте VERCEL_TOKEN в окружении и перезапустите редактор. Секреты не сохраняются в таблице.";
+    ? "Vercel: токен и ID проекта доступны в окружении."
+    : "Для автономного деплоя задайте VERCEL_TOKEN, VERCEL_PROJECT_ID и VERCEL_ORG_ID в окружении и перезапустите редактор. Секреты не сохраняются в таблице.";
   $("#settings-dialog").showModal();
 };
 for (const b of document.querySelectorAll("[data-close]"))
