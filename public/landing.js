@@ -283,6 +283,14 @@
       }
     }),
   );
+  // The second sentence of the promise is the accent, as in the source design.
+  const promise = document.querySelector(".promise"),
+    sentence = promise?.textContent.match(/^(.+?[.!?]\s)(.+)$/s);
+  if (sentence) {
+    const accent = document.createElement("span");
+    accent.textContent = sentence[2];
+    promise.replaceChildren(sentence[1], accent);
+  }
   const video = document.querySelector("video"),
     toggle = document.querySelector(".video-toggle");
   if (
@@ -292,6 +300,10 @@
     video.src = video.dataset.src;
     video.hidden = false;
     toggle.hidden = false;
+    for (const type of ["play", "pause"])
+      video.addEventListener(type, () =>
+        toggle.toggleAttribute("data-playing", !video.paused),
+      );
     video.play().catch(() => {
       toggle.textContent = "Включить видео";
     });

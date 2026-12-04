@@ -16,6 +16,7 @@ function open({
   store = new Map(Object.entries(stored)),
   gaNotice = true,
   referrer = "https://news.example/private?email=a@b.c",
+  promise = null,
   subscribe = async () => Response.json({ ok: true }),
 } = {}) {
   const requests = [];
@@ -70,7 +71,7 @@ function open({
         },
       },
       querySelector: (s) =>
-        ({ ".analytics-consent": consent, "[data-analytics-settings]": settings })[s] ?? null,
+        ({ ".analytics-consent": consent, "[data-analytics-settings]": settings, ".promise": promise })[s] ?? null,
       querySelectorAll: (s) =>
         ({ "[data-analytics-choice]": [yes, no], "[data-cta]": [cta], ".signup": [form] })[s] ?? [],
     },
@@ -291,5 +292,16 @@ test("lead events carry no email and only known failure reasons", async () => {
     assert.equal(last.event, event);
     assert.equal(last.properties.failure_reason, reason);
     assert.ok(!JSON.stringify(p.events()).includes("@"));
+  }
+});
+test("the second sentence of the promise becomes the accent and no text is lost", () => {
+  for (const [text, accent] of [
+    ["Вы видите варианты. Вы решаете.", "Вы решаете."],
+    ["Новые приоритеты — с ясной картиной денег.", undefined],
+  ]) {
+    let parts = [text];
+    open({ promise: { textContent: text, replaceChildren: (...nodes) => (parts = nodes) } });
+    assert.equal(parts.map((n) => n.textContent ?? n).join(""), text);
+    assert.equal(parts[1]?.textContent, accent);
   }
 });
