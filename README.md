@@ -9,7 +9,7 @@
 ## Запуск
 
 ```bash
-cd /Users/dk1/go/web-building/_output/reverse-builder
+cd /Users/dk1/go/GxG-landings-engine
 npm start
 ```
 
@@ -65,8 +65,8 @@ npm run deploy -- --versions budget,goals --prod
 Для автономного запуска нужен **`VERCEL_TOKEN`**. Авторизация Vercel в Codex не передаётся локальному серверу.
 
 1. Откройте [Vercel → Account → Tokens](https://vercel.com/account/tokens). Создайте токен `reverse-builder`, Scope — команда `dimaaffect-3157's projects`, срок действия — например, 30 дней.
-2. В терминале из папки конструктора выполните `npm run setup:vercel`. Вставьте токен в скрытое приглашение и нажмите Enter. Не отправляйте его в чат и не вставляйте в CSV.
-3. Команда проверит доступ к настроенному проекту и сохранит токен в локальном `.env` с правами `600`. Существующий `.env` она не перезаписывает; для замены токена отредактируйте его локально.
+2. В терминале из папки конструктора выполните `npm run setup:vercel`. Введите ID проекта и ID команды (Vercel → Settings → General), затем вставьте токен в скрытое приглашение. Не отправляйте его в чат и не вставляйте в CSV.
+3. Команда проверит доступ к проекту и сохранит токен и оба ID в локальном `.env` с правами `600`. Существующий `.env` она не перезаписывает; для замены токена отредактируйте его локально.
 4. Перезапустите конструктор командой `npm start`, обновите страницу, выберите версии и нажмите «Деплой в Vercel». Для предпросмотра оставьте production выключенным.
 
 `npm start` и `npm run deploy` автоматически читают `.env` (Node ≥22.9). Переменные запускающего окружения имеют приоритет над `.env`. Файл исключён из Git и не входит в пакет деплоя. Токен нужен локальному конструктору — добавлять его в Environment Variables опубликованного лендинга не требуется.
@@ -78,9 +78,11 @@ npm start
 npm run deploy -- --versions budget,goals
 ```
 
-Текущий проект: `reverse-landing-versions`, ID `prj_JfsmXhVbkE2APeauUJVriWPY8Id6`, team `team_iQPYv8IY7Ydn3VuT6EZlagWA`. Перед загрузкой движок проверяет соответствие project/team через Vercel API. Для другого проекта обновите настройки.
+Текущий проект: `reverse-landing-versions`. Его ID и ID команды хранятся вне Git: локально в `.env` (`VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`), в GitHub Actions — в secrets соответствующего environment. Без них деплой останавливается до сборки. Перед загрузкой движок проверяет соответствие project/team через Vercel API. Для другого проекта обновите эти переменные.
 
-В `.github/workflows/deploy.yml` подготовлен workflow: push в main с изменениями таблицы/шаблона/кода запускает тесты и staging-деплой; ручной запуск принимает список кодов и флаг production. Для использования поместите эту папку в свой GitHub-репозиторий и задайте `VERCEL_TOKEN` в secrets соответствующего environment. Production environment рекомендуется защитить разрешённой веткой и required reviewers. Workflow подготовлен, но к GitHub-репозиторию пока не подключён; удалённых коммитов и PR не создавалось.
+В `.github/workflows/deploy.yml` подготовлен workflow: push в main с изменениями таблицы/шаблона/кода запускает тесты и staging-деплой; ручной запуск принимает список кодов и флаг production. Для использования поместите эту папку в свой GitHub-репозиторий и задайте `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID` в secrets соответствующего environment. Production environment рекомендуется защитить разрешённой веткой и required reviewers. Workflow подготовлен, но к GitHub-репозиторию пока не подключён; удалённых коммитов и PR не создавалось.
+
+`.github/workflows/preview.yml` для каждого pull request сначала запускает тесты без доступа к секретам. Затем задача деплоя ждёт, пока владелец одобрит её (Review deployments → `preview`): до одобрения код из pull request не видит токен. Каждый новый коммит требует нового одобрения. Защита задана в настройках environment `preview` (required reviewers, разрешённые ветки `main` и `refs/pull/*/merge`); staging-деплой из main использует тот же environment и тоже ждёт одобрения.
 
 ## Заявки и аналитика
 

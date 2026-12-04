@@ -1,6 +1,18 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+export function vercelIds(env = process.env) {
+  const ids = { projectId: env.VERCEL_PROJECT_ID, orgId: env.VERCEL_ORG_ID };
+  for (const [name, value, pattern] of [
+    ["VERCEL_PROJECT_ID", ids.projectId, /^prj_[A-Za-z0-9]+$/],
+    ["VERCEL_ORG_ID", ids.orgId, /^team_[A-Za-z0-9]+$/],
+  ]) {
+    if (!value)
+      throw Error(`Не задан ${name}: добавьте его в .env, а для GitHub Actions — в secrets environment`);
+    if (!pattern.test(value)) throw Error("Неверный формат " + name);
+  }
+  return ids;
+}
 export async function deploymentFiles(directory) {
   const files = [];
   async function walk(relative = "") {
@@ -49,13 +61,14 @@ export async function deploy(
   build,
   {
     production = false,
+    preview = false,
     token = process.env.VERCEL_TOKEN,
+    ids = vercelIds(),
     onProgress = () => {},
   } = {},
 ) {
-  const { projectId, orgId, baseUrl } = build.manifest.settings;
-  if (!projectId || !orgId)
-    throw Error("Укажите projectId и orgId в настройках");
+  const { projectId, orgId } = ids;
+  const { baseUrl } = build.manifest.settings;
   if (!token)
     throw Error(
       "Для автономного деплоя задайте VERCEL_TOKEN в окружении запуска конструктора. Не вставляйте токен в таблицу.",
@@ -86,6 +99,9 @@ export async function deploy(
   );
   if (project.id !== projectId || project.accountId !== orgId)
     throw Error("Vercel project/team mismatch");
+  // Vercel promotes a target-less first deployment to production.
+  if (preview && !project.targets?.production)
+    throw Error("Preview запрещён: у проекта ещё нет production-деплоя, Vercel опубликует его как production");
   onProgress("Загрузка файлов");
   const files = await deploymentFiles(build.directory);
   for (const file of files)
@@ -105,7 +121,8 @@ export async function deploy(
       name: project.name,
       project: projectId,
       files: files.map(({ file, sha, size }) => ({ file, sha, size })),
-      target: production ? "production" : "staging",
+      // Staging moves the shared public alias; a target-less preview gets only its own URL.
+      target: preview ? undefined : production ? "production" : "staging",
       projectSettings: {
         framework: null,
         outputDirectory: "public",
