@@ -138,7 +138,7 @@ BackgroundSource.resolve(row) → { key, width, height, provenance }
 
 - **Content-addressed.** The key is the SHA-256 of the bytes, so re-renders reuse a background without generating again and nothing is stored twice. The row keeps `background_asset`, so a re-render is deterministic.
 - **One background for all formats.** Generate at 1080×1920 or larger and crop with CSS `object-fit: cover` plus an optional focal point (`background_focus`, a later column if needed). A 9:16 source covers 1:1 and 4:5 by cropping.
-- **Generation.** `src/ads/backgrounds.mjs` has one provider adapter, chosen by environment variables (`AD_IMAGE_PROVIDER`, `AD_IMAGE_API_KEY`, `AD_IMAGE_MODEL`). The prompt always adds "no text, no letters, no logos" because all text belongs to HTML. Which provider to use is an open question (section 13).
+- **Generation.** `src/ads/backgrounds.mjs` has one provider adapter, chosen by environment variables (`AD_IMAGE_PROVIDER`, `AD_IMAGE_API_KEY`, `AD_IMAGE_MODEL`). The prompt always adds "no text, no letters, no logos" because all text belongs to HTML. The prompt follows the `visual-generation` skill structure (section 13). Which provider to use is an open question (section 14).
 - **Clipart.** A catalog `data/clipart.json` lists sources the owner approved: `{ id, source, url, license, licenseUrl, attribution, commercialUse }`. Only entries with `commercialUse: true` can be picked.
 
 **Licensing.** Every background has a provenance sidecar `backgrounds/<sha256>.json`: source, provider and model or clipart source, prompt, license, license URL, attribution, retrieval date. The build refuses a background without provenance. Clipart needs a license that allows commercial advertising use, so an "editorial use only" image is refused. Attribution, if required, goes to the manifest; it is never put silently into the image. Generated images follow the provider's terms. Some providers do not grant exclusive rights, and generated images may resemble existing works or people. Use no prompts that name real people, brands or artists. The owner decides the provider knowing its terms.
@@ -165,29 +165,28 @@ A is chosen because the input is "HTML on top of a background". Only a real brow
    | `4x5` | 1080×1350 | Feed (mobile) |
    | `9x16` | 1080×1920 | Stories, Reels |
 
-3. Block every network request (`page.route('**', abort)`) except `data:` and the bundled font files. This stops a template or a URL in the content from fetching anything.
-4. Wait for `document.fonts.ready`. Check that every `data-style` element uses its declared font with `document.fonts.check`, so a silent fallback font fails the render.
-5. **Fit check.** Every `data-style` element must have `scrollHeight <= clientHeight` and `scrollWidth <= clientWidth`. Otherwise the render fails with "text does not fit: <style> in <format>". Text is never shrunk silently.
+3. Block the network twice. The page carries `Content-Security-Policy: default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'`, and Playwright aborts every request that is not a `data:` URL (`page.route('**', abort)`). Fonts and the background are inlined as `data:` URLs, so nothing needs the network. This stops a template or a URL in the content from fetching anything.
+4. Wait for `document.fonts.ready` and for every image to decode. Check that every `data-style` element uses its declared font with `document.fonts.check`, so a silent fallback font fails the render.
+5. **Fit.** Every `data-style` element must have `scrollHeight <= clientHeight` and `scrollWidth <= clientWidth`. If text does not fit, the text block's font size shrinks in 5% steps, as in the earlier banner generator (section 13). The shrinking stops at the template's floor: `minFontPx` in `layout.json`, by default 75% of the designed size and never below 24 px for Disclaimer. Text that still does not fit at the floor fails the render with "text does not fit: <style> in <format>". Text never becomes unreadably small.
 6. **Safe-zone check.** No `data-style` element's bounding box may enter the unsafe zone of its format. Failure names the style and the format.
-7. Capture twice from the same page: `screenshot({ type: 'png' })` and `screenshot({ type: 'jpeg', quality: 90 })`. The buffers stay in memory and go straight to the store; nothing is written to disk.
+7. Capture twice from the same page: `screenshot({ type: 'png' })` and `screenshot({ type: 'jpeg', quality: 95 })`. The buffers stay in memory and go straight to the store; nothing is written to disk.
 
 Steps 5 and 6 are code, not advice: the preview in Ads Manager remains a manual final look, as the playbook says.
 
 ### Fonts
 
-Fonts are self-hosted `woff2` files with Cyrillic coverage under an open licence (OFL), placed in `public/fonts/` and declared in `data/brand.json`. The studio preview and the renderer use the same files. No font CDN is used at render time, so output does not change when a CDN does. Header/Display uses the brand's display face. Body, Caption and Disclaimer use the text face, and Disclaimer is at least 24 px at 1080 width ("small but readable").
+Fonts are self-hosted `woff2` files with Cyrillic coverage under an open licence (OFL), placed in `public/fonts/` and declared in `data/brand.json`. The studio preview and the renderer use the same files; the renderer inlines them as `data:font/woff2;base64,…`, the way GxG Slides embeds its fonts. No font CDN is used at render time, so output does not change when a CDN does. Header/Display uses the brand's display face. Body, Caption and Disclaimer use the text face, and Disclaimer is at least 24 px at 1080 width ("small but readable").
 
 ### Safe zones
 
-These are the defaults in `src/ads/formats.mjs`, as a share of the canvas. They come from Meta's placement guidance and are to be confirmed in Ads Manager's placement preview when implementing.
+These are the defaults in `src/ads/formats.mjs`, as a share of the canvas. Every zone records its source and the date it was checked (`source`, `checkedAt`), the way `sizes.json` does in the earlier banner generator. Re-check them in Ads Manager's placement preview before a campaign.
 
-| Format | Keep free of text | Why |
+| Format | Keep free of text | Basis |
 | --- | --- | --- |
-| `1x1`, `4x5` | 5% margin on every side | Feed crops and rounded corners; little interface overlaps |
-| `9x16` Stories | Top 14% (~270 px), bottom 20% (~380 px) | Profile bar at the top, reply field and CTA Button at the bottom |
-| `9x16` Reels | Top 14%, bottom 35% (~670 px), right 6% | Caption, CTA Button and the action column cover the bottom and the right |
+| `1x1`, `4x5` | 5.5% of the shorter side on every edge | Not an official Meta zone. It is a technical margin for crops and rounded corners, taken over from the earlier generator. |
+| `9x16` (Stories and Reels) | Top 14%, bottom 35%, left and right 6%. At 1080×1920 text stays inside y 269–1248 and x 65–1015. | Meta Ads Guide pages for Instagram Stories and Reels, checked 2026-12-02 in the earlier generator. Reels' caption, CTA Button and action column set the bottom. One render serves both placements, so the stricter Reels zone applies. |
 
-One `9x16` render must work in both Stories and Reels, so the check uses the union of the two: top 14%, bottom 35%, right 6%. The studio preview draws these zones; the export never contains them. Caption/Subtitles sits on a contrasting plate (a template rule, checked by eye in review).
+The studio preview draws these zones; the export never contains them. Caption/Subtitles sits on a contrasting plate (a template rule, checked by eye in review).
 
 ## 7. Storage
 
@@ -305,7 +304,52 @@ Files a builder will touch:
 | 9 | Studio: edit row → preview three formats → render → links appear | End-to-end (manual or browser QA, as for landings) |
 | 10 | Seed creatives look right in Ads Manager's placement preview | Manual, by the owner |
 
-## 13. Open questions for the owner (each with a recommended answer)
+## 13. Prior work: what is reused, what is replaced
+
+Three earlier pieces of work were read (read-only) before this design was finished.
+
+### Meta banner generator (`web-design`, commit `e68dc36`, branch `dmitry-v-ko/f-mx65f2gd`, unmerged)
+
+`tools/meta-banners/` takes one JSON config to in-memory HTML, then Playwright Chromium to PNG and JPEG for five sizes, with 15 tests (`test/generator.test.js`). It is the closest prior work and proves the rendering approach.
+
+| Reused | How |
+| --- | --- |
+| Playwright Chromium, pinned (`playwright` 1.58.2), `deviceScaleFactor: 1`, `page.screenshot` for PNG and JPEG | Same renderer and the same capture calls (section 6) |
+| The eight style names from the playbook and `data-block="<name>"` on each element | Same names. The marker becomes `data-style` and ids are snake_case (`cta_text`), matching `versions.csv` columns. The earlier tool used kebab `cta-text`. |
+| Rejecting the four Ads Manager fields inside the creative with a hint ("Headline ≠ header") | Same rule. Here those fields are also accepted as their own columns, because the manifest needs them. |
+| CSP `default-src 'none'`, backgrounds inlined as `data:` URLs, image decode check, `cover` crop | Same (sections 5 and 6) |
+| `sizes.json` as the single source of sizes, with `source` and `checkedAt` on the safe zone | The same idea in `src/ads/formats.mjs`; the 9:16 zone (14/35/6/6%) and the 5.5% margin are taken over |
+| Font-size shrink loop in 5% steps, then a clear "shorten the text" error | Kept, with a floor per template, so Disclaimer stays readable; the earlier tool went down to 10 px |
+| Render everything, validate, and only then write | Kept: nothing is stored unless every format passed; the manifest is written last |
+| Tests on real image headers, pixels and DOM boxes | The same test style for criteria 3–5 in section 12 |
+
+| Replaced | Why |
+| --- | --- |
+| One fixed layout (a single text column) | The brief requires several templates and custom ones (section 4) |
+| Local output folder `_output/meta-banners/` | Local disk is forbidden in production; output goes to the store (section 7) |
+| Fonts installed on the machine, with a silent fallback | Results differed between operating systems; fonts are now bundled, inlined, and a fallback fails the render |
+| A user-supplied background file or a CSS colour only | Generation and a licensed clipart catalog with provenance (section 5) |
+| JSON config per banner, no Ads Manager fields | A CSV row per ad, edited in the studio, with the Ads Manager fields in the manifest (section 3) |
+| A separate `package.json` in another repository | The generator lives in this repository next to the landings, sharing brand, studio and CLI (section 8) |
+
+### GxG Slides (`/Users/dk1/go/GxG Slides`, `main` at `9906a34`)
+
+Its export is PDF only. `scripts/export-pdf.sh` serves the deck over a local HTTP server, screenshots every slide with Playwright at 1920×1080 and joins the PNGs into a PDF; `deck-stage.js` adds print CSS for the browser's "Save as PDF". No in-browser PNG or JPG export (canvas or `html-to-image`) was found on any branch.
+
+- **Reused:** the Playwright screenshot approach, which confirms option A in section 6, and the practice from `presentations/src/build.py` of inlining fonts and images as `data:` URLs.
+- **Not reused:** the local HTTP server, which inlining makes unnecessary, and PDF, which Meta ads do not use.
+
+### Mastra v2 skills (`ai/skills/paper-carousel`, `ai/skills/visual-generation`)
+
+- **`visual-generation`** structures a generation prompt as: idea, style, colour scheme, text on the visual, format, what to avoid. It also saves the prompt and parameters next to the result.
+  - **Reused:** that structure as the fields of `background_prompt` and of the provenance sidecar. "Text on the visual" is always "none", because all text is HTML.
+  - **Not reused:** the provider registry it points to (`config/visual-providers.yaml`), which does not exist in that repository. Provider settings stay in this generator's environment variables.
+- **`paper-carousel`** authors slides as HTML artboards in the Paper desktop app over its local MCP server, checks them by screenshot, and exports PNG, JPG or MP4.
+  - **Reused:** its size presets, which confirm 1080×1080, 1080×1350 and 1080×1920, and the loop "render → screenshot → look → fix" for the studio preview.
+  - **Not reused:** Paper itself, because it needs a desktop app running with a file open. That does not fit a headless renderer or a server.
+  - **For later:** Paper's MP4 export is one option to compare when animation starts (section 9).
+
+## 14. Open questions for the owner (each with a recommended answer)
 
 1. **Which image generator for backgrounds?** *Recommended:* a provider reachable through the OpenRouter key the platform already has, with an image model. That means no new account; swapping providers is one adapter. The owner confirms the provider's commercial-use terms.
 2. **Which clipart sources are allowed?** *Recommended:* start with one stock source whose licence allows free commercial advertising use, listed in `data/clipart.json` by the owner. Add paid stock only when a need appears.
@@ -315,9 +359,12 @@ Files a builder will touch:
 6. **Retention on the Railway bucket: how many renders per ad?** *Recommended:* 3, with unused backgrounds removed after 30 days. Revisit when moving to the Hermes VPS, where space is larger.
 7. **Brand file: one brand or several?** *Recommended:* one `data/brand.json` now, matching the single landing project. Several brands later means one more key segment (`renders/<brand>/<ad_code>/…`), which is cheap to add before the first real render.
 8. **Is a 4:5 render enough for Feed, or is 1:1 also needed for every ad?** *Recommended:* render all three by default (the brief's formats) and let a row narrow `formats` when needed.
+9. **Export at 1080 px wide or at 1440 px?** Meta's Ads Guide now recommends 1440×1440, 1440×1800 and 1440×2560 (found by the earlier generator, 2026-12-02); 1080 is still accepted. *Recommended:* design templates at 1080 CSS pixels and render with `deviceScaleFactor` 4/3, giving 1440-wide files from the same layout. This is one number in `formats.mjs`; keep 1080 only if the bucket's space is the tighter limit.
+10. **Keep the earlier generator's 1.91:1 sizes (1200×628, 1080×566)?** *Recommended:* include them in the formats registry but not in the defaults, since the brief names three formats. A row can request them through `formats`.
 
 ## Decisions recorded here
 
 - Rendering: Playwright + Chromium (section 6).
 - Storage: an S3-compatible interface following the Mastra pattern; no local disk in production (section 7).
 - Data: CSV rows plus template folders, the same model as landings (sections 3–4).
+- Prior work: the web-design banner generator is the base for rendering; its layout, local output and system fonts are replaced (section 13).
