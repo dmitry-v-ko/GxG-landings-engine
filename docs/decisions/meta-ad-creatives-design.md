@@ -1,6 +1,6 @@
 # Design: Meta ad creatives generator
 
-Status: proposed (draft for owner review). Date: 2026-12-06. Scope: design only, no code.
+Status: proposed (draft for owner review). The owner decided eight of the ten questions on 2026-12-06; two stay open (section 14). Date: 2026-12-06. Scope: design only, no code.
 
 ## 1. What it does
 
@@ -138,10 +138,12 @@ BackgroundSource.resolve(row) → { key, width, height, provenance }
 
 - **Content-addressed.** The key is the SHA-256 of the bytes, so re-renders reuse a background without generating again and nothing is stored twice. The row keeps `background_asset`, so a re-render is deterministic.
 - **One background for all formats.** Generate at 1080×1920 or larger and crop with CSS `object-fit: cover` plus an optional focal point (`background_focus`, a later column if needed). A 9:16 source covers 1:1 and 4:5 by cropping.
-- **Generation.** `src/ads/backgrounds.mjs` has one provider adapter, chosen by environment variables (`AD_IMAGE_PROVIDER`, `AD_IMAGE_API_KEY`, `AD_IMAGE_MODEL`). The prompt always adds "no text, no letters, no logos" because all text belongs to HTML. The prompt follows the `visual-generation` skill structure (section 13). Which provider to use is an open question (section 14).
-- **Clipart.** A catalog `data/clipart.json` lists sources the owner approved: `{ id, source, url, license, licenseUrl, attribution, commercialUse }`. Only entries with `commercialUse: true` can be picked.
+- **Generation.** Decided (owner, 2026-12-06): an image model through OpenRouter. `src/ads/backgrounds.mjs` has one OpenRouter adapter. The key is `OPENROUTER_API_KEY`, the same variable name the Mastra platform uses, and the model id is `AD_IMAGE_MODEL`. Another provider later is another adapter. The prompt always adds "no text, no letters, no logos" because all text belongs to HTML, and it follows the `visual-generation` skill structure (section 13).
+- **Clipart.** Decided (owner, 2026-12-06): one stock source whose licence allows commercial advertising use. The owner names the source (section 15). A catalog `data/clipart.json` lists images from it: `{ id, source, url, license, licenseUrl, attribution, commercialUse }`. Only entries with `commercialUse: true` can be picked.
 
-**Licensing.** Every background has a provenance sidecar `backgrounds/<sha256>.json`: source, provider and model or clipart source, prompt, license, license URL, attribution, retrieval date. The build refuses a background without provenance. Clipart needs a license that allows commercial advertising use, so an "editorial use only" image is refused. Attribution, if required, goes to the manifest; it is never put silently into the image. Generated images follow the provider's terms. Some providers do not grant exclusive rights, and generated images may resemble existing works or people. Use no prompts that name real people, brands or artists. The owner decides the provider knowing its terms.
+**Licensing.** Every background has a provenance sidecar `backgrounds/<sha256>.json`: source, provider and model or clipart source, prompt, license, license URL, attribution, retrieval date. The build refuses a background without provenance. Clipart needs a license that allows commercial advertising use, so an "editorial use only" image is refused. Attribution, if required, goes to the manifest; it is never put silently into the image. Generated images follow the provider's terms. Some providers do not grant exclusive rights, and generated images may resemble existing works or people. Use no prompts that name real people, brands or artists. The owner confirms the commercial-use terms of the chosen OpenRouter model (section 15).
+
+Owner photos as a background source: decided (owner, 2026-12-06) as a later addition, not part of the first build.
 
 ## 6. Rendering to PNG and JPEG
 
@@ -216,13 +218,14 @@ There are two implementations behind one config loader, the same pattern as `cre
 | `AD_S3_FORCE_PATH_STYLE` | `true` for self-hosted endpoints (MinIO/Garage on the VPS) and Supabase, as Mastra does for signal artifacts |
 | `AD_S3_PREFIX` | Default `ad-creatives` |
 | `AD_LOCAL_DIR` | Absolute path, `local` mode only |
-| `AD_RETENTION_RENDERS` | Renders kept per ad; default 3 |
+| `AD_RETENTION_RENDERS` | Renders kept per ad; default 3 (decided, owner, 2026-12-06) |
+| `AD_S3_FORBIDDEN_BUCKETS` | Buckets of other systems this generator must never use |
 
 Guards enforced at startup, copied from Mastra:
 
 - `local` together with `NODE_ENV=production` throws, because local disk is forbidden in production.
 - `s3` mode with any variable missing throws; there is no silent fallback to disk.
-- `AD_S3_BUCKET` equal to a bucket used by another system, such as the Mastra company context or signal artifact buckets, throws. A deny-list of those names comes from the environment.
+- `AD_S3_BUCKET` equal to a bucket used by another system, such as the Mastra company context or signal artifact buckets, throws. The deny-list comes from `AD_S3_FORBIDDEN_BUCKETS` (comma-separated bucket names).
 
 **Moving from Railway to the Hermes VPS** means running an S3-compatible server on the VPS, copying the objects once (`rclone sync`), and changing `AD_S3_ENDPOINT`, `AD_S3_BUCKET`, the credentials and `AD_S3_FORCE_PATH_STYLE`. No code changes. Keys are relative and URLs are presigned on demand, so no absolute URL is stored that would break.
 
@@ -243,7 +246,7 @@ S3 client: `@aws-sdk/client-s3` with `@aws-sdk/s3-request-presigner`. These are 
 
 ### Retention
 
-The Railway bucket is small and size-limited. `npm run ads -- prune` keeps the latest `AD_RETENTION_RENDERS` renders per ad and deletes older ones and incomplete ones. It also deletes backgrounds that are older than 30 days and referenced by no kept manifest. `--dry-run` lists what would go. It deletes only under the prefix. It runs after each render by default, and a failed prune never fails the render.
+Decided (owner, 2026-12-06): 3 renders per ad, unused backgrounds removed after 30 days. The Railway bucket is small and size-limited. `npm run ads -- prune` keeps the latest `AD_RETENTION_RENDERS` renders per ad and deletes older ones and incomplete ones. It also deletes backgrounds that are older than 30 days and referenced by no kept manifest. `--dry-run` lists what would go. It deletes only under the prefix. It runs after each render by default, and a failed prune never fails the render.
 
 ## 8. Connection to the landing generator
 
@@ -349,22 +352,53 @@ Its export is PDF only. `scripts/export-pdf.sh` serves the deck over a local HTT
   - **Not reused:** Paper itself, because it needs a desktop app running with a file open. That does not fit a headless renderer or a server.
   - **For later:** Paper's MP4 export is one option to compare when animation starts (section 9).
 
-## 14. Open questions for the owner (each with a recommended answer)
+## 14. Owner decisions and open questions
 
-1. **Which image generator for backgrounds?** *Recommended:* a provider reachable through the OpenRouter key the platform already has, with an image model. That means no new account; swapping providers is one adapter. The owner confirms the provider's commercial-use terms.
-2. **Which clipart sources are allowed?** *Recommended:* start with one stock source whose licence allows free commercial advertising use, listed in `data/clipart.json` by the owner. Add paid stock only when a need appears.
-3. **Should the owner's own photos be a third background source?** It is not in the brief, so it is not designed. *Recommended:* yes, as a later small addition (an upload that goes into the same content-addressed store with an "owner's own" provenance).
-4. **Where does rendering run: on the owner's Mac (studio/CLI) or as a server service?** *Recommended:* locally first, through the studio and CLI, but always writing to the S3 bucket. That way production and local runs use one path, and a hosted service later is only a deployment with the same variables.
-5. **Push ads to Meta through the Marketing API?** *Recommended:* not now. Export a CSV and the images for manual upload in Ads Manager. The API needs an app review and ad account permissions, which are a separate task.
-6. **Retention on the Railway bucket: how many renders per ad?** *Recommended:* 3, with unused backgrounds removed after 30 days. Revisit when moving to the Hermes VPS, where space is larger.
-7. **Brand file: one brand or several?** *Recommended:* one `data/brand.json` now, matching the single landing project. Several brands later means one more key segment (`renders/<brand>/<ad_code>/…`), which is cheap to add before the first real render.
-8. **Is a 4:5 render enough for Feed, or is 1:1 also needed for every ad?** *Recommended:* render all three by default (the brief's formats) and let a row narrow `formats` when needed.
+### Decided (owner, 2026-12-06)
+
+The owner accepted these recommendations as written:
+
+1. **Image generator:** an OpenRouter image model; another provider later is one more adapter (section 5).
+2. **Clipart:** one stock source whose licence allows commercial advertising use, listed in `data/clipart.json` (section 5).
+3. **Owner photos:** a later addition, not in the first build. It will be an upload into the same content-addressed store with "owner's own" provenance.
+4. **Where rendering runs:** locally, on the owner's Mac through the studio and CLI, always writing to the S3 bucket. A hosted service later is a deployment with the same variables.
+5. **Meta Marketing API:** no push now. `npm run ads -- export` writes a CSV and image links for manual upload in Ads Manager.
+6. **Retention:** 3 renders per ad, unused backgrounds removed after 30 days (section 7). Revisit on the Hermes VPS.
+7. **Brands:** one `data/brand.json`. Several brands later add a key segment (`renders/<brand>/<ad_code>/…`).
+8. **Formats:** all three (1:1, 4:5, 9:16) by default; a row can narrow `formats`.
+
+### Open (each with a recommended answer)
+
 9. **Export at 1080 px wide or at 1440 px?** Meta's Ads Guide now recommends 1440×1440, 1440×1800 and 1440×2560 (found by the earlier generator, 2026-12-02); 1080 is still accepted. *Recommended:* design templates at 1080 CSS pixels and render with `deviceScaleFactor` 4/3, giving 1440-wide files from the same layout. This is one number in `formats.mjs`; keep 1080 only if the bucket's space is the tighter limit.
 10. **Keep the earlier generator's 1.91:1 sizes (1200×628, 1080×566)?** *Recommended:* include them in the formats registry but not in the defaults, since the brief names three formats. A row can request them through `formats`.
+
+## 15. Before implementation
+
+A builder can start once these are in place.
+
+**Owner answers**
+- Question 9 (1080 or 1440 output) and question 10 (1.91:1 sizes optional or not).
+- Which stock source is the clipart source (decision 2 names the kind, not the source).
+- Which OpenRouter image model, and the owner's confirmation that its terms allow commercial advertising use. *Recommended:* a model that outputs 9:16 at 1080×1920 or larger.
+- Fonts for `data/brand.json`: one display face and one text face with Cyrillic, under the OFL or a licence allowing embedding.
+
+**Values to confirm in Ads Manager's placement preview** (can run in parallel with the build, before the first real campaign)
+- The 9:16 safe zone (top 14%, bottom 35%, sides 6%), checked by the earlier generator on 2026-12-02.
+- The recommended lengths used for warnings: Primary Text 125, Headline 40, Description 30 characters.
+- The CTA Button values and their Russian labels (`SHOP_NOW`, `LEARN_MORE`, `SIGN_UP`).
+
+**Accounts and keys the owner puts in place** (names only; values go into the local `.env`, never into the repository)
+- A Railway bucket for ad creatives, separate from every Mastra bucket: `AD_S3_ENDPOINT`, `AD_S3_REGION`, `AD_S3_BUCKET`, `AD_S3_ACCESS_KEY_ID`, `AD_S3_SECRET_ACCESS_KEY`, `AD_S3_FORCE_PATH_STYLE`.
+- The names of the buckets the generator must never touch: `AD_S3_FORBIDDEN_BUCKETS`.
+- An OpenRouter key with access to the chosen model: `OPENROUTER_API_KEY`, plus `AD_IMAGE_MODEL`.
+- For destination links: `baseUrl` in `data/settings.json` (empty today). Until it is set, `export` writes no destination URL.
+
+Optional variables with defaults: `AD_STORAGE` (`s3`), `AD_S3_PREFIX` (`ad-creatives`), `AD_RETENTION_RENDERS` (3); `AD_LOCAL_DIR` is used only in tests and offline development.
 
 ## Decisions recorded here
 
 - Rendering: Playwright + Chromium (section 6).
 - Storage: an S3-compatible interface following the Mastra pattern; no local disk in production (section 7).
 - Data: CSV rows plus template folders, the same model as landings (sections 3–4).
+- Owner decisions of 2026-12-06: OpenRouter image model, one commercial-use stock source, owner photos later, local rendering writing to S3, CSV export instead of the Marketing API, retention of 3 renders and 30 days, one brand, three default formats (section 14).
 - Prior work: the web-design banner generator is the base for rendering; its layout, local output and system fonts are replaced (section 13).
