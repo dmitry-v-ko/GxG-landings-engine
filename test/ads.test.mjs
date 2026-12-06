@@ -69,8 +69,9 @@ test('[AC-6] exact public naming and Ads Manager fields never enter image HTML',
 test('[AC-7] brand is pinned to landing design C with matching local fonts and logo', async () => {
   const brand = project.brand;
   assert.equal(brand.source.commit, '5408b18');
-  const css = spawnSync('git', ['show', '5408b18:public/landing.css'], { cwd: root, encoding: 'utf8' }).stdout;
-  assert.ok(css);
+  const css = await readFile(path.join(root, 'public/landing.css'), 'utf8');
+  // Pin the source bytes from 5408b18 without requiring history in CI's shallow checkout.
+  assert.equal(hash(css), 'b9a7a86c30e403bab5556acff2bfd9020c3ffa6b2f902ae33358f54ed40bc07b');
   for (const [name, value] of Object.entries(brand.colors)) assert.match(css, new RegExp(`--${name}: ${value}`));
   assert.deepEqual(brand.colors, { bg: '#070c10', surface: '#11181e', ink: '#e8eef2', accent: '#9cc3d9' });
   for (const font of brand.fonts) {
@@ -88,11 +89,24 @@ test('[AC-9] free-text Meta fields and all styles are verbatim landing copy; CTA
   const csv = await readFile(path.join(root, 'data/versions.csv'), 'utf8');
   const html = await readFile(path.join(root, 'templates/landing.html'), 'utf8');
   const source = normalize(landingCSV(csv).flatMap(r => Object.values(r)).join('\n') + html.replace(/<[^>]+>/g, ' '));
+  const claims = text => normalize(text).match(/\d+(?:[.,]\d+)?\s*[%₽$€]/g) || [];
+  const assertClaims = (value, landing, field) => {
+    const allowed = new Set(claims(landing));
+    for (const claim of claims(value)) assert.ok(allowed.has(claim), `${field}: numeric claim absent from landing: ${claim}`);
+  };
+  for (const symbol of ['%', '₽', '$', '€']) {
+    assert.throws(() => assertClaims(`25${symbol}`, `125${symbol}`, 'header'), /numeric claim absent/);
+    assert.throws(() => assertClaims(`25 ${symbol}`, '', 'description'), /numeric claim absent/);
+    assertClaims(`25 ${symbol}`, `Цена: 25 ${symbol}`, 'body');
+  }
   assert.equal(project.rows.length, 3);
   assert.deepEqual(project.rows.map(r => r.template).sort(), ['event','product','service']);
   for (const row of project.rows) {
     for (const field of ['primary_text','headline','description', ...Object.keys(schema.STYLES)]) {
-      if (row[field]) assert.ok(source.includes(normalize(row[field])), `${row.code}.${field}: not landing copy`);
+      if (row[field]) {
+        assert.ok(source.includes(normalize(row[field])), `${row.code}.${field}: not landing copy`);
+        assertClaims(row[field], source, `${row.code}.${field}`);
+      }
     }
     assert.equal(row.cta_button, 'SIGN_UP');
   }
