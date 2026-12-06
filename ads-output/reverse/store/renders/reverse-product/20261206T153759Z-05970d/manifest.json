@@ -1,0 +1,159 @@
+{
+  "code": "reverse-product",
+  "renderId": "20261206T153759Z-05970d",
+  "template": "product",
+  "brandHash": "d297601256e5d222b2ee5cbb84da94c34dd890e10ab54d519df1924fc3bd6416",
+  "backgroundKey": "backgrounds/6995f4e9a7471fac5ff0297f76f7bb9efd58304af4b39652575d1f294a43e784.jpg",
+  "backgroundProvenance": {
+    "source": "reverse-landing",
+    "assetPath": "public/assets/asset04.jpg",
+    "commit": "5408b18",
+    "license": "brand's own asset",
+    "licenseUrl": "brand's own asset",
+    "commercialUse": true,
+    "retrievedAt": "2026-12-06T00:00:00.000Z"
+  },
+  "meta": {
+    "primary_text": "Аренда, счета и нерегулярные траты входят в план заранее. Если денег не хватает, вы увидите варианты и их последствия.",
+    "headline": "До следующего дохода",
+    "description": "План на обычную жизнь. Без чувства вины.",
+    "cta_button": "SIGN_UP"
+  },
+  "styles": {
+    "header": "Знайте, сколько можно тратить.\nДо следующей зарплаты.",
+    "subheader": "План на обычную жизнь. Без чувства вины.",
+    "badge": "Без чувства вины.",
+    "cta_text": "Вступить в бета-тест"
+  },
+  "storage": {
+    "mode": "local",
+    "reason": "Committed offline demo: S3 and OpenRouter credentials were not provided; landing assets used at commit 5408b18"
+  },
+  "checks": [
+    {
+      "format": "1x1",
+      "fit": true,
+      "safeZone": true,
+      "networkRequests": 0,
+      "styles": [
+        {
+          "style": "badge",
+          "fontPx": 24
+        },
+        {
+          "style": "header",
+          "fontPx": 73.73424999999999
+        },
+        {
+          "style": "subheader",
+          "fontPx": 34
+        },
+        {
+          "style": "cta_text",
+          "fontPx": 30
+        }
+      ]
+    },
+    {
+      "format": "4x5",
+      "fit": true,
+      "safeZone": true,
+      "networkRequests": 0,
+      "styles": [
+        {
+          "style": "badge",
+          "fontPx": 24
+        },
+        {
+          "style": "header",
+          "fontPx": 73.73424999999999
+        },
+        {
+          "style": "subheader",
+          "fontPx": 34
+        },
+        {
+          "style": "cta_text",
+          "fontPx": 30
+        }
+      ]
+    },
+    {
+      "format": "9x16",
+      "fit": true,
+      "safeZone": true,
+      "networkRequests": 0,
+      "styles": [
+        {
+          "style": "badge",
+          "fontPx": 24
+        },
+        {
+          "style": "header",
+          "fontPx": 74.93457499999998
+        },
+        {
+          "style": "subheader",
+          "fontPx": 34
+        },
+        {
+          "style": "cta_text",
+          "fontPx": 30
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    "description: above recommended 30 characters; verify placement preview"
+  ],
+  "outputs": [
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/1x1.png",
+      "format": "1x1",
+      "type": "png",
+      "size": 733080,
+      "sha256": "66fc7aa67c75f28702635acbeb5fc1220d2618d98963d40f5d88d0b86002c7b2",
+      "creativeId": "reverse-product-1x1"
+    },
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/1x1.jpg",
+      "format": "1x1",
+      "type": "jpeg",
+      "size": 148257,
+      "sha256": "0b254eafdf68bfae3df6508dfa120b7328f9920de7dc00ebe8584a1203973d6c",
+      "creativeId": "reverse-product-1x1"
+    },
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/4x5.png",
+      "format": "4x5",
+      "type": "png",
+      "size": 905014,
+      "sha256": "c54f9d53c3cc2313684f2e0df7be9d34b1b6c98dedf79a8c1693bb4b1663c09d",
+      "creativeId": "reverse-product-4x5"
+    },
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/4x5.jpg",
+      "format": "4x5",
+      "type": "jpeg",
+      "size": 170423,
+      "sha256": "1f4ce93e72d79122d14f517f3616d9c321976cc68054d4b6d5257bb3d05b5ced",
+      "creativeId": "reverse-product-4x5"
+    },
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/9x16.png",
+      "format": "9x16",
+      "type": "png",
+      "size": 1213545,
+      "sha256": "e53eee0b75c725433f5e01e04961b3d0bf5a48b3375db01d4d0d9133c8fa9cdf",
+      "creativeId": "reverse-product-9x16"
+    },
+    {
+      "key": "renders/reverse-product/20261206T153759Z-05970d/9x16.jpg",
+      "format": "9x16",
+      "type": "jpeg",
+      "size": 210738,
+      "sha256": "99d4823e4e1227f44f789da301847253fcf1fbdded2f70867e4a608c893b96f4",
+      "creativeId": "reverse-product-9x16"
+    }
+  ]
+}

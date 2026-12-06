@@ -1,0 +1,22 @@
+{
+  "id": "service",
+  "name": "service",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16"
+  ],
+  "styles": {
+    "required": [
+      "header"
+    ],
+    "optional": [
+      "badge",
+      "subheader",
+      "body",
+      "cta_text"
+    ]
+  },
+  "safeZones": {},
+  "minFontPx": 24
+}

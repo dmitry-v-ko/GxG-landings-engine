@@ -1,10 +1,142 @@
 # GxG-landings-engine
 
+## Meta ad creatives
+
+The ads CLI reads `data/ads.csv`, `data/brand.json` and template folders under
+`templates/ads/`. It renders each enabled ad into PNG and JPEG for 1:1, 4:5
+and 9:16 at 1080 pixels wide. It does not deploy or send ads to Meta.
+The [implementation decisions](docs/decisions/meta-ad-creatives-design.md)
+link to the original approved design.
+
+Install the pinned dependencies and Chromium once (Node 22.9+):
+
+```sh
+npm ci
+npx playwright install chromium
+# Linux hosts may need: npx playwright install --with-deps chromium
+npm test && npm run check
+npm run ads -- check
+npm run ads -- render
+npm run ads -- render --ads reverse-product --formats 9x16
+npm run ads -- export --out ads-export.csv
+npm run ads -- gallery --out ads-gallery
+npm run ads -- prune --dry-run
+```
+
+`render` defaults to **S3**. Required variable names are `AD_S3_ENDPOINT`,
+`AD_S3_BUCKET`, `AD_S3_ACCESS_KEY_ID`, `AD_S3_SECRET_ACCESS_KEY`.
+The endpoint must use HTTPS. Optional configuration names are `AD_S3_REGION`,
+`AD_S3_FORCE_PATH_STYLE`, `AD_S3_PREFIX`, `AD_S3_FORBIDDEN_BUCKETS` (comma-separated
+deny-list), and `AD_RETENTION_RENDERS`. Missing required variables stop the command
+before Chromium starts, and only variable names are printed. Credentials are never
+written into manifests or browser HTML. The private bucket is not published.
+
+Explicit offline development requires `AD_STORAGE=local`, `AD_LOCAL_DIR` (an
+absolute path) and a non-empty `AD_LOCAL_REASON`. Local storage is refused when
+`NODE_ENV=production`; it is never selected automatically. To reproduce the demo
+without cloud credentials, use a new destination:
+
+```sh
+export AD_STORAGE=local
+export AD_LOCAL_DIR="$PWD/ads-output/my-demo/store"
+export AD_LOCAL_REASON="Offline demo: S3 credentials not supplied"
+npm run ads -- render
+npm run ads -- export --out ads-output/my-demo/export.csv
+npm run ads -- gallery --out ads-output/my-demo/gallery
+```
+
+The committed example is `ads-output/reverse/`: three ReVerse creatives on
+`product`, `service` and `event`, each in three formats and two image types.
+`store/` contains immutable renders, manifests and content-addressed backgrounds
+with provenance sidecars. `export.csv` has nine rows with Primary Text, Headline,
+Description, CTA Button and a PNG image key. `gallery/` contains only `index.html`
+and copies of the 18 creative files, so it can be copied independently. Git reuses
+the identical image blobs between store and gallery.
+
+**Public handoff:** publish only `ads-output/reverse/gallery/`, after security
+review, through the team lead and the existing artifact store at
+`https://decks.gxg-labs.com`. Follow `docs/runbooks/artifact-store.md` in
+home-coding; this command does not publish. Do not upload the parent folder or
+the store. No Vercel project, deployment protection, domain or landing change is
+needed. After publication check the link without cookies and on a phone.
+
+### Copy, fonts and templates
+
+The exact Meta field IDs are `primary_text`, `headline`, `description`,
+`cta_button`; these stay outside the image. Creative style IDs are `header`,
+`subheader`, `body`, `highlight`, `badge`, `cta_text`, `caption`, `disclaimer`.
+Their displayed labels are exported by `src/ads/schema.mjs`. A CTA Button is a
+Meta enum, not free text; the demo uses `SIGN_UP` for the Russian beta signup.
+Every free-text demo field is copied verbatim from Russian `data/versions.csv`.
+The event composition is a beta invitation, with no invented event date or claim.
+
+`brand.json` pins design C at `5408b18`: colours, logo, local Geist/Geist Mono
+Latin and Cyrillic woff2 subsets and their SIL OFL 1.1 licence. Fontkit checks real
+glyph coverage; Chromium checks loaded fonts. Missing glyphs or fonts fail instead
+of silently falling back. No Google Fonts or other runtime font fetch occurs.
+
+To add a custom template, copy one `templates/ads/<id>/` folder and edit its
+`layout.json` and `template.html`. The folder name must match `layout.id`.
+Declare required and optional styles, use one `<!-- block:style -->…<!-- /block:style -->`
+per declared style, and mark its text element with `data-style="style"`.
+Variables are escaped text. Empty style blocks disappear. Safe-zone overrides
+can only be stricter; unknown variables, missing blocks and undeclared styles fail.
+Run `ads check`, then render a seed row in each declared format to validate fit.
+
+Text shrinks only to 75% of its designed size and no lower than the template's
+minimum; fine print is at least 24 px. Overflow or a safe-zone violation fails the
+whole row before any render images or manifest are stored. Other rows continue.
+The 9:16 text area is x=65–1015 and y=269–1248; feed has a 5.5% shorter-side
+margin. The manifest records fit, safe-zone, font size and network results. Recheck
+placements in Ads Manager before a campaign; copy-length warnings do not truncate
+the verbatim landing copy.
+
+### Backgrounds and storage
+
+- `reverse-landing`: an id from `data/ads-backgrounds.json`; every entry pins the
+  source asset, commit, retrieval date and "brand's own asset" licence. This is
+  the demo fallback explicitly chosen because cloud credentials were absent.
+- `clipart`: an id from `data/ads-clipart.json`, the sole commercial-use stock
+  catalog (Unsplash). Only catalog entries with `commercialUse: true` are allowed;
+  downloads are restricted to its image host and redirects are refused.
+- `generated`: OpenRouter's image API. Set `OPENROUTER_API_KEY`, `AD_IMAGE_MODEL`,
+  `AD_IMAGE_LICENSE`, `AD_IMAGE_LICENSE_URL` and `AD_IMAGE_COMMERCIAL_USE` after
+  verifying that model's commercial terms. No model is silently chosen. Prompts
+  request a vertical background without text, letters or logos. The adapter
+  accepts inline image bytes only, so provider output cannot trigger arbitrary
+  URL downloads. API failures never print response bodies or keys.
+
+Every background has a SHA-256 key and a required provenance JSON sidecar;
+unlicensed assets fail. To reuse a generated background deterministically, copy
+the returned `backgroundKey` into the row's `background_asset`. The same background
+is cropped across all three formats. HTML uses embedded images and fonts; CSP
+and a Chromium route guard prevent outbound requests.
+
+Render manifests are written last. They contain relative image keys, byte counts,
+SHA-256 hashes, template/brand identity, the four Meta fields and background
+provenance. A completed render is immutable. With a nonempty landing `baseUrl`,
+outputs also record a destination URL with `utm_content=<ad-code>-<format>`.
+Export uses relative image keys, never expiring signed links, and makes no Meta
+API call. The store can create short-lived signed GET URLs on demand for private
+clients; those URLs never enter the public gallery.
+
+Retention runs after rendering: keep three completed renders per ad, remove
+incomplete renders after a one-hour grace period, and remove unreferenced
+backgrounds after 30 days. `prune --dry-run` lists prospective relative keys.
+Retention failure is reported separately and does not invalidate a saved render.
+
+Dependencies are pinned: Playwright supplies deterministic Chromium screenshots;
+the AWS S3 client and presigner implement the private store without custom signing;
+Fontkit checks bundled woff2 character maps. Landing commands do not import them.
+Tests exercise real Chromium, a loopback S3 protocol fixture and stubbed provider
+responses. Live S3 and paid OpenRouter calls need owner credentials and were not
+used to make the committed demo.
+
 ## Re:verse Landing Studio
 
 Один шаблон + CSV с версиями → отдельные статические лендинги → один Vercel-проект с адресами `/v/<code>/`.
 
-Дизайн взят из [makperova/reverse-landing](https://github.com/makperova/reverse-landing), стартовые семь версий — из предоставленного `reverse-jtbd.md`. Основной исходник не менялся. Node.js 22+, без runtime-зависимостей и без `npm install`.
+Дизайн взят из [makperova/reverse-landing](https://github.com/makperova/reverse-landing), стартовые семь версий — из предоставленного `reverse-jtbd.md`. Основной исходник не менялся. Node.js 22+. Команды лендингов не требуют runtime-зависимостей; для генератора креативов нужна установка из раздела ниже.
 
 ## Запуск
 

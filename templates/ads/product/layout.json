@@ -1,0 +1,23 @@
+{
+  "id": "product",
+  "name": "product",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16"
+  ],
+  "styles": {
+    "required": [
+      "header"
+    ],
+    "optional": [
+      "badge",
+      "subheader",
+      "highlight",
+      "cta_text",
+      "disclaimer"
+    ]
+  },
+  "safeZones": {},
+  "minFontPx": 24
+}

@@ -1,0 +1,21 @@
+{
+  "id": "event",
+  "name": "event",
+  "formats": [
+    "1x1",
+    "4x5",
+    "9x16"
+  ],
+  "styles": {
+    "required": [
+      "header"
+    ],
+    "optional": [
+      "badge",
+      "subheader",
+      "caption"
+    ]
+  },
+  "safeZones": {},
+  "minFontPx": 24
+}
