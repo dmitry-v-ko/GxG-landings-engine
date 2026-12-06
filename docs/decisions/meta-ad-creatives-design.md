@@ -22,7 +22,15 @@ background ─────────  fit, safe  format,   └─► <key>/man
 - Output: every ad × format as PNG and as JPEG, saved in the file store, plus a manifest with the Ads Manager fields.
 - Default formats: 1:1, 4:5, 9:16. Animation is a later stage; section 9 lists its extension points.
 
-It lives in this repository, next to the landing engine. It reuses `parseCSV`/`toCSV`, `escapeHTML`, the `{{field}}` / `<!-- block:name -->` template contract from `src/engine.mjs`, the studio server's token and loopback rules from `src/server.mjs`, and the CLI shape from `src/cli.mjs`.
+It lives in this repository, next to the landing engine. Reused as is: `escapeHTML` from `src/engine.mjs`, the studio server's token and loopback rules from `src/server.mjs`, and the CLI shape from `src/cli.mjs`. The landing functions below cannot be reused unchanged, so the design states what changes:
+
+| Function | Why it does not fit today | Design |
+| --- | --- | --- |
+| `parseCSV(input)` | It throws on any header not in the landing `FIELDS` list | Add a second parameter with a default: `parseCSV(input, fields = FIELDS)`. Landings call it as now; ads pass `AD_FIELDS` from `src/ads/schema.mjs`. The quoting, line-break and row-length logic stays shared. |
+| `toCSV(rows)` | It writes only the landing `FIELDS` and drops every other column | The same change: `toCSV(rows, fields = FIELDS)` |
+| `render(template, row, …)` | It needs `row.blocks` and gathers all blocks at the first block's position. Its block pattern `[a-z]+` does not match `cta_text`, and it adds landing-only variables (`canonical`, `posthog_key`, …). | Not reused. A separate `renderAd(template, row, brand, format)` in `src/ads/templates.mjs` keeps each block in place, removes blocks with empty styles, matches `[a-z_]+`, and knows only the ad variables. It uses `escapeHTML` and keeps the same syntax (`{{style}}`, `<!-- block:style -->`) and the same errors for unknown variables. |
+
+Changing `parseCSV` and `toCSV` is a backward-compatible edit to `src/engine.mjs`. The existing tests in `test/engine.test.mjs` must pass unchanged, and a new test covers the `fields` parameter.
 
 ## 2. Naming
 
@@ -37,11 +45,11 @@ The playbook's names are used everywhere: code, CSV headers, studio labels. Mach
 | Description | `description` | Not shown in every placement: never the only copy of important terms |
 | CTA Button | `cta_button` | A clickable interface element. The value comes from Meta's list (stored as Meta's call-to-action type, shown with its label, e.g. `SHOP_NOW` = «Купить», `LEARN_MORE` = «Подробнее», `SIGN_UP` = «Зарегистрироваться») |
 
-**Creative styles: text inside the image. Each is optional per template.**
+**Creative styles: text inside the image.** No style is mandatory globally: each template declares its own required and optional styles (section 4), and this is the only place the rule is defined.
 
 | Playbook name | Style id | Role |
 | --- | --- | --- |
-| Header / Display | `header` | The main heading and the largest text: one idea. Required by every template. |
+| Header / Display | `header` | The main heading and the largest text: one idea |
 | Subheader | `subheader` | Supports the Header |
 | Body | `body` | Offer details in calm readable type |
 | Highlight / Offer | `highlight` | Discount, price or benefit accent |
@@ -71,7 +79,7 @@ One CSV row is one ad. `data/ads.csv` uses the same CSV dialect as `data/version
 
 Validation (in `src/ads/schema.mjs`, run by `check`, build and studio save, so it is enforced in code):
 
-- **Errors.** Unknown column; empty `header`; a style the chosen template does not support; a style the template marks required but left empty; a `cta_button` outside the list; `generated` without a prompt; any URL anywhere except via `background_asset`.
+- **Errors.** Unknown column; a style the chosen template does not declare; a style the template declares required but left empty; a `cta_button` outside the list; `generated` without a prompt; any URL anywhere except via `background_asset`.
 - **Warnings, which do not stop a build.** Above Meta's recommended lengths: Primary Text 125 characters, Headline 40, Description 30. Check them against Ads Manager when implementing. Also warned: `highlight` without `disclaimer`; terms that appear only in `description`; `cta_text` that matches the `cta_button` label (the playbook keeps them apart).
 
 Example row (Example 01 from the playbook):
@@ -86,7 +94,7 @@ cta_text=Выберите свой вкус →
 disclaimer=Скидка на первый заказ набора по коду MORNING. Не суммируется с другими предложениями.
 ```
 
-Invalid: `header` empty, or `body` filled on the `event` template (it does not declare `body`). Both are errors.
+Invalid: `header` empty on the `product` template (which declares `header` required), or `body` filled on the `event` template (which does not declare `body`). Both are errors.
 
 ## 4. Templates
 
@@ -104,7 +112,7 @@ A template is a folder `templates/ads/<id>/` with two files:
     "safeZones": {}
   }
   ```
-  `safeZones` may only make the default zones in section 6 stricter, never looser.
+  `safeZones` may only make the default zones in section 6 stricter, never looser. `styles.required` may be empty. The three first templates all require `header`, following the playbook ("крупный Header считывается первым"), but that is their choice, not a global rule.
 - `template.html`: one HTML file for all formats. The renderer sets `<html data-format="9x16">`, and CSS grid areas place the styles for each format. Styles are `{{header}}` etc. inside `<!-- block:header -->…<!-- /block:header -->`. A block whose style is empty is removed, so an unused style leaves no gap. Every text element carries `data-style="<id>"`, which the fit and safe-zone checks need. Brand values come in as CSS variables (`--brand-*`) from `data/brand.json`.
 
 The same rules as landing templates apply: template HTML is trusted developer code, CSV is text. An unknown variable, a missing declared block, or a block for an undeclared style stops the build.
@@ -158,7 +166,7 @@ A is chosen because the input is "HTML on top of a background". Only a real brow
 
 ### Pipeline (`src/ads/render.mjs`)
 
-1. Compose HTML: `render()` from `src/engine.mjs` with the row, brand variables and `data-format`. The background is inlined as a `data:` URL taken from the store, so the page makes no network calls.
+1. Compose HTML: `renderAd()` from `src/ads/templates.mjs` (section 1) with the row, brand variables and `data-format`. The background is inlined as a `data:` URL taken from the store, so the page makes no network calls.
 2. Open one page per format with the viewport at the exact pixel size and `deviceScaleFactor: 1`:
 
    | Format | Size (px) | Placements |
@@ -253,14 +261,44 @@ Decided (owner, 2026-12-06): 3 renders per ad, unused backgrounds removed after 
 | What | How |
 | --- | --- |
 | Brand | A new `data/brand.json` holds name, colors, the two fonts and the logo asset. Ad templates read it now. Landing CSS can adopt it later, but that is not part of this task. |
-| Content | `landing_code` links an ad to a row in `versions.csv`. The manifest then gets the destination URL `<baseUrl>/v/<code>/` with `utm_source=meta&utm_medium=paid_social&utm_campaign=<that row's utm_campaign>&utm_content=<ad code>.<format>`. The PostHog `stats` command then sees which creative brought the visit, because `utm_content` is a slug and passes the UTM filter. The studio can prefill an ad from a landing as a suggestion the user edits: `title`→`header`, `promise`→`subheader`, `offer`→`body`, `cta`→`cta_text`. |
+| Content | `landing_code` links an ad to a row in `versions.csv`. The manifest then gets the destination URL `<baseUrl>/v/<code>/` with `utm_source=meta&utm_medium=paid_social&utm_campaign=<that row's utm_campaign>&utm_content=<creative id>`. Attribution is defined in section 8.1. The studio can prefill an ad from a landing as a suggestion the user edits: `title`→`header`, `promise`→`subheader`, `offer`→`body`, `cta`→`cta_text`. |
 | Studio | A third top-level mode «Креативы» next to «Версии», «Редактор», «Шаблон». It has the ad table, a row editor grouped into "Поля объявления (Ads Manager)" and "Стили креатива", a three-format preview with safe-zone overlays, a background picker, and a «Сгенерировать» button. The same loopback-only server, session token and revision checks apply (`/api/ads/*`). |
 | CLI | `npm run ads -- check`, `npm run ads -- render [--ads a,b] [--formats 9x16]`, `npm run ads -- prune [--dry-run]`, `npm run ads -- export`. `export` writes a CSV of the Ads Manager fields with presigned image URLs for manual upload. Output is JSON for agents, as `build` does. |
 | Tests | `node --test`, the same as now. |
 
 Files a builder will touch:
 - New: `src/ads/{schema,templates,backgrounds,render,store,formats}.mjs`, `src/ads/cli.mjs` (or a subcommand in `src/cli.mjs`), `templates/ads/{product,service,event}/`, `data/ads.csv`, `data/brand.json`, `data/clipart.json`, `public/fonts/`, `test/ads-*.test.mjs`.
-- Edited: `studio/*`, `src/server.mjs` (routes), `package.json` (dependencies, `ads` script), `README.md`.
+- Edited: `src/engine.mjs` (the `fields` parameter of `parseCSV` and `toCSV`), `src/stats.mjs` (the `creatives` question and the shared id rule, section 8.1), `studio/*`, `src/server.mjs` (routes), `package.json` (dependencies, `ads` script), `README.md`.
+
+### 8.1 Creative id and attribution
+
+Today's code cannot tell two creatives of one landing apart:
+- `stats traffic` groups by `version`, `utm_source` and referrer only, so every Meta creative of one landing falls into one row.
+- `stats proof` accepts only a marker matching `^[a-z0-9-]{8,60}$` with no seven digits in a row (hyphens ignored), so an id with a dot, such as `morning-set.1x1`, is rejected.
+
+The landing page itself (`public/landing.js`) already sends `utm_content` with every event when the value passes its filter. That filter allows `[\p{L}\p{N} _.|:-]`, at most 100 characters, and no phone-like group of 7–15 digits. So the data arrives; only the id and the queries need designing.
+
+**Creative id.** The id is `<ad code>-<format>`, for example `morning-set-1x1`, `morning-set-4x5` or `morning-set-9x16`. It is sent as `utm_content`.
+- **One id per ad and format, not per render.** A re-render of the same creative keeps its id and its statistics.
+- **The rule.** The id must match the `proof` marker rule exactly: `^[a-z0-9-]{8,60}$` and not `/\d(-*\d){6}/`. That rule moves from `parseStatsArgs` into an exported `isCreativeId(value)` in `src/stats.mjs`, used by both `stats proof` and `src/ads/schema.mjs`.
+- **Validation.** An ad code is valid only if `isCreativeId` accepts the id of every format the row requests. `ad code` is at most 48 characters, so the id is at most 53. A short code such as `ab` (`ab-1x1`, 6 characters) is rejected with the message "the creative id must be 8–60 characters"; a code with a long digit run is rejected as phone-like.
+- **What it passes.** Any id that passes this rule also passes the landing page filter, which is looser, so it reaches PostHog unchanged.
+
+**Stats.** A new question `creatives` in `src/stats.mjs`, built with the existing `funnel` helper:
+
+```
+creatives: funnel("properties.version AS version, properties.utm_content AS creative",
+                  "version, creative")   -- with the extra condition properties.utm_source = 'meta'
+```
+
+`funnel` gets an optional extra-condition argument, so the other questions do not change. The output adds `click_rate`, `lead_rate` and `insufficient_data`, like `versions`. This keeps creatives of the same landing in separate rows. The `traffic` question stays as it is.
+
+**Proof.** `npm run -s stats -- proof --marker morning-set-9x16` works with no change to `proof`, because the id satisfies its marker rule. A test click uses `utm_source=qa&utm_content=<creative id>`, which the funnel queries already exclude.
+
+**Tests.** Unit tests cover:
+- `isCreativeId` accepts every seed creative and rejects `morning-set.1x1`, `ab-1x1` and `ad-1234567-1x1`;
+- the `creatives` query groups by creative;
+- `parseStatsArgs` behaves as before.
 
 ## 9. Animation: extension points only
 
@@ -297,13 +335,14 @@ Files a builder will touch:
 | # | Criterion | Level |
 | --- | --- | --- |
 | 1 | Schema accepts the three playbook examples and rejects the invalid row in section 3 | Unit (`test/ads-schema.test.mjs`) |
-| 2 | Template check: unknown variable, undeclared style, missing required block → error | Unit |
+| 2 | Template check: unknown variable, undeclared style, missing block for a declared style → error; a template with empty `styles.required` is accepted | Unit |
 | 3 | Each seed ad renders in all its formats as PNG and JPEG of the exact pixel size | Integration with Chromium; checks the image header for dimensions and type |
 | 4 | Overlong `header` → fit error; text placed in the Reels bottom zone → safe-zone error | Integration |
 | 5 | No network request leaves the render page | Integration (count of route events) |
 | 6 | Store: put/get/url/delete/list behave the same in `S3AdStore` and `LocalAdStore`; `local` throws when `NODE_ENV=production` | Unit (local, config guards); contract test against a local S3-compatible server in CI |
 | 7 | Key layout and immutability: manifest written last; prune keeps N and removes incomplete renders | Unit on `LocalAdStore` |
-| 8 | `landing_code` yields the right destination URL and UTM | Unit |
+| 8 | `landing_code` yields the right destination URL and UTM; every creative id passes `isCreativeId`; `stats creatives` separates two creatives of one landing | Unit |
+| 8a | `parseCSV`/`toCSV` with `AD_FIELDS` round-trip an ad row; the existing landing tests pass unchanged | Unit |
 | 9 | Studio: edit row → preview three formats → render → links appear | End-to-end (manual or browser QA, as for landings) |
 | 10 | Seed creatives look right in Ads Manager's placement preview | Manual, by the owner |
 
