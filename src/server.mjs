@@ -20,6 +20,7 @@ import {
   FIELDS,
   BLOCKS,
 } from "./engine.mjs";
+import { loadProfile } from "./profiles.mjs";
 import { build, readProject } from "./build.mjs";
 import { assertTracking } from "./analytics.mjs";
 import { deploy, vercelIds } from "./deploy.mjs";
@@ -80,6 +81,7 @@ export async function startServer({
   root = defaultRoot,
   port = 4317,
   quiet = false,
+  env = process.env,
 } = {}) {
   const token = randomBytes(32).toString("hex"),
     jobs = new Map();
@@ -133,7 +135,7 @@ export async function startServer({
       if (url.pathname === "/api/subscribe" && req.method === "POST") {
         if (!req.headers["content-type"]?.startsWith("application/json"))
           return send(res, 415, { error: "json_required" });
-        const project = await readProject(root);
+        const project = await readProject(root, env);
         if(project.settings.demoMode) return send(res,503,{error:"demo_mode"});
         const versions = Object.fromEntries(
           project.rows
@@ -154,7 +156,7 @@ export async function startServer({
             error: "Откройте редактор заново: токен сессии недействителен",
           });
         if (url.pathname === "/api/project" && req.method === "GET") {
-          const p = await readProject(root);
+          const p = await readProject(root, env);
           return send(res, 200, {
             ...p,
             fields: FIELDS,
@@ -170,7 +172,7 @@ export async function startServer({
         const body = await readBody(req);
         if (url.pathname === "/api/preview") {
           validateRows([body.row]);
-          const p = await readProject(root);
+          const p = await readProject(root, env);
           return send(res, 200, {
             html: render(body.template ?? p.template, body.row, {
               ...p.settings,
@@ -196,7 +198,7 @@ export async function startServer({
           try {
             validateRows(body.rows);
             const revision = await save(
-              join(root, "data/versions.csv"),
+              (await loadProfile(root, env)).versions,
               toCSV(body.rows),
               body.revision,
             );
@@ -230,7 +232,7 @@ export async function startServer({
               body.template.length > 500000
             )
               throw Error("Шаблон слишком большой");
-            const p = await readProject(root);
+            const p = await readProject(root, env);
             assertTracking(
               p.rows.map((row) => ({
                 row,
@@ -239,7 +241,7 @@ export async function startServer({
               { settings: p.settings, target: "local" },
             );
             const revision = await save(
-              join(root, "templates/landing.html"),
+              (await loadProfile(root, env)).template,
               body.template,
               body.revision,
             );
@@ -256,7 +258,7 @@ export async function startServer({
           if (url.pathname === "/api/deploy") vercelIds();
           busy = true;
           try {
-            const p = await readProject(root);
+            const p = await readProject(root, env);
             if (p.revision !== body.revision)
               throw Object.assign(
                 Error("Таблица изменилась. Сначала сохраните изменения."),
@@ -280,6 +282,7 @@ export async function startServer({
             try {
               const result = await build({
                 root,
+                env,
                 codes: body.codes,
                 target:
                   url.pathname !== "/api/deploy"
@@ -353,7 +356,11 @@ export async function startServer({
         url.pathname.startsWith("/assets/") ||
         ["/landing.css", "/landing.js"].includes(url.pathname)
       ) {
-        if (await fileResponse(res, join(root, "public"), url.pathname)) return;
+        const profile = await loadProfile(root, env);
+        const base = url.pathname.startsWith("/assets/") ? profile.assets
+          : url.pathname === "/landing.css" ? join(profile.styles, "..") : join(root, "public");
+        const path = url.pathname.startsWith("/assets/") ? url.pathname.slice(7) : url.pathname;
+        if (await fileResponse(res, base, path)) return;
       }
       const match = url.pathname.match(/^\/builds\/([A-Za-z0-9-]+)(\/.*)$/);
       if (match) {

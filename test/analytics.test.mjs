@@ -23,7 +23,7 @@ test("settings default to the EU host and accept only official capture hosts", (
 });
 test("a new CSV row is tracked with no other change", async () => {
   const root = await fixtureRoot();
-  await edit(join(root, "data/versions.csv"), (csv) => {
+  await edit(join(root, "clients/reverse/landings/versions.csv"), (csv) => {
     const rows = parseCSV(csv);
     return toCSV([...rows, { ...rows[0], code: "brand-new" }]);
   });
@@ -64,7 +64,7 @@ test("every missing tracking element fails every build and names the version", a
   ]) {
     const root = await fixtureRoot(),
       outputRoot = await output();
-    await edit(join(root, "templates/landing.html"), (t) => {
+    await edit(join(root, "clients/reverse/landings/styles/design-c-1/template.html"), (t) => {
       const changed = t.replace(from, to);
       assert.notEqual(changed, t);
       return changed;

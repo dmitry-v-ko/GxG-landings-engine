@@ -10,10 +10,12 @@ import {
   validateSettings,
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
-export async function readProject(root) {
+import { loadProfile } from "./profiles.mjs";
+export async function readProject(root, env = process.env) {
+  const profile = await loadProfile(root, env);
   const [csv, template, settingsText] = await Promise.all(
-    ["data/versions.csv", "templates/landing.html", "data/settings.json"].map(
-      (p) => readFile(join(root, p), "utf8"),
+    [profile.versions, profile.template, join(root, "data/settings.json")].map(
+      (p) => readFile(p, "utf8"),
     ),
   );
   const settings = validateSettings(JSON.parse(settingsText));
@@ -36,7 +38,8 @@ export async function build({
 }) {
   if (!["local", "staging", "production"].includes(target))
     throw Error("Неизвестное окружение " + target);
-  const { rows, template, settings, csv } = await readProject(root);
+  const { rows, template, settings, csv } = await readProject(root, env);
+  const profile = await loadProfile(root, env);
   const selected = selectRows(rows, codes);
   const tracked = validateSettings({
     ...settings,
@@ -63,7 +66,7 @@ export async function build({
     selected.map((row, i) => ({ row, html: rendered[i] })),
     { settings: tracked, target },
   );
-  const styles = await readFile(join(root, "public/landing.css"), "utf8");
+  const styles = await readFile(profile.styles, "utf8");
   const assets = new Set(
     [
       ...rendered.join("\n").matchAll(/\/assets\/([a-zA-Z0-9_./-]+)/g),
@@ -73,7 +76,7 @@ export async function build({
   for (const asset of assets) {
     if (asset.split("/").some((s) => s === ".." || s === "."))
       throw Error("Unsafe asset");
-    if (!(await stat(join(root, "public/assets", asset))).isFile())
+    if (!(await stat(join(profile.assets, asset))).isFile())
       throw Error("Missing asset " + asset);
   }
   const directory = join(outputRoot, id);
@@ -88,15 +91,14 @@ export async function build({
       recursive: true,
     });
     await cp(
-      join(root, "public/assets", asset),
+      join(profile.assets, asset),
       join(directory, "public/assets", asset),
     );
   }
-  await Promise.all(
-    ["landing.css", "landing.js"].map((f) =>
-      cp(join(root, "public", f), join(directory, "public", f)),
-    ),
-  );
+  await Promise.all([
+    cp(profile.styles, join(directory, "public/landing.css")),
+    cp(join(root, "public/landing.js"), join(directory, "public/landing.js")),
+  ]);
   for (let i = 0; i < selected.length; i++) {
     await mkdir(join(directory, "public/v", selected[i].code));
     await writeFile(

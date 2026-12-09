@@ -1,0 +1,12 @@
+{
+  "id": "_template",
+  "displayName": "Example Garden",
+  "locales": ["en"],
+  "baseUrl": "https://garden.example",
+  "deployTarget": "example-garden",
+  "analyticsProject": "example-garden",
+  "defaultLandingStyle": "plain-1",
+  "defaultAdStyle": null,
+  "defaultAdLayout": null,
+  "status": "draft"
+}

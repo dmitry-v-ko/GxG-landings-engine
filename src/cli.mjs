@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
 import { readProject, build } from "./build.mjs";
+import { checkProfiles } from "./profiles.mjs";
 import { validateRows, render } from "./engine.mjs";
 import { assertTracking } from "./analytics.mjs";
 import { stats, parseStatsArgs } from "./stats.mjs";
@@ -23,6 +24,7 @@ try {
   if (args.includes("--prod") && args.includes("--preview"))
     throw Error("--prod и --preview нельзя указывать вместе");
   if (command === "validate") {
+    await checkProfiles(root);
     const p = await readProject(root);
     validateRows(p.rows);
     const warnings = assertTracking(

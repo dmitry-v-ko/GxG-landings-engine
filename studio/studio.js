@@ -123,7 +123,7 @@ function field(key) {
       "seo_description",
       "closing_title",
     ].includes(key);
-  return `<label class="field">${labels[key]}${long ? `<textarea name="${key}" rows="${key === "title" ? 3 : 2}" class="${key === "title" ? "title-input" : ""}">${esc(r[key])}</textarea>` : `<input name="${key}" value="${esc(r[key])}">`}${key === "hero_video" ? "<small>Необязательно. Пусто — показывать изображение. Пример: /assets/asset10.mp4</small>" : ""}${["hero_image", "section_image"].includes(key) ? "<small>Путь /assets/файл или HTTPS URL. Локальные файлы положите в public/assets/.</small>" : ""}${key === "utm_campaign" ? "<small>Метка версии сохраняется отдельно от входящих UTM посетителя.</small>" : ""}</label>`;
+  return `<label class="field">${labels[key]}${long ? `<textarea name="${key}" rows="${key === "title" ? 3 : 2}" class="${key === "title" ? "title-input" : ""}">${esc(r[key])}</textarea>` : `<input name="${key}" value="${esc(r[key])}">`}${key === "hero_video" ? "<small>Необязательно. Пусто — показывать изображение. Пример: /assets/asset10.mp4</small>" : ""}${["hero_image", "section_image"].includes(key) ? "<small>Путь /assets/файл или HTTPS URL. Локальные файлы положите в landings/assets/ выбранного профиля.</small>" : ""}${key === "utm_campaign" ? "<small>Метка версии сохраняется отдельно от входящих UTM посетителя.</small>" : ""}</label>`;
 }
 function renderEditor() {
   const r = state.rows[active];
@@ -407,7 +407,7 @@ $("#save").onclick = safe(async () => {
   notice(
     dirty
       ? "Сохранён отправленный вариант. Более новые изменения ещё не сохранены."
-      : "Таблица сохранена в data/versions.csv.",
+      : "Таблица сохранена в профиле клиента.",
   );
 });
 $("#save-template").onclick = safe(async () => {

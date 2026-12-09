@@ -1,0 +1,12 @@
+{
+  "id": "reverse",
+  "displayName": "re:verse",
+  "locales": ["ru"],
+  "baseUrl": "",
+  "deployTarget": "reverse-landing",
+  "analyticsProject": "reverse-landing",
+  "defaultLandingStyle": "design-c-1",
+  "defaultAdStyle": null,
+  "defaultAdLayout": null,
+  "status": "active"
+}
