@@ -68,7 +68,7 @@ A local note `/Users/dk1/Creatives/design/style-storage.md` (2026-12-08, not in 
 The one real cost is that this repository is **public** (ReVerse is private). Rule that makes it safe, enforced by `check` and CI:
 
 - A profile holds **only material that is public anyway**: things that appear on the live site or in published ads (logo, fonts with an open embedding licence, colours, published copy, approved backgrounds). Everything else (brand guide PDF, raw originals, rejected trials, research) stays in Google Drive or the client's private repo, referenced by link in `sources.md`.
-- `check` rejects in `clients/`: PDF, ZIP, PSD/AI/Figma exports, any file over 5 MB, a font folder without a licence file, and any path named `_source`, `trial`, `removed`.
+- `check` rejects in `clients/`: PDF, ZIP, PSD/AI/Figma exports, any image, font or other file over 5 MB, any video (`.mp4`, `.webm`) over 25 MB or outside `landings/assets/` (today's largest, `public/assets/asset10.mp4`, is 18.9 MB), a font folder without a licence file, and any path named `_source`, `trial`, `removed`.
 - Unreleased ad copy is the one grey area (competitors can read it before launch): owner question Q1.
 
 **Escape hatch, same schema:** the loader reads profiles from `clients/` by default, or from a directory named in `CLIENT_PROFILES_DIR`. A client whose materials must stay private keeps the identical folder in its own private repository and the engine is unchanged. This is also the fallback if Q1 is answered "private".
@@ -128,7 +128,8 @@ Adopted from L (already used by PR #17):
 
 - Every style and layout folder is named `<name>-<n>`: `glow-violet-1`, `headline-logo-1`, `design-c-1`.
 - **A published version is never edited.** Any change makes `<name>-<n+1>`. Published means: used by an approved creative or a bundle that was ever live.
-- Enforced in code: `lock.json` records the sha256 of each published folder; `check` and CI fail if a locked folder changes or disappears. Publishing a version adds its hash in the same commit.
+- **Brand files are inputs too.** A creative also depends on the logo and font files it uses, which live in `brand/` outside any style folder. They are versioned the same way: a published logo or font file is never replaced in place; a new logo is a new file name (`logo/white-2.svg`) and a style that wants it becomes `<name>-<n+1>`.
+- Enforced in code: `lock.json` records the sha256 of each published style and layout folder **and of each published file in `brand/`**; `check` and CI fail if a locked folder or file changes or disappears. Publishing a version adds its hashes in the same commit.
 - Rows are versions too: an ad row (`ads.csv` code) and a landing row (`versions.csv` code) pin a style and a layout by full name. Changing copy of a live row is blocked by the same lock (the bundle records the row hash at launch, section 2.4); a new copy makes a new row code.
 - Shared engine templates in `templates/ads/` follow the same naming and lock.
 - Output files are not committed; renders go to the S3 store (decided in PR #7) under `renders/<client>/<creative id>/…`, the approved ones are listed in `approved.json` with their hash, and comparison sheets for the owner go to Drive.
@@ -141,7 +142,10 @@ Adopted from L (already used by PR #17):
 bundle = client + ad row (code) + ad style-n + layout-n
                 + landing row (code) + landing style-n
                 + landing build_id at launch
+                + approved render (creative id → sha256 of each format's PNG)
 ```
+
+The approved render hash is the final guard: whatever input changes (row, style, layout, logo, font, background, renderer version), a bundle is tied to the exact pixels that were approved and shipped to Meta.
 
 **Registry** `clients/<id>/bundles.csv`, one row per bundle:
 
@@ -153,6 +157,8 @@ bundle = client + ad row (code) + ad style-n + layout-n
 | `landing_code`, `landing_style` | `budget`, `design-c-1` | Exist; same locale as the ad (fixes X3) |
 | `launch_build_id` | from the deploy | Filled on launch, then immutable |
 | `row_hashes` | sha256 of the ad and landing rows | Filled on launch; `check` fails if a live bundle's rows change |
+| `inputs_hash` | sha256 over every file the creative render reads: ad row, style folder, layout folder, the brand logo and font files it references, background | Filled on launch; `check` fails if a live bundle's inputs change |
+| `render_hashes` | sha256 of the approved PNG per format, from `ads/approved.json` | Filled on launch; a live bundle must point to an approved creative, and re-rendering it must reproduce these hashes |
 | `status` | `draft` / `live` / `stopped` | `live` requires the fields above |
 
 **Identity in the funnel.** The creative id becomes bundle-scoped: `utm_content = <bundle_id>-<format>`, for example `rv-e01-b02-9x16`. This replaces `<ad code>-<format>` from PR #7 section 8.1 and stays inside the same validation rule (`^[a-z0-9-]{8,60}$`, no 7-digit run), so `stats proof --marker` works unchanged. The same string is the **Meta ad name**, so Ads Manager spend and clicks (CSV export, decided in PR #7) join PostHog by one key. `utm_campaign` stays the landing row's campaign; the experiment id is in the registry, not in the URL.
