@@ -1,6 +1,6 @@
 # Proposal: client profiles and ad + landing bundles
 
-Status: **proposal, not approved.** Document only: no code, no file moves, no deletions. Implementation is a separate task after the owner's yes.
+Status: **approved by the owner on 2026-12-09** (voice), with the recommended answer to every question Q1–Q10 (section 4.1). This document is a decision only: no code, no file moves, no deletions. Implementation runs as separate tasks, one repository and one pull request each (section 6); none has started.
 Date: 2026-12-09. Base: `main` at `2129a54`.
 
 ## 0. Why, and what this continues
@@ -213,6 +213,42 @@ Not moved: ReVerse `context/sources/brand/` (brand knowledge, not design assets)
 | Q9 | Is the local section-catalogue plan (`docs/CATALOG-MIGRATION-PLAN.md`, 2026-12-04) still wanted? | **Park it**: commit it as a draft for reference; it does not block profiles. |
 | Q10 | Bundle id in `utm_content` and as the Meta ad name (`rv-e01-b02-9x16`) instead of `<ad code>-<format>`? | **Yes**: one key joins Meta and PostHog, and the stats rule is unchanged. |
 
+### 4.1 Owner decisions (2026-12-09)
+
+The owner approved the proposal and accepted the recommended answer to all ten questions:
+
+| # | Decision |
+| --- | --- |
+| Q1 | Yes for ReVerse: ad copy and creatives may be visible in this public repository before launch. Only public-safe material enters `clients/`; originals stay in Drive. A client that needs secrecy uses the `CLIENT_PROFILES_DIR` private-folder escape hatch. |
+| Q2 | Yes: `clients/<id>/` in GxG-landings-engine is the single home for ad and landing designs, replacing the 2026-12-08 "private ReVerse" plan, with the public-safe rule enforced by `check` and CI and the escape hatch. |
+| Q3 | Merge ReVerse PR #17 when its re-render task ends; step 3 copies from ReVerse `main` and leaves a pointer there. |
+| Q4 | Locale is a field of ads and landings. The first experiment pairs Russian creatives with Russian landings; English creatives wait for an English landing. |
+| Q5 | Fix the 9:16 logo position in a new layout `headline-logo-2` (logo above the 65% line); `headline-logo-1` stays as approved history. |
+| Q6 | Renderer tolerance: owner's visual check on a comparison sheet plus a numeric limit (≤0.5% of pixels differ, no text shift); the new hashes then become the reference. |
+| Q7 | The local folder `/Users/dk1/Creatives/reverse-brand` may be deleted by the owner only after hashes match and the Drive archive is confirmed. |
+| Q8 | GxG itself is the second client. |
+| Q9 | Park the section-catalogue plan: commit `docs/CATALOG-MIGRATION-PLAN.md` as a draft for reference; it does not block profiles. |
+| Q10 | `utm_content` and the Meta ad name are `<bundle_id>-<format>` (e.g. `rv-e01-b02-9x16`), replacing `<ad code>-<format>`. |
+
 ## 5. Out of scope
 
 Implementation; any change to PR #17, PR #8, web-design or K now; Marketing API push; animation; secret values (only names appear here).
+
+## 6. Implementation tasks
+
+Each task is one repository and one pull request, ends with a green `check`, and starts only after the owner's go. Order follows section 3; a task starts after the tasks it depends on are merged.
+
+| Task | Repo | Step | Scope | Done when | Depends on |
+| --- | --- | --- | --- | --- | --- |
+| T1 | GxG-landings-engine | 1 | Profile loader (`clients/` or `CLIENT_PROFILES_DIR`), `clients/_template/`, public-safe rule and `lock.json` check in `check` and CI, move today's landing to `clients/reverse/landings/` (`design-c-1`) | Build output byte-identical to `main` for every version; tests green; old paths removed | Step 0 freeze |
+| T2 | GxG-landings-engine | 2 | Rebase PR #8 onto profiles: split `data/brand.json`, shared templates renamed `-1`, `ads.csv` into the profile, `ads-output/` out of git | PR #8's tests green; PR #8 merged or replaced | T1 |
+| T3 | GxG-landings-engine | 3 | Port the ReVerse kit from ReVerse `main` (brand, `glow-violet-1`, `headline-logo-1`) and the render logic into the Node renderer; `approved.json` | The 27 approved creatives re-render within the Q6 tolerance | T2, ReVerse PR #17 merged |
+| T4 | ReVerse | 3 | Replace `design/ad-*` with a README pointer to the engine profile | Pointer merged; nothing else changed | T3 |
+| T5 | GxG-landings-engine | 4 | One font set per family in `clients/reverse/brand/fonts/` with `font.json` and licence; drop duplicates | Glyph-coverage test passes for all copy | T3 |
+| T6 | GxG-landings-engine | Q5 | New layout `headline-logo-2` with the 9:16 logo above the 65% line | Safe-zone test passes; `-1` unchanged under lock | T3 |
+| T7 | none (storage) + GxG-landings-engine | 5 | Upload the 27 finals to the S3 approved store and Drive; archive `trial/`, `removed/`, `tools/` to Drive; public-safe `samples/` into the profile; record storage keys in `approved.json` | Hashes in `approved.json` match the stored PNGs; owner then decides on deleting the local folder (Q7) | T3 |
+| T8 | web-design | 6 | `tools/meta-banners/` README points to the engine; close PRs #5, #6, #7 with a link | README merged, PRs closed | T3 |
+| T9 | GxG-landings-engine | 6 | Copy `meta-banner-design-skills.md` to `docs/ads/design-methods.md` as reference | Doc merged | T8 |
+| T10 | GxG-landings-engine | 7 | Onboard `clients/gxg/` from web-design `GxG_style/` (copied; `GxG_style/` stays in web-design) | Zero changes under `src/`; `check` green for both clients | T5 |
+| T11 | GxG-landings-engine | 8 | `bundles.csv`, `experiments/`, `stats bundles`, `design_variant` from row style, `utm_content=<bundle_id>-<format>` (update section 8.1 of `meta-ad-creatives-design.md`) | An experiment with 2 bundles shows separate rows in `stats bundles` | T2 |
+| T12 | GxG-landings-engine | Q9 | Commit the local `docs/CATALOG-MIGRATION-PLAN.md` as a draft | Doc merged with a "draft, parked" header | — |
