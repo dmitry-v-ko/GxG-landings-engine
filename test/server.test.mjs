@@ -5,7 +5,7 @@ import { mkdtemp, cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 const mod = await import("../src/server.mjs").catch(() => ({}));
-test("studio rejects cross-origin writes and stale CSV saves", async (t) => {
+test("[AC-2] studio rejects cross-origin writes and stale CSV saves", async (t) => {
   assert.equal(typeof mod.startServer, "function");
   const root = await fixtureRoot();
   const server = await mod.startServer({ root, port: 0, quiet: true });
@@ -41,7 +41,7 @@ test("studio rejects cross-origin writes and stale CSV saves", async (t) => {
   });
   assert.equal(r.status, 200);
   assert.match(
-    await readFile(join(root, "data/versions.csv"), "utf8"),
+    await readFile(join(root, "clients/reverse/landings/versions.csv"), "utf8"),
     /Обновлённый заголовок/,
   );
   r = await fetch(base + "/data/settings.json");

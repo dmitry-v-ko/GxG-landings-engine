@@ -1,0 +1,8 @@
+{
+  "name": "Example Garden",
+  "colors": { "background": "#ffffff", "text": "#163b28", "accent": "#226b45" },
+  "naming": "Use Example Garden in title case.",
+  "logos": [{ "file": "logo/mark-1.svg", "use": "On a light background" }],
+  "voice": "https://garden.example/voice",
+  "fonts": "System sans-serif; no font files are distributed."
+}

@@ -25,9 +25,9 @@ npm start
 
 ## Входные файлы
 
-- `data/versions.csv` — таблица, UTF-8, запятая, стандартные CSV-кавычки. Поддерживает переносы строк в ячейках. Редактор экспортирует UTF-8 BOM для Excel.
-- `templates/landing.html` — общий шаблон. Можно загрузить другой HTML во вкладке «Шаблон», соблюдая контракт ниже.
-- `public/assets/` — локальные иллюстрации и видео. Можно указывать собственные HTTPS URL.
+- `clients/reverse/landings/versions.csv` — таблица, UTF-8, запятая, стандартные CSV-кавычки. Поддерживает переносы строк в ячейках. Редактор экспортирует UTF-8 BOM для Excel.
+- `clients/reverse/landings/styles/design-c-1/template.html` — общий шаблон. Можно загрузить другой HTML во вкладке «Шаблон», соблюдая контракт ниже.
+- `clients/reverse/landings/assets/` — локальные иллюстрации и видео. Можно указывать собственные HTTPS URL.
 - `data/settings.json` — домен, GA4 ID, хост PostHog и метка дизайна. Секретов и ID Vercel здесь нет: ID задаются в `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID`.
 
 | Поле | Назначение |
@@ -48,7 +48,21 @@ npm start
 
 Шаблон содержит экранируемые переменные `{{title}}`, `{{offer}}` и другие поля таблицы. Секция ограничена `<!-- block:how -->` и `<!-- /block:how -->`. Секции должны быть соседними внутри общего контейнера. Дополнительные переменные: `canonical`, `robots`, `preview`, `demo`, `environment`, `build_id`, `design_variant`, `analytics_id`, `posthog_key`, `posthog_host`, `year`. Неизвестная переменная или отсутствующий блок останавливает сборку. Не вкладывайте блоки друг в друга. HTML-шаблон — доверенный код разработчика; CSV трактуется как текст, не исполняемый HTML. Шаблон без элементов аналитики (скрипт `/landing.js`, атрибуты `<body>`, окно согласия с двумя кнопками, кнопка «Настройки аналитики», `data-cta`, форма `.signup` с `data-source`) не сохраняется и не собирается.
 
-Двигатель использует общие `public/landing.css` и `public/landing.js`; при замене дизайна обновляйте их вместе с HTML. Изображения из `/assets/` проверяются и копируются автоматически. Отсутствующий файл останавливает сборку; доступность внешних HTTPS-изображений зависит от их хостинга.
+Дизайн хранится в `clients/reverse/landings/styles/design-c-1/`, а код поведения — в `public/landing.js`. Изображения из `/assets/` проверяются и копируются автоматически. Отсутствующий файл останавливает сборку; доступность внешних HTTPS-изображений зависит от их хостинга.
+
+## Client profiles
+
+Client inputs live in `clients/<id>/`. T1 builds the `reverse` profile; `clients/_template/` is a fictional onboarding example that is checked but never selected for a build. A profile contains `profile.json`, `sources.md`, brand inputs and `landings/`. The loader uses `defaultLandingStyle` from `profile.json`; `defaultAdStyle` and `defaultAdLayout` are null until ads are migrated. Deployment settings and analytics behavior still come from `data/settings.json` in T1.
+
+Set `CLIENT_PROFILES_DIR` to an absolute path or a path relative to the engine repository to replace the entire `clients/` root for check, build and Studio. Keep the same `<id>/` structure inside it. For example: `CLIENT_PROFILES_DIR=../private-profiles npm run check`. There is no fallback to the repository profiles when this directory is set, and no `--client` option yet.
+
+`npm run check` applies the public-safe rule to **every file** under the selected root, including `_template`: no PDF, ZIP, PSD, AI or FIG files; no `_source`, `trial` or `removed` path segments (extensions and forbidden segments are case-insensitive). Files are limited to 5 × 1024 × 1024 bytes; MP4/WebM video is allowed only inside `<id>/landings/assets/` and limited to 25 × 1024 × 1024 bytes. Each folder containing WOFF/WOFF2/TTF/OTF files needs a regular `LICENSE*` or `OFL*` file beside them. Symbolic links and special files are rejected so neither rule can be bypassed. Read failures also stop the check. Both CI workflows run these checks before deployment.
+
+Each optional `<id>/lock.json` maps profile-relative file or folder paths to lowercase SHA-256 hashes. Missing locked entries, changes, malformed JSON, invalid hashes and unsafe paths fail the check. A file hash is SHA-256 of its raw bytes. A folder hash is SHA-256 of the UTF-8 `JSON.stringify` representation of an array of `[relativePath, fileSha256]` pairs, sorted by relative path using JavaScript's default string ordering; paths use `/`, and every descendant file is included. Empty directories do not affect the hash. Use `hashPath` from `src/profiles.mjs` to calculate it. Missing `lock.json` means nothing is locked.
+
+Published `design-c-1` is locked. To change its HTML or CSS, copy it to a new numbered style, update `defaultLandingStyle`, and lock the new style when published. Studio saves to the selected profile; editing an existing locked template locally makes the next check fail. Original files and research stay outside this public tree; `sources.md` records links only.
+
+To reproduce the T1 migration proof, fetch the baseline and run `node scripts/compare-builds.mjs origin/main` (or the pre-migration commit). It archives that Git revision into a temporary directory, builds every baseline CSV row separately with target `local` and an empty environment on both versions, then compares all output paths and bytes. Only the build id in HTML/manifest and `manifest.createdAt` are normalised; hashes, copied assets and all other bytes must match. Temporary files are removed on success or failure. The `--compare <before> <after>` mode checks two existing build directories and exits non-zero on any difference.
 
 ## CLI и автоматический деплой
 

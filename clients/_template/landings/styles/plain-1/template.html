@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{seo_title}}</title><meta name="description" content="{{seo_description}}"><link rel="stylesheet" href="/landing.css"><script src="/landing.js" defer></script></head>
+<body data-version="{{code}}" data-campaign="{{utm_campaign}}" data-preview="{{preview}}" data-demo="{{demo}}" data-environment="{{environment}}" data-build="{{build_id}}" data-design="{{design_variant}}" data-analytics="{{analytics_id}}" data-posthog-key="{{posthog_key}}" data-posthog-host="{{posthog_host}}">
+<main>
+<!-- block:hero --><section><h1>{{title}}</h1><p>{{offer}}</p><img src="{{hero_image}}" alt="Fictional garden"><a href="#join" data-cta="hero">{{cta}}</a></section><!-- /block:hero -->
+<!-- block:closing --><section id="join"><h2>{{closing_title}}</h2><form class="signup" data-source="closing"><div class="form-row"><label>Email <input name="email" type="email" required autocomplete="email"></label><button type="submit">{{cta}}</button></div><label class="consent"><input name="consent" type="checkbox" required> I agree to be contacted.</label><label hidden>Website <input name="website" tabindex="-1" autocomplete="off"></label><p class="form-status" role="status"></p></form></section><!-- /block:closing -->
+</main>
+<aside class="analytics-consent" hidden><p>Allow anonymous usage measurement? <span data-consent-ga>Google Analytics may also measure visits.</span></p><button data-analytics-choice="yes">Allow</button><button data-analytics-choice="no">Decline</button></aside><button data-analytics-settings hidden>Analytics settings</button>
+</body></html>
