@@ -1,5 +1,7 @@
 # Proposal: client profiles and ad + landing bundles
 
+> **Partly superseded (2026-12-10).** The owner moved client profiles out of this engine (read-only from a shared source) and ad creatives into a sibling service. Sections 2.1, 2.2, 2.4, 2.5, 3 and 6 are superseded by [landing-tool-architecture.md](landing-tool-architecture.md); the inventory (section 1) and template versioning (2.3) remain as history.
+
 Status: **approved by the owner on 2026-12-09** (voice), with the recommended answer to every question Q1–Q10 (section 4.1). This document is a decision only: no code, no file moves, no deletions. Implementation runs as separate tasks, one repository and one pull request each (section 6); none has started.
 Date: 2026-12-09. Base: `main` at `2129a54`.
 
@@ -63,6 +65,8 @@ A local note `/Users/dk1/Creatives/design/style-storage.md` (2026-12-08, not in 
 
 ### 2.1 Single home: client profiles in GxG-landings-engine
 
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
+
 **Recommendation:** every client gets a folder `clients/<client-id>/` in this repository. It holds the client's brand, styles, layouts, samples, ad and landing rows, bundles and experiments. Engine code (`src/`), engine-wide generic templates and tests never contain client data. A new client is a new folder, not a code change.
 
 The one real cost is that this repository is **public** (ReVerse is private). Rule that makes it safe, enforced by `check` and CI:
@@ -83,6 +87,8 @@ Alternatives considered:
 | Google Drive only | No exact version to pin, so a bundle cannot be rebuilt. Drive stays the home of originals. |
 
 ### 2.2 Folder and schema of a client profile
+
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
 
 ```text
 clients/<client-id>/                    lowercase, [a-z0-9-], e.g. reverse
@@ -136,6 +142,8 @@ Adopted from L (already used by PR #17):
 
 ### 2.4 Bundles: definition, identity, tracking
 
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
+
 **Definition.** A bundle is one creative version and one landing version shown together to the same audience:
 
 ```text
@@ -172,6 +180,8 @@ What PostHog already receives on the landing (PR #4): `version` (landing code), 
 
 ### 2.5 Onboarding a new client without touching the engine
 
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
+
 1. Copy `clients/_template/` to `clients/<id>/` (later a `client:new` command does it).
 2. Fill `profile.json`, `brand/`, at least one ad style + layout and one landing style, plus `sources.md`. Fonts need `font.json` and a licence file.
 3. `npm run check -- --client <id>` validates schema, licences, the public-safe rule, locks, locales and bundles. CI runs it for every client.
@@ -181,6 +191,8 @@ What PostHog already receives on the landing (PR #4): `version` (landing code), 
 Proof of this rule: the second client (GxG itself, from web-design `GxG_style/`) is onboarded with zero changes under `src/` (acceptance criterion for the implementation task).
 
 ## 3. Migration plan
+
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
 
 Order matters: each step ends green and reversible; nothing is deleted before the copy is proven.
 
@@ -235,6 +247,8 @@ The owner approved the proposal and accepted the recommended answer to all ten q
 Implementation; any change to PR #17, PR #8, web-design or K now; Marketing API push; animation; secret values (only names appear here).
 
 ## 6. Implementation tasks
+
+> **Superseded (2026-12-10) by [landing-tool-architecture.md](landing-tool-architecture.md).** Owner decision: client profiles live in a shared source of truth outside this engine, which only reads them; ad creatives and bundles belong to a sibling service.
 
 Each task is one repository and one pull request, ends with a green `check`, and starts only after the owner's go. Order follows section 3; a task starts after the tasks it depends on are merged.
 

@@ -1,5 +1,7 @@
 # Design: Meta ad creatives generator
 
+> **Superseded as a plan for this repository (2026-12-10).** Owner decision: Meta ad creatives are a separate sibling service that shares the client profile and the hypothesis; they are not part of the landing engine. See [landing-tool-architecture.md](landing-tool-architecture.md). The design below stays as input for that service.
+
 Status: proposed (draft for owner review). The owner decided eight of the ten questions on 2026-12-06; two stay open (section 14). Date: 2026-12-06. Scope: design only, no code.
 
 ## 1. What it does

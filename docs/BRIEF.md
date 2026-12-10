@@ -1,27 +1,35 @@
-# Конструктор Re:verse
+# Brief: landing engine
 
-Запрос: один HTML-шаблон + таблица версий → выбранные лендинги → один Vercel-проект с /v/<code>/.
-Источник дизайна: https://github.com/makperova/reverse-landing, commit bdb1549bb9062c82cc61cbe347d4af43e6b0d79e.
-Источник контента: /Users/dk1/go/ReVerse/context/sources/product/reverse-jtbd.md.
-Аудитория продукта: люди, которым нужна помощь с семью финансовыми задачами из JTBD. CTA: заявка на private beta. Получатель заявок задаётся серверным LEAD_WEBHOOK_URL; пока не подключён. События: landing_view, cta_click, lead_submitted. В событиях нет email; в заявке email есть.
+Intent of this repository. The design is in [`decisions/landing-tool-architecture.md`](decisions/landing-tool-architecture.md); the acceptance criteria are in [`../intent/landing-tool/criteria.md`](../intent/landing-tool/criteria.md).
 
-## Устройство
-Node.js 22+, без runtime-зависимостей. CSV с UTF-8, кавычками, многострочными ячейками; совместим с экспортом Excel/Google Sheets. Браузерный локальный редактор: импорт/экспорт, редактирование, выбор набора, предпросмотр desktop/mobile, сборка и запуск Vercel. CLI для CI и скриптов. Сам редактор не публикуется.
+## Why
 
-CSV выбран вместо API Google Sheets: не требует отдельного аккаунта и доступа; API можно подключить позже. Генерация статических HTML выбрана вместо клиентской подстановки: уникальные SEO-метаданные, доступность без JS, независимые URL. Конструктор не является drag-and-drop редактором.
+We are building a system for testing marketing hypotheses. To test a hypothesis, an agent needs a landing page that is live, looks like the client's brand and records what visitors do, within minutes and without a designer or a developer. The landing engine is one module of that system: a tool that agents call to get such a page.
 
-Поля: enabled, code, name, eyebrow, title, offer, promise, cta, utm_campaign, hero_image, hero_video, section_image, blocks, section_title, section_body, example, benefit_1..3, closing_title, seo_title, seo_description. Блоки перечисляются через | в желаемом порядке; hero и closing обязательны. Контент по умолчанию русский, как источник JTBD. Изображения/видео из исходного дизайна, заменяемые для каждой строки.
+## For whom
 
-Шаблон: экранируемые {{field}}, секции <!-- block:name -->...<!-- /block:name -->; дополнительные вычисляемые переменные документируются. Шаблон — доверенный код разработчика, CSV — данные. Неизвестные поля/блоки и небезопасные URL дают ошибку, без молчаливого игнорирования.
+- **Agents** that formulate and test hypotheses: they call the tool and receive a link.
+- **The human manager** who launches the ad campaign: they point each ad at one of the links.
+- **The owner**, who adds clients and decides which agents may publish for which client.
 
-Каждая сборка неизменяема и лежит в builds/<id>. Набор версий заменяет весь набор в выбранном окружении Vercel: снятая версия перестаёт публиковаться. Preview — по умолчанию; production требует явного --prod. Деплой проверяет привязку к конкретным orgId/projectId. История хранит только успешные результаты. Секреты остаются в окружении.
+## Checkable result
 
-Редактор работает только на loopback, API проверяет Host/Origin и токен сессии. Запись CSV проверяет revision, чтобы не потерять внешние изменения. Заявки локально сохраняются в state/leads.jsonl и явно помечены тестовыми; production передаёт их только в настроенный webhook, не имитирует успех при ошибке.
+An agent passes the tool a hypothesis (for example, "a finance assistant that tells you how much you spent on your ex"), the texts it wants on the page and the current client. The tool assembles a landing from pre-built blocks and layouts, applies the client's design, includes analytics set up for A/B testing when asked, and publishes it to a site that is ready for an ad campaign. The agent gets back the link to each published version.
 
-## План и проверки
-1. CSV/валидация/выбор/шаблон: функциональные тесты, включая XSS, дубликаты и небезопасные пути.
-2. Семь строк JTBD и шаблон по исходному дизайну; никаких придуманных клиентов, метрик, обещаний доходности.
-3. Изолированные сборки, manifest, sitemap, robots, 404, API лидов и Vercel-пакет.
-4. Редактор и CLI; проверка сохранения, импорта, предпросмотра, сборки и ошибок.
-5. Браузер desktop/mobile, CTA success/error на локальном получателе, проверки SEO/доступности/производительности.
-6. Проверка Vercel-деплоя при доступном аккаунте; отдельный отчёт ограничений и повторяемого урока.
+## Success check
+
+1. An agent passes one hypothesis, texts and a client and, with no human involved, gets a link to a published landing in the client's design.
+2. Opening that link sends a `landing_view` event to the client's analytics.
+3. Two versions of one hypothesis have different links, so an A/B test can send traffic to each.
+
+## Non-goals
+
+- The agents themselves, and how they invent hypotheses or texts.
+- Storing the client's profile (design, tone of voice, audience): it lives in one shared place outside the engine, which the engine only reads.
+- Ad creatives and banners: a separate sibling service that shares the client profile and the hypothesis.
+- Launching ad campaigns: a human manager does it.
+- Collecting results and judging whether a hypothesis worked.
+
+## Open questions
+
+The owner's questions for the architecture discussion, each with a recommended answer, are in [the design, section 11](decisions/landing-tool-architecture.md#11-questions-for-the-owner): where the client profile lives, whether each client is its own tenant, when publication needs a human, whether to create analytics experiments, the fate of the local studio, the block format, the public domain and where the engine runs.
