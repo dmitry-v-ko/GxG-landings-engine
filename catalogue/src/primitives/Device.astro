@@ -1,0 +1,8 @@
+---
+import Media from './Media.astro';
+const { media } = Astro.props;
+---
+<div class="device"><Media media={media} /></div>
+<style>
+  .device { max-width: var(--size-device); margin-inline: auto; padding: var(--space-xs); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+</style>

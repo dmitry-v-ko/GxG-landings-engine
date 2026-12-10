@@ -1,0 +1,39 @@
+{
+  "id": "center",
+  "type": "hero",
+  "description": "Centered copy with optional wide media and lead CTA",
+  "media_kinds": [
+    "wide",
+    "square",
+    "video"
+  ],
+  "shown_fields": [
+    "title",
+    "description",
+    "buttons",
+    "media"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+      "align": {
+        "enum": [
+          "center",
+          "start"
+        ]
+      }
+    }
+  },
+  "h1_count": 1,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/CATALOG-MIGRATION-PLAN.md",
+    "date": "2026-12-10",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original composition; no third-party code or imagery",
+    "strength": "Minimal contract fixture for stage 1",
+    "breakdown": "Content follows the type schema; composition uses catalogue primitives; color, typography and shape use token roles; interaction is native HTML."
+  }
+}

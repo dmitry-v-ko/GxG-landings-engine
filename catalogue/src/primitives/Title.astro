@@ -1,0 +1,9 @@
+---
+const { text, level } = Astro.props;
+---
+{level === 1 ? <h1>{text}</h1> : <h2>{text}</h2>}
+<style>
+  h1, h2 { font-family: var(--font-heading); font-weight: var(--weight-heading); color: var(--color-text); line-height: var(--line-heading); margin: 0; overflow-wrap: anywhere; }
+  h1 { font-size: var(--text-title); }
+  h2 { font-size: var(--text-heading); }
+</style>

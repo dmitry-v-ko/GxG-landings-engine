@@ -1,0 +1,7 @@
+---
+const { label } = Astro.props;
+---
+<a class="cta" href="#lead" data-cta="lead">{label}</a>
+<style>
+  .cta { display: inline-block; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-button); background: var(--color-accent); color: var(--color-on-accent); text-decoration: none; font-family: var(--font-body); }
+</style>

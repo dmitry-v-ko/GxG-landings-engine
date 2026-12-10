@@ -1,0 +1,29 @@
+{
+  "id": "form",
+  "type": "lead",
+  "description": "Email and consent form",
+  "media_kinds": [],
+  "shown_fields": [
+    "title",
+    "description",
+    "button",
+    "email_label",
+    "consent"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/CATALOG-MIGRATION-PLAN.md",
+    "date": "2026-12-10",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original composition; no third-party code or imagery",
+    "strength": "Minimal contract fixture for stage 1",
+    "breakdown": "Content follows the type schema; composition uses catalogue primitives; color, typography and shape use token roles; interaction is native HTML."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "button"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "button": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "email_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "consent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    }
+  }
+}

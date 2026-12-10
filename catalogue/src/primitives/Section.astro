@@ -1,0 +1,10 @@
+---
+const { id, align } = Astro.props;
+---
+<section id={id} class="section" data-align={align}>
+  <slot />
+</section>
+<style>
+  .section { padding: var(--space-section) var(--space-sm); max-width: var(--size-content); margin-inline: auto; }
+  .section[data-align="center"] { text-align: center; }
+</style>

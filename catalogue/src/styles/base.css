@@ -1,0 +1,4 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-background); color: var(--color-text); font-family: var(--font-body); font-size: var(--text-body); line-height: var(--line-body); overflow-wrap: anywhere; }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: var(--outline-width) solid var(--color-accent); outline-offset: var(--outline-width); }
+.logo { display: block; max-width: var(--size-logo); height: auto; margin: var(--space-sm); }

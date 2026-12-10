@@ -1,0 +1,15 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Form from '../../../../primitives/Form.astro';
+const { content } = Astro.props;
+---
+<Section id="lead">
+  <Title text={content.title} level={2} />
+  {content.description && <p>{content.description}</p>}
+  <div class="form"><Form button={content.button} emailLabel={content.email_label} consent={content.consent} /></div>
+</Section>
+<style>
+  p { color: var(--color-muted); }
+  .form { margin-top: var(--space-md); }
+</style>

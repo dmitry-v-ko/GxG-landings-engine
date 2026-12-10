@@ -1,0 +1,15 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Card from '../../../../primitives/Card.astro';
+const { content } = Astro.props;
+---
+<Section>
+  <Title text={content.title} level={2} />
+  <div class="questions">{content.items.map(item => <Card><details><summary>{item.question}</summary><p>{item.answer}</p></details></Card>)}</div>
+</Section>
+<style>
+  .questions { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }
+  summary { cursor: pointer; font-weight: var(--weight-heading); }
+  p { color: var(--color-muted); margin-bottom: 0; }
+</style>

@@ -16,6 +16,17 @@
     "stats": "node --env-file-if-exists=.env src/cli.mjs stats"
   },
   "dependencies": {
-    "ajv": "8.20.0"
+    "ajv": "8.20.0",
+    "@astrojs/compiler": "4.0.0",
+    "acorn": "8.19.0",
+    "astro": "7.5.0",
+    "fontkit": "2.0.4",
+    "parse5": "8.1.1",
+    "postcss": "8.5.34"
+  },
+  "overrides": {
+    "svgo": {
+      "css-what": "8.1.0"
+    }
   }
 }
