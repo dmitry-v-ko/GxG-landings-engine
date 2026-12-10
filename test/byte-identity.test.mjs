@@ -18,7 +18,7 @@ async function trees(t) {
   return [join(root, "before"), join(root, "after")];
 }
 
-test("[AC-1] comparison normalises only build id and manifest createdAt", async (t) => {
+test("[LEGACY-1] comparison normalises only build id and manifest createdAt", async (t) => {
   const paths = await trees(t);
   assert.equal(await compareTrees(...paths), 3);
 });
@@ -29,7 +29,7 @@ for (const [name, file, content] of [
   ["table hash", "manifest.json", JSON.stringify({ id: "after", createdAt: "after", templateHash: "same", tableHash: "changed", settings: {} }, null, 2)],
   ["file list", "public/extra.txt", "extra"],
 ]) {
-  test(`[AC-1] comparison CLI exits non-zero on changed ${name}`, async (t) => {
+  test(`[LEGACY-1] comparison CLI exits non-zero on changed ${name}`, async (t) => {
     const paths = await trees(t);
     await writeFile(join(paths[1], file), content);
     const result = spawnSync(process.execPath, ["scripts/compare-builds.mjs", "--compare", ...paths], { encoding: "utf8" });
@@ -38,7 +38,7 @@ for (const [name, file, content] of [
   });
 }
 
-test("[AC-1] normalisation preserves differences between invalid UTF-8 bytes", async (t) => {
+test("[LEGACY-1] normalisation preserves differences between invalid UTF-8 bytes", async (t) => {
   const paths = await trees(t);
   await writeFile(join(paths[0], "public/index.html"), Buffer.from([255]));
   await writeFile(join(paths[1], "public/index.html"), Buffer.from([254]));

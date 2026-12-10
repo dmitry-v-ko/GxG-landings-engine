@@ -40,16 +40,16 @@ function fails(fixture, path, rule) {
 }
 
 for (const external of [false, true]) {
-  const mode = external ? "[AC-11] CLIENT_PROFILES_DIR" : "clients";
+  const mode = external ? "[LEGACY-11] CLIENT_PROFILES_DIR" : "clients";
   for (const extension of ["pdf", "zip", "psd", "ai", "fig"]) {
-    test(`[AC-6] ${mode} rejects ${extension} case-insensitively`, async (t) => {
+    test(`[LEGACY-6] ${mode} rejects ${extension} case-insensitively`, async (t) => {
       const f = await setup(t, external), file = `reverse/x.${extension.toUpperCase()}`;
       await put(join(f.profiles, file));
       fails(f, file, /public-safe.*forbidden extension/i);
     });
   }
   for (const extension of ["png", "woff2", "txt"]) {
-    test(`[AC-7] ${mode} rejects oversized ${extension}`, async (t) => {
+    test(`[LEGACY-7] ${mode} rejects oversized ${extension}`, async (t) => {
       const f = await setup(t, external), file = `reverse/brand/x.${extension}`;
       await put(join(f.profiles, "reverse/brand/OFL.txt"));
       await put(join(f.profiles, file));
@@ -61,7 +61,7 @@ for (const external of [false, true]) {
     ["reverse/landings/assets/v.MP4", 25 * 1024 * 1024 + 1, /25 MB/],
     ["reverse/brand/v.webm", 1024, /outside.*landings\/assets/],
   ]) {
-    test(`[AC-8] ${mode} rejects video ${file}`, async (t) => {
+    test(`[LEGACY-8] ${mode} rejects video ${file}`, async (t) => {
       const f = await setup(t, external);
       await put(join(f.profiles, file));
       await truncate(join(f.profiles, file), size);
@@ -69,7 +69,7 @@ for (const external of [false, true]) {
     });
   }
   for (const extension of ["woff", "woff2", "ttf", "otf"]) {
-    test(`[AC-9] ${mode} requires a licence beside ${extension}`, async (t) => {
+    test(`[LEGACY-9] ${mode} requires a licence beside ${extension}`, async (t) => {
       const f = await setup(t, external);
       await put(join(f.profiles, `reverse/brand/fonts/x.${extension.toUpperCase()}`));
       fails(f, "reverse/brand/fonts", /licen[cs]e/i);
@@ -78,13 +78,13 @@ for (const external of [false, true]) {
     });
   }
   for (const segment of ["_source", "trial", "removed"]) {
-    test(`[AC-10] ${mode} rejects nested ${segment}`, async (t) => {
+    test(`[LEGACY-10] ${mode} rejects nested ${segment}`, async (t) => {
       const f = await setup(t, external), file = `reverse/brand/${segment.toUpperCase()}/a.png`;
       await put(join(f.profiles, file));
       fails(f, `reverse/brand/${segment.toUpperCase()}`, /public-safe.*forbidden path/i);
     });
   }
-  test(`[AC-7] [AC-8] ${mode} accepts exact size limits and 19 MB video`, async (t) => {
+  test(`[LEGACY-7] [LEGACY-8] ${mode} accepts exact size limits and 19 MB video`, async (t) => {
     const f = await setup(t, external);
     for (const [file, size] of [["x.txt", 5 * 1024 * 1024], ["landings/assets/v.mp4", 19 * 1024 * 1024], ["landings/assets/w.webm", 25 * 1024 * 1024]]) {
       await put(join(f.profiles, "reverse", file));
@@ -101,7 +101,7 @@ for (const external of [false, true]) {
     ["folder missing", (p) => rm(join(p, "locked"), { recursive: true }), "locked"],
     ["file missing", (p) => rm(join(p, "brand/logo.svg")), "brand/logo.svg"],
   ]) {
-    test(`[AC-12] ${mode} rejects lock ${name}`, async (t) => {
+    test(`[LEGACY-12] ${mode} rejects lock ${name}`, async (t) => {
       const f = await setup(t, external), p = join(f.profiles, "reverse");
       await put(join(p, "locked/a"), "a");
       await put(join(p, "brand/logo.svg"), "a");
@@ -116,14 +116,14 @@ for (const external of [false, true]) {
     ["bad hash", '{"locked":"bad"}'], ["parent path", '{"../outside":"' + "0".repeat(64) + '"}'],
     ["absolute path", '{"/outside":"' + "0".repeat(64) + '"}'],
   ]) {
-    test(`[AC-12] ${mode} rejects malformed lock: ${name}`, async (t) => {
+    test(`[LEGACY-12] ${mode} rejects malformed lock: ${name}`, async (t) => {
       const f = await setup(t, external);
       await put(join(f.profiles, "reverse/lock.json"), contents);
       fails(f, "lock.json", /lock/i);
     });
   }
   for (const kind of ["file", "directory", "dangling"]) {
-    test(`[AC-11] ${mode} rejects ${kind} symlinks rather than bypassing gates`, async (t) => {
+    test(`[LEGACY-11] ${mode} rejects ${kind} symlinks rather than bypassing gates`, async (t) => {
       const f = await setup(t, external);
       const target = join(f.root, "outside");
       if (kind === "file") await put(target);
@@ -132,33 +132,33 @@ for (const external of [false, true]) {
       fails(f, "reverse/link", /symbolic link/i);
     });
   }
-  test(`[AC-11] ${mode} rejects special files without blocking`, async (t) => {
+  test(`[LEGACY-11] ${mode} rejects special files without blocking`, async (t) => {
     const f = await setup(t, external), file = "reverse/pipe";
     const result = spawnSync("mkfifo", [join(f.profiles, file)], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     fails(f, file, /unsupported file type/);
   });
-  test(`[AC-9] ${mode} a directory named LICENSE is not a licence file`, async (t) => {
+  test(`[LEGACY-9] ${mode} a directory named LICENSE is not a licence file`, async (t) => {
     const f = await setup(t, external);
     await put(join(f.profiles, "reverse/brand/x.woff2"));
     await mkdir(join(f.profiles, "reverse/brand/LICENSE.txt"));
     fails(f, "reverse/brand", /licen[cs]e/i);
   });
   for (const path of ["root.PDF", "_template/secret.PDF", "another-client/x.PDF"]) {
-    test(`[AC-6] ${mode} checks all profiles and root files: ${path}`, async (t) => {
+    test(`[LEGACY-6] ${mode} checks all profiles and root files: ${path}`, async (t) => {
       const f = await setup(t, external);
       await put(join(f.profiles, path));
       fails(f, path, /forbidden extension/);
     });
   }
-  test(`[AC-12] ${mode} unreadable lock type does not mean absent lock`, async (t) => {
+  test(`[LEGACY-12] ${mode} unreadable lock type does not mean absent lock`, async (t) => {
     const f = await setup(t, external);
     await mkdir(join(f.profiles, "reverse/lock.json"));
     fails(f, "lock.json", /EISDIR/);
   });
 }
 
-test("[AC-5] fictional template is complete, renderable and passes all profile checks", async () => {
+test("[LEGACY-5] fictional template is complete, renderable and passes all profile checks", async () => {
   await checkProfiles(repo, {});
   const p = await loadProfile(repo, {}, "_template");
   for (const file of ["profile.json", "sources.md", "brand/brand.json", "brand/logo/mark-1.svg", "landings/versions.csv", "landings/styles/plain-1/landing.css", "landings/styles/plain-1/template.html"]) {
@@ -172,14 +172,14 @@ test("[AC-5] fictional template is complete, renderable and passes all profile c
   assertTracking([{ row: rows[0], html }], { settings: {}, target: "local" });
 });
 
-test("[AC-4] an unavailable external root never falls back to clients", async (t) => {
+test("[LEGACY-4] an unavailable external root never falls back to clients", async (t) => {
   const f = await setup(t, true);
   await rm(f.profiles, { recursive: true });
   fails(f, "private-profiles", /ENOENT/);
   await assert.rejects(build({ root: f.root, env: f.env }), /ENOENT/);
 });
 
-test("[AC-4] loader rejects unsafe ids and invalid default style metadata", async (t) => {
+test("[LEGACY-4] loader rejects unsafe ids and invalid default style metadata", async (t) => {
   const f = await setup(t, false);
   await assert.rejects(loadProfile(f.root, f.env, "../reverse"), /Invalid profile id/);
   for (const metadata of [{ id: "different", defaultLandingStyle: "design-c-1" }, { id: "reverse", defaultLandingStyle: "../../outside" }]) {
@@ -189,7 +189,7 @@ test("[AC-4] loader rejects unsafe ids and invalid default style metadata", asyn
 });
 
 for (const relativePath of [false, true]) {
-  test(`[AC-4] build and check use only ${relativePath ? "relative" : "absolute"} external profiles`, async (t) => {
+  test(`[LEGACY-4] build and check use only ${relativePath ? "relative" : "absolute"} external profiles`, async (t) => {
     const root = await fixtureRoot();
     t.after(() => rm(root, { recursive: true, force: true }));
     await rename(join(root, "clients"), join(root, "private-profiles"));
@@ -208,7 +208,7 @@ for (const relativePath of [false, true]) {
 }
 
 for (const external of [false, true]) {
-  test(`[AC-17] [AC-2] Studio saves CSV and template and serves moved resources (${external ? "external" : "default"})`, async (t) => {
+  test(`[LEGACY-17] [LEGACY-2] Studio saves CSV and template and serves moved resources (${external ? "external" : "default"})`, async (t) => {
     const root = await fixtureRoot();
     t.after(() => rm(root, { recursive: true, force: true }));
     const profiles = join(root, external ? "private-profiles" : "clients");
