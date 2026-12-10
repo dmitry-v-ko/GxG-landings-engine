@@ -1,0 +1,23 @@
+{
+  "connector": "landing",
+  "version": "1.0.0",
+  "contract": "gxg-mcp-connector/v1",
+  "tools": [
+    {
+      "name": "landing.catalog.list", "version": "1.0.0", "title": "List landing catalogue",
+      "effect_class": "read", "action": "read",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "input_schema": "schemas/landing-catalog.input.json", "output_schema": "schemas/landing-catalog.output.json",
+      "limits": { "timeout_s": 20, "max_results": 100, "max_bytes": 131072 }
+    },
+    {
+      "name": "landing.page.propose_publish", "version": "1.0.0", "title": "Publish landing pages",
+      "effect_class": "external_effect", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "landing.page.execute", "dispatch_timeout_s": 180,
+      "input_schema": "schemas/landing-publish.input.json", "output_schema": "schemas/landing-publish.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Publish landing pages", "fields": { "hypothesis": "Hypothesis", "variants": "Pages to publish" } }
+    }
+  ]
+}
