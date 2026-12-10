@@ -1,0 +1,15 @@
+---
+const { button, emailLabel, consent } = Astro.props;
+---
+<form action="/api/subscribe" method="post" data-lead-form>
+  <label class="email-label">{emailLabel ?? 'Email'}<input name="email" type="email" autocomplete="email" required /></label>
+  <label class="consent"><input name="consent" type="checkbox" value="true" required />{consent ?? 'I agree to be contacted about this product.'}</label>
+  <button type="submit" data-cta="submit">{button}</button>
+</form>
+<style>
+  form { display: flex; flex-direction: column; gap: var(--space-sm); max-width: var(--size-copy); }
+  .email-label { display: flex; flex-direction: column; gap: var(--space-xs); }
+  .consent { display: flex; gap: var(--space-xs); align-items: start; }
+  input[type="email"] { padding: var(--space-xs); min-width: 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-background); color: var(--color-text); font-family: var(--font-body); font-size: var(--text-body); }
+  button { cursor: pointer; padding: var(--space-sm); border: 0; border-radius: var(--radius-button); background: var(--color-accent); color: var(--color-on-accent); font-family: var(--font-body); font-size: var(--text-body); }
+</style>

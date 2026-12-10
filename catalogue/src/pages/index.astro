@@ -1,0 +1,24 @@
+---
+import data from '../build-data.json';
+import '../styles/base.css';
+const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
+const { page, sections, logo, themeUrl } = data;
+---
+<!doctype html>
+<html lang={page.locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{page.seo.title}</title>
+    <meta name="description" content={page.seo.description} />
+    <link rel="stylesheet" href={themeUrl} />
+  </head>
+  <body>
+    {logo && <img class="logo" src={logo.src} alt={logo.alt} />}
+    <main>{sections.map(section => {
+      const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
+      return <Component content={section.content} options={section.options ?? {}} media={section.media} />;
+    })}</main>
+    <!-- catalogue:tracking -->
+  </body>
+</html>

@@ -1,0 +1,7 @@
+---
+const { media } = Astro.props;
+---
+{media.kind === 'video' ? <video src={media.src} aria-label={media.alt} controls preload="none"></video> : <img src={media.src} alt={media.alt} loading="lazy" decoding="async" />}
+<style>
+  img, video { display: block; width: var(--layout-full); height: auto; border-radius: var(--radius-lg); object-fit: contain; }
+</style>
