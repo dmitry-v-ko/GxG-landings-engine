@@ -1,0 +1,32 @@
+[Unit]
+Description=Forward the local Caddy socket to engine loopback
+Requires=landing-engine.service landing-engine-proxy.socket
+After=landing-engine.service landing-engine-proxy.socket
+
+[Service]
+Type=notify
+DynamicUser=yes
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=64 127.0.0.1:9080
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+LimitCORE=0
+TasksMax=16
+MemoryMax=64M
+StandardOutput=null
+StandardError=null

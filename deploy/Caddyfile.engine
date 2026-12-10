@@ -1,0 +1,22 @@
+# Append this site to the EXISTING presentation Caddyfile; not a standalone file.
+# Replace the reserved placeholder only after DNS/endpoint approval.
+landing-engine.example.invalid {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            disable_http_challenge
+        }
+    }
+    header {
+        Cache-Control "no-store"
+        X-Content-Type-Options "nosniff"
+        X-Robots-Tag "noindex"
+        Referrer-Policy "no-referrer"
+    }
+    reverse_proxy unix//run/landing-engine-proxy/http.sock {
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 185s
+        }
+    }
+}

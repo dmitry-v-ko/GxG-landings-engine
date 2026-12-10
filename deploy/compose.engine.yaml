@@ -1,0 +1,5 @@
+# Merge with /srv/presentations/compose.yaml, never with Hermes Compose.
+services:
+  caddy:
+    volumes:
+      - /run/landing-engine-proxy:/run/landing-engine-proxy:ro
