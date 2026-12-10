@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dmitry-v-ko/GxG-landings-engine/schemas/landing-publish.input.json",
+  "title": "Landing publish input",
+  "description": "Agent arguments only. Identity, grants, pinned checksums and catalogue versions come from trusted adapters. Content and options are additionally checked against Catalogue.list() schemas and variant manifests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["client_ref", "hypothesis", "variants", "analytics", "utm_campaign", "idempotency_key"],
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "section": {
+      "type": "object", "additionalProperties": false, "required": ["type", "variant", "content"],
+      "properties": {
+        "type": { "$ref": "#/$defs/slug" },
+        "variant": { "$ref": "#/$defs/slug" },
+        "content": { "type": "object", "additionalProperties": true },
+        "options": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "variant": {
+      "type": "object", "additionalProperties": false, "required": ["key", "locale", "seo", "sections"],
+      "properties": {
+        "key": { "$ref": "#/$defs/slug" },
+        "locale": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5 },
+        "seo": {
+          "type": "object", "additionalProperties": false, "required": ["title", "description"],
+          "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": { "$ref": "#/$defs/text" } }
+        },
+        "sections": { "type": "array", "minItems": 2, "maxItems": 20, "items": { "$ref": "#/$defs/section" } }
+      }
+    }
+  },
+  "properties": {
+    "client_ref": { "$ref": "#/$defs/slug" },
+    "profile_version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "hypothesis": {
+      "type": "object", "additionalProperties": false, "required": ["key", "statement"],
+      "properties": { "key": { "$ref": "#/$defs/slug" }, "statement": { "$ref": "#/$defs/text" } }
+    },
+    "variants": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/variant" } },
+    "analytics": { "type": "object", "additionalProperties": false, "required": ["ab"], "properties": { "ab": { "type": "boolean" } } },
+    "utm_campaign": { "$ref": "#/$defs/slug" },
+    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}

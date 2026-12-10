@@ -1,0 +1,57 @@
+{
+  "catalogue_version": "fixture-1",
+  "layouts": [{ "id": "landing", "sections_required": ["hero", "lead"], "sections_optional": ["faq"] }],
+  "types": [
+    {
+      "type": "hero",
+      "content_schema": {
+        "type": "object", "additionalProperties": false, "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 2000 },
+          "eyebrow": { "type": "string", "maxLength": 80 },
+          "buttons": {
+            "type": "array", "maxItems": 2,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["label", "action"],
+              "properties": { "label": { "type": "string", "minLength": 1, "maxLength": 80 }, "action": { "enum": ["lead"] } }
+            }
+          },
+          "media": {
+            "type": "object", "additionalProperties": false, "required": ["image"],
+            "properties": { "image": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 } }
+          }
+        }
+      },
+      "variants": [{
+        "id": "center", "shown_fields": ["title", "description", "buttons", "media"], "h1_count": 1,
+        "media_kinds": ["screen", "wide"],
+        "options": { "type": "object", "additionalProperties": false, "properties": { "align": { "enum": ["center", "left"] } } }
+      }]
+    },
+    {
+      "type": "faq",
+      "content_schema": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array", "minItems": 1, "maxItems": 8,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["question", "answer"],
+              "properties": { "question": { "type": "string", "maxLength": 120 }, "answer": { "type": "string", "maxLength": 2000 } }
+            }
+          }
+        }
+      },
+      "variants": [{ "id": "list", "shown_fields": ["items"], "h1_count": 0, "media_kinds": [], "options": { "type": "object", "additionalProperties": false, "properties": {} } }]
+    },
+    {
+      "type": "lead",
+      "content_schema": {
+        "type": "object", "additionalProperties": false, "required": ["title", "button"],
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 120 }, "button": { "type": "string", "minLength": 1, "maxLength": 80 } }
+      },
+      "variants": [{ "id": "form", "shown_fields": ["title", "button"], "h1_count": 0, "media_kinds": [], "options": { "type": "object", "additionalProperties": false, "properties": {} } }]
+    }
+  ]
+}

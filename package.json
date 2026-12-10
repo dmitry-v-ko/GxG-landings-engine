@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.mjs",
     "setup:vercel": "node src/setup-vercel.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test 'test/**/*.test.mjs'",
     "check": "node src/cli.mjs validate",
     "build": "node src/cli.mjs build",
     "deploy": "node --env-file-if-exists=.env src/cli.mjs deploy",

@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { escapeHTML, safeAsset, EU_HOST } from "./core/helpers.mjs";
+export { escapeHTML, safeAsset, hash, EU_HOST } from "./core/helpers.mjs";
 export const FIELDS = [
   "enabled",
   "code",
@@ -33,9 +34,7 @@ export const BLOCKS = [
   "faq",
   "closing",
 ];
-export const EU_HOST = "https://eu.i.posthog.com";
 const POSTHOG_HOSTS = [EU_HOST, "https://us.i.posthog.com"];
-export const hash = (text) => createHash("sha256").update(text).digest("hex");
 export function parseCSV(input) {
   const text = String(input)
     .replace(/^\uFEFF/, "")
@@ -107,21 +106,6 @@ export function toCSV(rows) {
     "\r\n"
   );
 }
-export function safeAsset(value) {
-  return (
-    (/^\/assets\/[a-zA-Z0-9_./-]+$/.test(value) &&
-      !value.split("/").some((p) => p === "." || p === "..")) ||
-    (/^https:\/\//.test(value) &&
-      (() => {
-        try {
-          const u = new URL(value);
-          return !u.username && !u.password;
-        } catch {
-          return false;
-        }
-      })())
-  );
-}
 export function validateRows(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 500)
     throw Error("Таблица должна содержать от 1 до 500 версий");
@@ -184,14 +168,6 @@ export function selectRows(rows, codes) {
   if (!selected.length) throw Error("Нет включённых версий");
   return selected;
 }
-export const escapeHTML = (value) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
 export function render(
   template,
   row,
