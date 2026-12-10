@@ -25,11 +25,12 @@ An agent passes the tool a hypothesis (for example, "a finance assistant that te
 ## Non-goals
 
 - The agents themselves, and how they invent hypotheses or texts.
-- Storing the client's profile (design, tone of voice, audience): it lives in one shared place outside the engine, which the engine only reads.
+- Storing the client's profile (design, tone of voice, audience): it lives as one folder per client in shared file storage outside the engine, which the engine only reads through GxG Hub.
+- Access control and routing: GxG Hub does that; the engine is a separate module connected through it.
 - Ad creatives and banners: a separate sibling service that shares the client profile and the hypothesis.
 - Launching ad campaigns: a human manager does it.
 - Collecting results and judging whether a hypothesis worked.
 
 ## Open questions
 
-The owner's questions for the architecture discussion, each with a recommended answer, are in [the design, section 11](decisions/landing-tool-architecture.md#11-questions-for-the-owner): where the client profile lives, whether each client is its own tenant, when publication needs a human, whether to create analytics experiments, the fate of the local studio, the block format, the public domain and where the engine runs.
+The owner settled the architecture on 2026-12-10 ([owner decisions](decisions/landing-tool-architecture.md#0-owner-decisions-2026-12-10)). Still open: whether publication keeps GxG Hub's separate signed execution call or moves to a pure MCP path, and who writes new client profile versions into the storage ([section 12](decisions/landing-tool-architecture.md#12-questions-for-the-owner)).

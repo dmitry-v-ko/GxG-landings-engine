@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dmitry-v-ko/GxG-landings-engine/docs/schemas/client-profile.v1.schema.json",
+  "title": "Client profile v1",
+  "description": "profile.json inside one immutable version folder clients/<client_id>/v<version>/ of the shared file storage. Paths are relative to that folder. No secrets: credentials are never part of a profile. Layout and rules: docs/decisions/landing-tool-architecture.md, section 5.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "client_id", "version", "display_name", "locales", "tone_of_voice", "audience", "tokens", "logo", "publishing"],
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
+    "path": {
+      "description": "Relative path inside the version folder: no leading slash, no '..', no backslash.",
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+$",
+      "maxLength": 200
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$" },
+    "length": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(px|rem)$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "files", "licence"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "files": {
+          "type": "array", "minItems": 1, "maxItems": 12,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path", "weight"],
+            "properties": {
+              "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^fonts/.+\\.woff2$" }] },
+              "weight": { "type": "integer", "minimum": 100, "maximum": 900 },
+              "style": { "enum": ["normal", "italic"] }
+            }
+          }
+        },
+        "licence": {
+          "type": "object", "additionalProperties": false, "required": ["id", "path"],
+          "properties": {
+            "id": { "type": "string", "description": "SPDX id, e.g. OFL-1.1" },
+            "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^fonts/" }] }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "client_id": { "$ref": "#/$defs/slug" },
+    "version": { "type": "integer", "minimum": 1, "description": "Equals N of the folder name v<N>." },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "locales": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" } },
+    "tone_of_voice": {
+      "type": "object", "additionalProperties": false, "required": ["summary"],
+      "properties": {
+        "summary": { "$ref": "#/$defs/text" },
+        "do": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/text" } },
+        "dont": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "audience": {
+      "type": "object", "additionalProperties": false, "required": ["summary"],
+      "properties": {
+        "summary": { "$ref": "#/$defs/text" },
+        "segments": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "tokens": {
+      "description": "The client's theme. Role names are the catalogue's token contract; a block may use only these.",
+      "type": "object", "additionalProperties": false, "required": ["color", "font", "radius"],
+      "properties": {
+        "color": {
+          "type": "object", "additionalProperties": false,
+          "required": ["background", "surface", "text", "muted", "accent", "on_accent", "border"],
+          "properties": {
+            "background": { "$ref": "#/$defs/color" }, "surface": { "$ref": "#/$defs/color" },
+            "text": { "$ref": "#/$defs/color" }, "muted": { "$ref": "#/$defs/color" },
+            "accent": { "$ref": "#/$defs/color" }, "on_accent": { "$ref": "#/$defs/color" },
+            "border": { "$ref": "#/$defs/color" }, "glow": { "$ref": "#/$defs/color" }
+          }
+        },
+        "font": {
+          "type": "object", "additionalProperties": false, "required": ["heading", "body"],
+          "properties": { "heading": { "$ref": "#/$defs/font" }, "body": { "$ref": "#/$defs/font" }, "mono": { "$ref": "#/$defs/font" } }
+        },
+        "radius": {
+          "type": "object", "additionalProperties": false, "required": ["sm", "md", "lg", "button"],
+          "properties": { "sm": { "$ref": "#/$defs/length" }, "md": { "$ref": "#/$defs/length" }, "lg": { "$ref": "#/$defs/length" }, "button": { "$ref": "#/$defs/length" } }
+        },
+        "effects": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "glow": { "type": "number", "minimum": 0, "maximum": 1 },
+            "grain": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    },
+    "logo": {
+      "type": "object", "additionalProperties": false, "required": ["primary"],
+      "properties": {
+        "primary": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.svg$" }] },
+        "on_dark": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.svg$" }] },
+        "alt": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "images": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "path", "kind", "alt"],
+        "properties": {
+          "id": { "$ref": "#/$defs/slug" },
+          "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^images/.+\\.(webp|png|jpg|jpeg|svg|mp4|webm)$" }] },
+          "kind": { "enum": ["screen", "wide", "square", "video"], "description": "Media kind a block variant declares it accepts." },
+          "alt": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
+    "publishing": {
+      "type": "object", "additionalProperties": false, "required": ["base_url"],
+      "properties": {
+        "base_url": { "type": "string", "pattern": "^https://[a-z0-9.-]+(/[a-z0-9._/-]*)?$", "description": "Site the landings are published under. No credentials here: the Vercel project binding is engine configuration." }
+      }
+    },
+    "analytics": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "posthog_region": { "const": "eu" } }
+    }
+  }
+}

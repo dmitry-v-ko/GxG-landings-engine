@@ -1,238 +1,248 @@
 # Design: the landing engine as a publishing tool behind GxG Hub
 
-Status: **proposal for the owner's architecture discussion**, not approved. Docs only: no code, no file moves, no deployments.
+Status: **architecture agreed by the owner on 2026-12-10** with the changes in section 0. Docs only: no code, no file moves, no deployments.
 Date: 2026-12-10. Base: engine `main` at `1d8e76f`; GxG Hub `origin/main` at `b788365`.
-Intent: [`docs/BRIEF.md`](../BRIEF.md). Criteria: [`intent/landing-tool/criteria.md`](../../intent/landing-tool/criteria.md).
+Intent: [`docs/BRIEF.md`](../BRIEF.md). Criteria: [`intent/landing-tool/criteria.md`](../../intent/landing-tool/criteria.md). Profile schema: [`docs/schemas/client-profile.v1.schema.json`](../schemas/client-profile.v1.schema.json). Block catalogue plan: [`docs/CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) (committed here unchanged from the local copy of 2026-12-04).
 
-Supersedes: [client-profiles-and-bundles.md](client-profiles-and-bundles.md) sections 2.1, 2.2, 2.4, 2.5, 3 and 6 (profiles and bundles now live outside the engine), and [meta-ad-creatives-design.md](meta-ad-creatives-design.md) as a plan for this repository (creatives become a sibling service).
+Supersedes: [client-profiles-and-bundles.md](client-profiles-and-bundles.md) sections 2.1, 2.2, 2.4, 2.5, 3 and 6, and [meta-ad-creatives-design.md](meta-ad-creatives-design.md) as a plan for this repository.
+
+## 0. Owner decisions (2026-12-10)
+
+Agreed by voice with the architect on 2026-12-10 and confirmed to the coordinator.
+
+| # | Decision | Where it changes this design |
+| --- | --- | --- |
+| D1 | GxG Hub is only access storage and routing. The engine is a separate module connected through Hub via MCP. | §2 |
+| D2 | The client profile is **not** in the KB. It is one folder per client in the shared file storage ("S3"), defined by a written schema kept in this repo. Each version is a new immutable folder; fonts, logos and images sit next to `profile.json`. The engine reads it through Hub. Access for now: one check for the whole storage; per-folder access when a second client appears. | §2, §5, §9 |
+| D3 | The block catalogue is built architecturally right, not by cutting the ReVerse template: our own block contract, sections taken through the intake procedure of `CATALOG-MIGRATION-PLAN.md` from fulldotdev/ui, Kairo and the other open-source sources discussed there. ReVerse is only a token set. Blocks are built with **Astro** (replaces the earlier recommendation of HTML partials). | §6, §8, §11 |
+| D4 | The engine runs on the VPS `hermes-eu-01` (home repo `data/deployments.json`, place `vps-hermes-eu-01`), not on Railway. No Tailscale for now: pure MCP; the engine accepts only calls signed by Hub and rejects all others. | §2, §10, §11, AC-25 |
+| D5 | Accepted as recommended: clients are resources in tenant `t-pilot` (Q2); publication is auto-approved with rate limits for granted clients, human approval for others (Q3); no PostHog Experiment object in v1, variant as an event property only (Q4); the local studio, CSV and CLI are deleted after the done check (Q5); the existing Vercel domain is used for the done check (Q7). | §2, §7, §11 |
 
 ## 1. What the engine is
 
 The engine is a **tool**. An agent calls it through GxG Hub with a hypothesis, the texts it wants on the page and a reference to the current client. The engine assembles the page from pre-built blocks and layouts, applies the client's design tokens, embeds PostHog tracking with A/B labels, and publishes it. Its job ends when the landing is live and its events reach PostHog.
 
-Owner decisions this design rests on (confirmed 2026-12-10):
-
-1. The client profile (design tokens, tone of voice, audience) lives in a shared single source of truth outside the engine. The engine only reads it.
-2. Meta ad creatives are a separate sibling service that shares the profile and the hypothesis. Not in this engine.
-3. The engine's job ends at publication. Collecting results and judging the hypothesis are out of scope.
-4. Agents call the engine through Hub as an MCP tool. The engine is hexagonal.
-
-Out of scope: the agents, the ad campaign launch (a human manager does it), results analysis, ad creatives.
+Out of scope: the agents, the ad campaign launch (a human manager does it), results analysis, ad creatives (a sibling service sharing profile and hypothesis), storing client profiles.
 
 ## 2. Place in GxG Hub
 
-Hub sources (read at `b788365`): `intent.md`, `target-platform-v1`, `mcp-connector-contract-v1` (MCC), `effects-and-approval-v1` (EFF), `approval-policy-v1` (AP), `approval-service-v1` (AS), `resource-grants-v1` (GR), `security-v1` (SEC), `service-integration-v1`, ADR-0007, `docs/decisions/2026-12-09-system-direction-and-mvp1.md`.
+Hub sources (read at `b788365`): `intent.md`, `target-platform-v1`, `mcp-connector-contract-v1` (MCC), `effects-and-approval-v1` (EFF), `approval-policy-v1` (AP), `approval-service-v1` (AS), `resource-grants-v1` (GR), `security-v1` (SEC), `file-storage-v1` (proposal), ADR-0007, `docs/decisions/2026-12-09-system-direction-and-mvp1.md`.
 
-**Layer.** The engine is a **connector-service** in the sense of ADR-0007: its own hexagon, with an MCP inbound adapter that follows MCC v1 in full (manifest, typed tools, identity, grants, internal `execute`/`reconcile`). It is not an MCC-12 "upstream MCP" because publication needs exactly-once execution and reconcile, which MCC-12 explicitly does not give. It is not a business service/orchestrator like Signals: it owns no long process, no outcome, no hypothesis state (Hub decision 2026-12-09 §4: "Движок лендингов — инструмент, который вызывают по запросу"). On its outbound side it is also a **Hub client** (like Signals) with its own principal, to read the client profile.
+**Layer (D1).** Hub holds identities, grants, policy and routing, and nothing else. The engine is a separate module: a connector-service in the sense of ADR-0007, with its own hexagon and an MCP inbound adapter that follows MCC v1 (manifest, typed tools, identity, grants, internal `execute`/`reconcile`). It is not an MCC-12 "upstream MCP" because publication needs exactly-once execution and reconcile, which MCC-12 does not give. It owns no hypothesis state and no outcome. On its outbound side it is also a **Hub client** with its own principal `agent:t-pilot:landing-engine`, to read client profiles from the file storage.
 
 ```text
-agent ──MCP──> ContextForge ──(X-GxG-Identity, SEC-03)──> landing engine: landing.catalog.list (read)
-                                                                         landing.page.propose_publish
-                                                         engine ──POST /v1/intents──> Approval Service
-                                                         Approval Service: policy rule auto_approve ──> Executor
-Executor ──execute + execution token (EFF-17/18)──> engine ──> Vercel (deploy), static page ──> PostHog EU
-engine ──MCP as agent:<tenant>:landing-engine──> ContextForge ──> KB service: client profile (read)
+agent ──MCP──> ContextForge (Railway) ──HTTPS + X-GxG-Identity JWS──> engine on hermes-eu-01
+                                         landing.catalog.list (read), landing.page.propose_publish
+engine ──POST /v1/intents (service JWT)──> Approval Service: auto_approve rule ──> Executor
+Executor ──execute + execution token (EFF-17/18)──> engine ──> Astro build ──> Vercel deploy ──> PostHog EU
+engine ──MCP as agent:t-pilot:landing-engine──> ContextForge ──> file storage: clients/<id>/v<N>/ (read)
 agent ──effects.status(intent_id)──> Approval Service: succeeded + {urls}
 ```
 
-**Publishing in the effect model.** Putting a page on the public internet is `external_effect` (EFF table: "публикация"). So the agent-facing tool is only `landing.page.propose_publish` (MCC-07, EFF-02); `landing.page.execute` and `landing.page.reconcile` are internal and never registered in ContextForge. The done check needs no human, so Hub's tenant policy carries an `auto_approve` rule for this tool, limited to named requester agents and named client resources, with `max_per_hour`/`max_per_day` (AP-01 step 5; decision recorded as `policy:<rule_id>@<bundle_version>`, EFF-03). **This exists today:** `auto_approve` is implemented and in production for Hermes (`policies/pilot/approval/t-pilot.yaml`, rule `tg-propose-hermes-auto`; implementation plan, "Изменения от 2026-12-02"). Adding the rule is a widening and needs the owner's `widening-approved` label (AP lint, `gxg-policy diff`).
+**Publishing in the effect model.** Putting a page on the public internet is `external_effect` (EFF table). The agent-facing tool is only `landing.page.propose_publish` (MCC-07, EFF-02); `landing.page.execute` and `landing.page.reconcile` are internal and never registered in ContextForge. Per D5/Q3, `t-pilot`'s approval policy carries an `auto_approve` rule for this tool, limited to named requester agents and named client resources, with `max_per_hour`/`max_per_day`; a client without such a rule goes to a human (AP-01 default for `external_effect`). `auto_approve` exists today and runs in production for Hermes (`policies/pilot/approval/t-pilot.yaml`, rule `tg-propose-hermes-auto`). Adding the rule is a widening: the owner's `widening-approved` label.
+
+**Signed calls only (D4).** The engine has a public HTTPS endpoint on `hermes-eu-01` and no Tailscale. It accepts exactly two kinds of request, both signed by Hub, and rejects everything else with 401 before any handler, profile read, credential load or provider call:
+
+1. MCP calls from ContextForge carrying a valid `X-GxG-Identity` JWS (EdDSA, Hub JWKS, `aud` = `landing-engine`, `exp`, SEC-03) plus Hub's service authentication (SEC-04, SEC-24).
+2. `execute`/`reconcile` from the Executor carrying a valid execution token (EFF-18) and the Executor's service JWT.
+
+Both are Hub-signed requests; the second is not an MCP call because Hub's exactly-once path (dispatch CAS, provider idempotency, reconcile) is defined on it. Whether to drop it for a pure-MCP upstream path is Q9.
 
 **What Hub must provide, and whether it exists today:**
 
 | # | Hub provides | Exists today? |
 | --- | --- | --- |
 | H1 | `auto_approve` policy rule with limits | Yes (AP-01, in production for Hermes) |
-| H2 | Register a new MCC service: manifest, `platform.services[].tools` in the bundle (AS-26), ContextForge gateway, effect tools registered disabled until enabled (MCC-10, SEC-21) | Yes, the procedure exists (Telegram service) |
-| H3 | `dispatch_timeout_s` per tool larger than the 60 s default for a Vercel build+deploy (AS-13, AS-26) | Field exists; value 180 s must be set in the bundle |
-| H4 | Grants for a new domain `landing` with RID `landing:<connection>/client/<client_id>` | Format exists (GR-01); the tenant file needs new connection, grants, engine principal |
-| H5 | A principal `agent:<tenant>:landing-engine` that may read client profiles through the KB tool | Principal model exists (TEN-06); the KB read tool for profiles does **not** (H6) |
-| H6 | **A documented read contract for a client profile** (design tokens, tone, audience, versioned) | **No.** Hub specs name no KB tool for it. The vendored KB schema has `kb.profiles` + `kb.profile_versions`, but with one active profile per workspace and a Markdown body: that is the company profile, not N client profiles with tokens. Owner question Q1 |
-| H7 | Network placement: engine as a Railway service in the Hub project, private network only, reachable by ContextForge and Executor; no public domain for the engine itself (target-platform "Развёртывание") | Pattern exists; this service does not |
+| H2 | Register a new MCC service: manifest, `platform.services[].tools` in the bundle (AS-26), ContextForge gateway, effect tools registered disabled until enabled (MCC-10, SEC-21) | Procedure exists (Telegram service) |
+| H3 | `dispatch_timeout_s: 180` for `landing.page.propose_publish` (Astro build + Vercel deploy; AS-13 default is 60 s) | Field exists; value to set in the bundle |
+| H4 | Connection `landing-pilot`, RID `landing:landing-pilot/client/<client_id>`, grants, engine principal in `policies/pilot/tenants/t-pilot.yaml` | Format exists (GR-01); entries are new |
+| H5 | **Connector at a public URL outside Railway's private network.** Hub's target platform places connectors inside the private network (target-platform "Развёртывание", SEC-13). D4 needs an explicit exception, with egress from ContextForge and the Executor to the engine's hostname allowed (SEC-15) | **No**; a documented exception and a stand check are needed |
+| H6 | **Read access to client profiles in the shared file storage through Hub** (D2): read tools such as `files.objects.search` / `files.objects.get` of the file-storage proposal, with one grant for the engine principal on the whole storage space now | **No.** `file-storage-v1` is a proposal (owner chose its option 1 on 2026-12-10); it is not implemented. Its byte path uses a short-lived ticket over the tailnet, which D4 avoids for the engine: the engine and the storage share `hermes-eu-01`, so the data path must be defined for that host (VERIFY in T10) |
 
-**Client profile: where it lives and how the engine reads it.** Following Hub decision 2026-12-09 §7 ("контекст компании" holds knowledge, hypotheses, offers; Hub holds no business data), the profile lives in the **KB** (company context), versioned, read through Hub. Recommended contract (to be added on the KB side, not here): read tool `kb.client_profile.get` (`read`, resource `kb:<connection>/collection/client-profiles`), input `{client_id, version?}`, output `{client_id, version, checksum, profile}` where `profile` validates against `client-profile.schema.json`, owned by the KB contract (the engine keeps a copy to validate what it reads). Until H6 exists, the engine runs against a `FixtureProfileSource` in tests only; production never reads profiles from this repository.
-
-**Identity and tenant.** The engine accepts MCP calls only from ContextForge (SEC-04) and takes tenant and principal only from the verified `X-GxG-Identity` JWS (SEC-03, MCC-02). `client_ref` in the arguments is a lookup key, never authority (GR-01): the engine resolves it in its per-tenant client registry, builds the RID itself and checks the grant before reading the profile or any credential (MCC-03); an unknown or unauthorised client returns `not_found` (GR-17). Vercel and PostHog credentials are chosen by verified tenant + client from the engine's secret store (TEN-02), never from arguments. Recommendation on tenancy (Q2): clients are **resources** inside the operator's tenant (`t-pilot` today), not one Hub tenant per client.
+**Identity and tenant (D5/Q2).** Clients are resources inside `t-pilot`, not Hub tenants. The engine takes tenant and principal only from the verified identity (MCC-02). `client_ref` in the arguments is a lookup key, never authority (GR-01): the engine resolves it in its client registry for the verified tenant, builds the RID itself and checks the grant before reading the profile or any credential (MCC-03); an unknown or unauthorised client returns `not_found` (GR-17). Vercel and PostHog credentials are chosen by verified tenant + client from the engine's configuration, never from arguments (TEN-02).
 
 ## 3. Options considered
 
 | Option | Cost | Risk |
 | --- | --- | --- |
-| **A. MCC connector-service with propose → auto-approve → execute (chosen)** | One MCP adapter on the official TS SDK, intent client, `execute`/`reconcile` endpoints | Auto-approved public publication by a possibly prompt-injected agent; bounded by grants, limits, kill switch, escaping and allowlists (section 9) |
-| B. `write_reversible` direct tool (no intent) | Smaller: no Executor path | Contradicts EFF ("публикация" is `external_effect`); no exactly-once, no kill switch; Hub would reject the class at review |
-
-A is chosen because it is the path Hub already runs in production for an auto-approved external effect, and the done check (no human) is met by policy, not by weakening the class.
+| **A. MCC connector-service with propose → auto-approve → execute (chosen)** | MCP adapter on the official TS SDK, intent client, signed `execute`/`reconcile` endpoints | Auto-approved public publication by a possibly prompt-injected agent; bounded by grants, limits, kill switch, escaping and allowlists (§10) |
+| B. `write_reversible` direct tool (no intent) | No Executor path | Contradicts EFF ("публикация" is `external_effect`); no exactly-once, no kill switch |
 
 ## 4. Hexagon: core and ports
 
 ```text
-                 inbound                                     outbound
-MCP adapter (src/mcp) ──> core (src/core) ──> ProfileSource      ── HubKbProfileSource | FixtureProfileSource (tests)
-  identity, grants         validate, plan,   ──> Catalogue        ── FileCatalogue (catalogue/ in this repo)
-  intents client           canonicalise,     ──> Publisher        ── VercelPublisher | FakePublisher (tests)
-  execute/reconcile        render, assert    ──> Analytics        ── PostHogTracking (embed config, no API calls in v1)
-                                             ──> IntentStore      ── ApprovalServiceClient | FakeIntentStore (tests)
+inbound                                core (src/core)                    outbound
+MCP adapter (src/mcp)          ──>  validate, plan, canonicalise,  ──>  ProfileSource  ── HubStorageProfileSource | FixtureProfileSource (tests)
+  signature + identity check         render via Catalogue, assert    ──>  Catalogue      ── AstroCatalogue (catalogue/ in this repo)
+  grants, intents client                                             ──>  Publisher      ── VercelPublisher | FakePublisher (tests)
+  execute/reconcile (signed)                                         ──>  Analytics      ── PostHogTracking (embeds config, no API calls in v1)
+                                                                     ──>  IntentStore    ── ApprovalServiceClient | FakeIntentStore (tests)
 ```
-
-Core is pure and synchronous except through ports; it has no knowledge of MCP, Vercel or PostHog. Ports (JS interfaces, documented with JSDoc):
 
 | Port | Methods | Errors it may raise |
 | --- | --- | --- |
-| `ProfileSource` | `get({tenant, clientId, version?}) → {clientId, version, checksum, profile}` | `not_found`, `temporarily_unavailable` |
-| `Catalogue` | `list() → {version, layouts[], blocks[]}`; `block(type, variant)`, `layout(id)` | — (trusted local code) |
-| `Publisher` | `liveSet({tenant, clientId})`; `deploy({tenant, clientId, files, intentId}) → {deploymentId, urls}`; `findByIntent(intentId) → deployment|null`; `verify(urls)` | `temporarily_unavailable`, `rate_limited`, `outcome_unknown` |
-| `Analytics` | `trackingConfig({tenant, clientId}) → {host, projectKey}` | `effect_disabled` if not configured |
+| `ProfileSource` | `latest({tenant, clientId}) → version`; `get({tenant, clientId, version}) → {profile, checksum, files(path) → bytes}` | `not_found`, `invalid_input` (schema), `conflict` (checksum differs from pinned), `temporarily_unavailable` |
+| `Catalogue` | `list() → {version, layouts[], blocks[]}`; `build({page, tokens, assets}) → files` | `invalid_input` (page fails a catalogue check) |
+| `Publisher` | `liveSet({clientId})`; `deploy({clientId, files, intentId}) → {deploymentId, urls}`; `findByIntent(intentId)`; `verify(urls)` | `temporarily_unavailable`, `rate_limited`, `outcome_unknown` |
+| `Analytics` | `trackingConfig({clientId}) → {host, projectKey}` | `effect_disabled` if not configured |
 | `IntentStore` | `create(intentCreate) → {intent_id, status}`; `dispatch(executionId)` (AS-12…14) | Hub codes as received |
 
-## 5. MCP tool contract
+## 5. Client profile in the shared file storage (D2)
 
-Domain `landing`, names per MCC `<domain>.<object>.<verb>`. Manifest `gxg-manifest.yaml`, `contract: gxg-mcp-connector/v1`.
+**Layout** (one space for all clients; paths relative to it):
+
+```text
+clients/<client_id>/
+  latest.json                 {"version": N}   the only mutable object; written by whoever publishes a new version
+  v1/                         immutable once written
+    profile.json              validates against docs/schemas/client-profile.v1.schema.json
+    CHECKSUMS.sha256          SHA-256 of every file in the folder except itself
+    fonts/<family>/*.woff2    only files the profile names; licence file next to them
+    logo/*.svg
+    images/*                  media referenced by profile.images[]
+  v2/ …                       a change is always a new folder
+```
+
+**Rules.** A version folder is never modified; a change is a new `v<N+1>`. Paths in `profile.json` are relative to the version folder and cannot escape it (schema pattern). No secrets in a profile: the schema has `additionalProperties: false` and no credential fields; the Vercel project binding and PostHog key are engine configuration. The engine validates `profile.json` against the schema and every file against `CHECKSUMS.sha256` before use.
+
+**Read path.** At propose the engine resolves `latest.json` (unless the call pins a version), reads the folder through Hub (H6), validates it and pins `{profile_version, profile_checksum}` into the canonical args. `execute` re-reads exactly that version and refuses with `conflict` if the checksum differs, so the published page always matches the approved intent.
+
+**Access (D2).** Now: one grant for `agent:t-pilot:landing-engine` to read the whole storage space that holds `clients/`. When a second client appears: per-folder grants `…/clients/<client_id>/` (a Hub change, not an engine change; the engine already checks the client grant on its own RID). Who writes profiles (the owner, or an agent via the storage's `propose` tools) is outside the engine.
+
+## 6. Block catalogue (D3)
+
+The catalogue follows [`CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) and replaces the ReVerse template entirely.
+
+- **Model:** page = theme + list of sections; section = type (what we say, one content schema per type) + variant (how it looks) + content + options. Theme = **tokens only**; ReVerse is one token set produced from its profile (`tokens` in the schema), never a template.
+- **Our block contract:** primitives (`Section`, `Title`, `Cta`, `Media`, `Device`, `Card`, `Form`) read only token roles; a variant is a composition of primitives with a `manifest.json` (accepted media kinds, shown fields, options, source card); a type has `schema.ts`. Closed vocabulary: values outside tokens fail the check; no script inside a variant; output is static HTML with no React.
+- **Sources:** every section enters through the intake procedure (card → breakdown → rebuild on our primitives → checks → owner review in the gallery) from fulldotdev/ui, Kairo and the other sources discussed in the plan (React/Vue components, DESIGN.md sets, shadcn themes). Licence status `allowed` / `rebuilt` / `unclear`; `unclear` never reaches production.
+- **Build tool:** Astro (static output), run by the engine in `execute`. It is the first build-time dependency; controls in §10.
+- **What the agent sees:** `landing.catalog.list` returns types, variants, accepted media kinds and content schemas generated from the same manifests that drive the checks.
+
+## 7. MCP tool contract
+
+Domain `landing`, names per MCC. Manifest `gxg-manifest.yaml`, `contract: gxg-mcp-connector/v1`.
 
 | Tool | Class | Action | Resource | Published to agents |
 | --- | --- | --- | --- | --- |
-| `landing.catalog.list` | `read` | `read` | `landing:<conn>/client/<client_id>` | Yes |
-| `landing.page.propose_publish` | `external_effect` | `propose` | `landing:<conn>/client/<client_id>` (`from_arg: client_ref`, `resolve: backend`) | Yes |
+| `landing.catalog.list` | `read` | `read` | `landing:landing-pilot/client/<client_id>` | Yes |
+| `landing.page.propose_publish` | `external_effect` | `propose` | `landing:landing-pilot/client/<client_id>` (`from_arg: client_ref`, `resolve: backend`) | Yes |
 | `landing.page.execute` | internal | — | — | **No** (EFF-02) |
 | `landing.page.reconcile` | internal | — | — | **No** |
 
-Every published tool: `limits.timeout_s ≤ 20` (MCC-08). `propose_publish` only validates, renders in memory and creates the intent, so it fits; the deploy happens in `execute` with `dispatch_timeout_s: 180` (H3).
+Published tools have `limits.timeout_s ≤ 20` (MCC-08). `propose_publish` validates, checks the page against the catalogue manifests and creates the intent; it does not run Astro or call Vercel.
 
-### 5.1 `landing.catalog.list` input / output
+**`landing.catalog.list`** input `{client_ref}`; output `{catalogue_version, layouts[{id, sections_required, sections_optional}], types[{type, content_schema, variants[{id, media_kinds, options}]}]}`.
 
-Input: `{ "client_ref": string }`. Output (`structuredContent`): `{ "catalogue_version": "1.0.0", "layouts": [{ "id", "blocks_required": [], "blocks_optional": [] }], "blocks": [{ "type", "variants": [], "content_schema": {JSON Schema} }] }`. Lets an agent know which texts each block takes.
-
-### 5.2 `landing.page.propose_publish` input
+**`landing.page.propose_publish`** input:
 
 ```json
 {
   "client_ref": "reverse",
+  "profile_version": 1,
   "hypothesis": { "key": "ex-spend", "statement": "A finance assistant that tells you how much you spent on your ex" },
   "variants": [
-    { "key": "a", "layout": "classic-1", "locale": "ru",
-      "seo": { "title": "…", "description": "…" },
-      "blocks": [ { "type": "hero", "variant": "center", "content": { "title": "…", "lead": "…", "cta": "…" } },
-                  { "type": "lead", "variant": "form", "content": { "title": "…", "button": "…" } } ] },
-    { "key": "b", "layout": "classic-1", "locale": "ru", "seo": { … }, "blocks": [ … ] }
+    { "key": "a", "locale": "ru", "seo": { "title": "…", "description": "…" },
+      "sections": [ { "type": "hero", "variant": "center", "content": { "title": "…", "description": "…", "buttons": [ { "label": "…", "action": "lead" } ], "media": { "image": "hero-phone" } } },
+                    { "type": "lead", "variant": "form", "content": { "title": "…", "button": "…" } } ] },
+    { "key": "b", "locale": "ru", "seo": { "…": "…" }, "sections": [ "…" ] }
   ],
   "analytics": { "ab": true },
   "utm_campaign": "ex-spend",
   "idempotency_key": "hyp:ex-spend:v1",
-  "business_task_id": "optional string"
+  "business_task_id": "optional"
 }
 ```
 
-Rules (all `invalid_input` on failure, nothing stored): `hypothesis.key` and `variants[].key` match `^[a-z0-9]+(-[a-z0-9]+)*$`, ≤ 40 chars; 1–4 variants, keys unique; `analytics.ab = true` requires ≥ 2 variants; every block type/variant/layout exists in the catalogue and `content` validates against the block's schema; text fields are plain text (no HTML), each ≤ the block's `maxLength`; media URLs are `https:` on the profile's allowlisted hosts (SEC-15); `locale` is one of the profile's locales; no unknown fields (`additionalProperties: false`). `client_ref`, `tenant_id`, `agent_id`, `approved` grant nothing (MCC-02).
+Rules (`invalid_input`, nothing stored): slugs `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 40; 1–4 variants with unique keys; `analytics.ab = true` needs ≥ 2 variants; every type/variant exists and `content` validates against the type schema and the variant manifest (fields the variant does not show are an error, media kind must match, hero first, lead last, one `h1`); text is plain text within the schema's `maxLength`; media are profile image ids, not URLs; `locale` is in the profile; `profile_version` optional (default: `latest.json`); no unknown fields. `client_ref`, `tenant_id`, `agent_id`, `approved` grant nothing.
 
-### 5.3 Canonical args, idempotency, output
+**Canonical args and idempotency.** The engine pins `{profile_version, profile_checksum, catalogue_version}` into the args, canonicalises (JCS, NFC, Hub EFF-05 test vectors) and creates the intent with `idempotency_key` (EFF-08: same requester + key + hash → same intent; same key + different hash → `conflict`). Execute rebuilds deterministically from these pinned versions.
 
-At propose the engine reads the profile, pins `{profile_version, profile_checksum, catalogue_version}` into the canonical args, canonicalises (JCS, NFC, EFF-05 test vectors) and creates the intent with `idempotency_key` (EFF-08: same requester + same key + same hash → same intent; same key + different hash → `conflict`). The page set at execute is rebuilt from exactly these pinned versions, so the build is deterministic and the intent hash covers what is published.
+**Output:** `{intent_id, status: approved|pending_approval, landing_id: "reverse/ex-spend", planned_urls: {a: "<base_url>/h/ex-spend/a/", b: "<base_url>/h/ex-spend/b/"}, preview: {title, fields}}`. `effects.status(intent_id)` returns `outcome: succeeded` with `receipt: {deployment_id, build_id, urls}`.
 
-Output (`structuredContent`):
+**Errors:** MCC-05 only, as MCP tool errors `{code, message, retryable, details?}`: `unauthenticated` (no or invalid Hub signature), `invalid_input`, `not_found` (unknown or unauthorised client), `resource_forbidden` (read grant without propose), `conflict` (idempotency mismatch; profile checksum mismatch; hypothesis key live with different content), `effect_disabled` (kill switch, tool not enabled, Vercel/PostHog not configured for the client), `rate_limited` (`retry_after_s`), `temporarily_unavailable`, `outcome_unknown` (never retried, only reconcile), `internal_error`.
 
-```json
-{ "intent_id": "…", "status": "approved | pending_approval",
-  "landing_id": "reverse/ex-spend",
-  "planned_urls": { "a": "https://<client site>/h/ex-spend/a/", "b": "https://<client site>/h/ex-spend/b/" },
-  "preview": { "title": "Publish 2 landing variants for re:verse", "fields": { "hypothesis": "…", "urls": "…", "profile_version": 3 } } }
-```
+**Execute and reconcile.** `execute` follows EFF-18: verify the execution token and service JWT → recompute args hash vs `ahs` → check tool/connection/resource/tenant and the live `propose` grant → own limits (429 before dispatch) → `dispatch` CAS → read the pinned profile version → Astro build in a secret-free process (§10) → build gates → one Vercel deployment with `meta.gxg_intent_id = intent_id` → wait READY → verify every new and previously live URL answers 200 with tracking → result. `reconcile` finds the deployment by `meta.gxg_intent_id`: READY → `succeeded`; none → `failed_before_effect`; else `outcome_unknown` stays (VERIFY: Vercel `meta` filtering; fallback lists recent deployments).
 
-`effects.status(intent_id)` (Hub) returns the execution result per [effect-result.schema.json](https://github.com/dmitry-v-ko/GxG-hub/blob/main/schemas/effect-result.schema.json): `outcome: succeeded`, `receipt: { deployment_id, urls: {a, b}, build_id }`.
+## 8. Publication and the A/B model
 
-### 5.4 Errors
+**URLs.** One static site per client on its existing Vercel project and domain (D5/Q7; for ReVerse, the current `reverse-landing` project). Each variant has its own path `/h/<hypothesis_key>/<variant_key>/`, so two variants of one hypothesis always have different URLs. The ad campaign splits traffic, not the page.
 
-MCC-05 vocabulary only, as MCP tool errors with `{code, message, retryable, details?}`: `invalid_input` (schema, catalogue, length, URL host, ab with one variant), `not_found` (unknown or unauthorised client), `resource_forbidden` (read grant without propose), `conflict` (idempotency key reused with different args; hypothesis key already live with different content and no `replace`), `effect_disabled` (kill switch, tool not enabled, PostHog or Vercel not configured for this client), `rate_limited` (Hub quotas, Vercel limits; `retry_after_s`), `temporarily_unavailable` (profile source or Vercel down before any request), `outcome_unknown` (deploy request sent, result unknown: never retried, only `reconcile`), `internal_error`.
+**Live set.** Vercel deploys whole sites. `liveSet()` reads `/_landings.json` (every live landing with `intent_id`, `build_id`, versions) from current production; `execute` merges the new landing, builds the full site and deploys. Publishes for one client are serialised by a per-client lock; before promoting, the engine checks production still has the `build_id` it merged from, otherwise rebuilds. Unpublishing is a later tool (`landing.page.propose_unpublish`).
 
-### 5.5 Execute and reconcile
+**A/B and analytics (D5/Q4).** Variant as an event property on distinct URLs. `landing_view`, `cta_click`, `lead_submitted` carry `client_id`, `hypothesis_key`, `variant`, `landing_id`, `build_id`, `intent_id`, `ab`, the theme and section variants (catalogue plan rule "experiment is signed"), and UTM fields; PostHog EU host. No PostHog Experiment or feature flag in v1. Consent gating and the PII rules of [POSTHOG-ANALYTICS-PLAN.md](../POSTHOG-ANALYTICS-PLAN.md) stay (no email in events, UTM sanitising).
 
-`execute` follows EFF-18 in order: verify token (`kid`, `iss = gxg-executor`, `aud = landing-engine`, `exp`, `jti` cache) → recompute args hash vs `ahs` → check tool/connection/resource/tenant and the live `propose` grant → own limits (429 before dispatch, AS-12a) → `dispatch` CAS → one Vercel deployment with `meta.gxg_intent_id = intent_id` (provider idempotency key = `intent_id`, EFF-18.5) → wait READY → verify every URL answers 200 and carries the tracking attributes → result. `reconcile` looks up a deployment by `meta.gxg_intent_id`: found and READY → `succeeded`; none → `failed_before_effect`; otherwise `outcome_unknown` stays. (VERIFY: Vercel's deployment list filter by `meta`; fallback is listing the project's recent deployments and matching `meta`.)
+**Leads.** The form posts to the site's existing `/api/subscribe`, which forwards to `LEAD_WEBHOOK_URL` and never fakes success.
 
-## 6. Publication and the A/B model
+## 9. Today's code: keep, replace, delete
 
-**URLs.** One static site per client, at the client's landing domain from the profile (`publishing.base_url`). Each variant gets its own path `/h/<hypothesis_key>/<variant_key>/`; two variants of one hypothesis therefore always have distinct URLs. The human manager points each ad at one URL; the split between variants is done by the ad campaign, not by the page.
+| Code | Decision |
+| --- | --- |
+| `src/engine.mjs` `escapeHTML`, `safeAsset`, `hash`, `EU_HOST` | Keep, move to `src/core/` (escaping also enforced inside Astro components by its default escaping) |
+| `src/engine.mjs` `render`, CSV (`parseCSV`, `toCSV`, `FIELDS`, `validateRows`, `selectRows`), `src/build.mjs` | Replace: rendering by the Astro catalogue, input by the tool schema |
+| `src/analytics.mjs`, `public/landing.js` | Keep, extend properties; build gate refuses untracked pages |
+| `src/deploy.mjs`, `src/setup-vercel.mjs` | Keep → `VercelPublisher` (+ `meta`, live set, lock, verify) |
+| `src/leads.mjs`, `src/subscribe.mjs` | Keep |
+| `src/stats.mjs` | Keep as a developer check for the done check; not an agent tool |
+| `clients/`, `src/profiles.mjs`, `clients/reverse/landings/styles/design-c-1/` | Delete after migration: profile moves to the storage (§5); the template is replaced by the catalogue, its values become the ReVerse token set |
+| `src/server.mjs`, `studio/`, `src/cli.mjs`, `data/versions` CSV path | Delete after the done check (D5/Q5) |
+| PR #8 (ad creatives), PR #12 (profiles T1) | Not continued here: creatives belong to the sibling service; profiles to the storage |
 
-**Live set.** Vercel deploys whole sites, and today's deploy replaces the whole set. The engine therefore keeps the live set: `liveSet()` reads `/_landings.json` (manifest of every live landing with `intent_id`, `build_id`, versions) from the current production deployment; `execute` merges the new landing into it, builds the full site and deploys. Publishes for one client are serialised by a per-client lock in the single engine instance; before promoting, the engine checks that production still has the `build_id` it merged from, else it rebuilds (no lost update). After deploy every previously live URL must still answer 200 (no silent removal). Unpublishing is a later tool (`landing.page.propose_unpublish`), not in v1.
-
-**A/B and analytics.** Option chosen: **variant as an event property** on distinct URLs. Every event (`landing_view`, `cta_click`, `lead_submitted`) carries `client_id`, `hypothesis_key`, `variant`, `landing_id`, `build_id`, `intent_id`, UTM fields, and `ab: true|false`; PostHog EU host. Rejected: a PostHog feature flag/experiment that splits one URL client-side, because it needs one shared URL (contradicts the done check), adds flicker and JavaScript before first paint, and its exposure event is not under our control. Creating a PostHog Experiment object is not needed to record events and is left out (Q4). Consent gating and the PII rules of [POSTHOG-ANALYTICS-PLAN.md](../POSTHOG-ANALYTICS-PLAN.md) stay unchanged (no email in events, UTM sanitising, EU host).
-
-**Leads.** The lead form posts to the site's existing `/api/subscribe` function, which forwards to `LEAD_WEBHOOK_URL` and never fakes success; unchanged from today.
-
-## 7. Today's code: keep, replace, delete
-
-| Code | Decision | Why |
-| --- | --- | --- |
-| `src/engine.mjs` `escapeHTML`, `safeAsset`, `render`, `hash`, `EU_HOST` | **Keep**, move into `src/core/` | Escaping and URL rules are the XSS controls |
-| `src/engine.mjs` CSV (`parseCSV`, `toCSV`, `FIELDS`, `validateRows`, `selectRows`) | **Replace** by the tool input schema | Agents send JSON, not a table |
-| `src/analytics.mjs` (`inspectTracking`, `assertTracking`, key resolution) | **Keep**, extend with hypothesis/variant properties | It is the build gate that refuses untracked pages |
-| `public/landing.js` | **Keep**, extend properties | Same events, consent and PII rules |
-| `src/deploy.mjs`, `src/setup-vercel.mjs` | **Keep → `VercelPublisher`**, add `meta`, live set, lock, verify | Org/project pinning and wait-for-ready already work |
-| `src/build.mjs` | **Replace** by core `plan` + `render` + publisher packaging | Built around CSV and one global template |
-| `src/leads.mjs`, `src/subscribe.mjs` | **Keep** | Lead path on the published site |
-| `src/stats.mjs` | **Keep as a developer check** (used by the done check to see `landing_view`); not an agent tool | Results analysis is out of scope for the tool |
-| `src/profiles.mjs`, `clients/` | **Delete** after migration (task T8) | Profiles live outside the engine (decision 1) |
-| `clients/reverse/landings/styles/design-c-1/` template + CSS + assets | **Replace** by the catalogue: split into blocks + one layout; colours/fonts become tokens | Pre-built blocks and layouts, per intent |
-| `src/server.mjs`, `studio/`, `src/cli.mjs` | **Delete** after the MCP tool passes the done check (Q5) | A local human editor is not the product; agents are the callers |
-| PR #8 (ad creatives) | Not merged here; belongs to the sibling creatives service | Decision 2 |
-
-The catalogue model follows the untracked `docs/CATALOG-MIGRATION-PLAN.md` (theme = tokens only; section = type + variant + content schema), but **without** Astro or any page-time framework: blocks are HTML partials rendered by the existing zero-dependency renderer (Q6). The only new runtime dependency is the official MCP TypeScript SDK (`@modelcontextprotocol/sdk`), forced by MCC's Streamable HTTP transport and named by Hub's `mcp-toolkit-v1` for TS/JS services.
-
-## 8. Migration from `clients/` in this repository
-
-1. Write `schemas/client-profile.schema.json` from `clients/_template/` and `clients/reverse/profile.json` (fields: `client_id`, `display_name`, `locales`, `tone_of_voice`, `audience`, `tokens` {colour roles, font families + HTTPS font URLs + licence id, radius, spacing}, `logo` URLs, `asset_hosts`, `publishing` {`base_url`}, `analytics` {`posthog_project`: name only}; no secrets, no credential values).
-2. Produce the ReVerse profile instance from `clients/reverse/` and the design-c-1 CSS values; fonts and images go to HTTPS URLs on an allowlisted host (the existing public Vercel site serves them today).
-3. Load it into the KB once the KB contract exists (H6, a KB/Hub task, not this repo).
-4. Switch production `ProfileSource` to `HubKbProfileSource`; keep `FixtureProfileSource` with a copy under `test/fixtures/` only.
-5. Delete `clients/`, `src/profiles.mjs`, `CLIENT_PROFILES_DIR`. `scan` criterion: no production code path reads `clients/`.
-
-## 9. Threats (critical parts: publishing, secrets, trust boundary)
+## 10. Threats (critical parts: publishing, secrets, trust boundary)
 
 | Asset | Entry point | Abuse case | Control |
 | --- | --- | --- | --- |
-| Client's public site | `propose_publish` texts | Script injection via texts or SEO fields | All agent text escaped; blocks are trusted code; no HTML input; schema `additionalProperties: false`; test with XSS payloads |
-| Client's public site | media URLs | Tracking pixel / SSRF / `javascript:` | `https:` only, profile `asset_hosts` allowlist, no private addresses (SEC-15) |
-| Another client's site | `client_ref` | Agent publishes into a client it has no grant for | RID built by engine, grant checked before profile/credentials, `not_found` (GR-01, GR-17) |
-| Other live landings | `execute` | Full-site deploy drops pages | Live-set merge, per-client lock, build_id precondition, post-deploy 200 check |
-| Publication path | direct call to `execute` | Agent bypasses policy | `execute` not in ContextForge; PDP denies `*.execute`; execution token required (EFF-02, EFF-18) |
-| Publication path | retries | Double deploy | Hub dispatch CAS; Vercel `meta.gxg_intent_id`; `outcome_unknown` never retried, only reconcile |
-| Public reputation | prompt-injected agent | Misleading claims published without a human | Grant limited to named agents and clients; `auto_approve` `max_per_hour`/`max_per_day`; Hub kill switch; audit; Q3 |
-| Secrets | build output, tool results, logs | Token leaks into HTML or responses | Secrets only by name from the secret store; build gate fails if any secret value appears in output; MCC-04/SEC-17 redaction; only the public PostHog capture key is embedded |
-| Engine credentials | tenant crossing | Wrong Vercel project used | Credentials chosen by verified tenant + client config; `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` pinning kept |
-| Visitor PII | events | Email or PII in analytics | Existing rules: no email in events, UTM sanitising, consent gate |
+| Publication path | public endpoint on `hermes-eu-01` | Anyone on the internet calls the engine | Every request needs a Hub signature (identity JWS or execution token + service JWT); otherwise 401 before any work (AC-25); no unauthenticated route except `/healthz` |
+| Publication path | direct `execute` call | Agent bypasses policy | `execute` not in ContextForge; PDP denies `*.execute`; execution token required (EFF-02, EFF-18) |
+| Publication path | retries | Double deploy | Dispatch CAS; Vercel `meta.gxg_intent_id`; `outcome_unknown` only reconciled |
+| Client's site | texts, SEO fields | Script injection | Plain text only; Astro escaping; schema `additionalProperties: false`; XSS test |
+| Client's site | media | Tracking pixel, SSRF | Media only by profile image id from the pinned folder; no agent URLs |
+| Client's site | catalogue sources | Copied code with a bad licence or a script | Intake card with licence; `unclear` blocked from production; check rejects scripts and foreign imports |
+| Another client | `client_ref` | Publish into a client without a grant | RID built by the engine; grant checked first; `not_found` |
+| Other live landings | full-site deploy | Pages silently dropped | Live-set merge, lock, `build_id` precondition, post-deploy 200 check |
+| Profile integrity | storage | Profile changed after approval | Immutable version folders; checksums; pinned checksum re-checked at execute |
+| Secrets | Astro build, npm packages | Build-time code reads `VERCEL_TOKEN` | Build runs as a separate OS user with an empty environment and no network; lockfile pinned, `npm ci --ignore-scripts`; only the deploy step holds the Vercel token |
+| Secrets | output, tool results, logs | Token leaks | Build gate fails if any secret value appears; MCC-04/SEC-17 redaction; only the public PostHog capture key is embedded |
+| Secrets on the host | `hermes-eu-01` root login | Anything running as root (Hermes, artifacts) reads the engine's tokens | Known risk accepted by the owner on 2026-12-04 for this host; engine runs as its own OS user with `0600` secret files; a restricted account is a later task |
+| Visitor PII | events | Email in analytics | Existing rules: no email in events, UTM sanitising, consent gate |
 
-**Secrets and configuration, names only.** `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (per client, via the engine's client config), `POSTHOG_PROJECT_KEY` (public capture key, per client), `POSTHOG_READ_KEY` (developer `stats` only), `LEAD_WEBHOOK_URL`, `LEAD_WEBHOOK_TOKEN` (Vercel project env of the client site), the engine's Hub service credential for `POST /v1/intents` and dispatch (SEC-24), the engine's ContextForge agent token for `agent:<tenant>:landing-engine` (SEC-02), the Hub identity and executor JWKS URLs (public keys, config).
+**Secrets and configuration, names only.** `VERCEL_TOKEN`; `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` per client (configuration); `POSTHOG_PROJECT_KEY` (public capture key, per client); `POSTHOG_READ_KEY` (developer `stats` only); `LEAD_WEBHOOK_URL`, `LEAD_WEBHOOK_TOKEN` (Vercel env of the client site); `HUB_SERVICE_TOKEN` (engine → Approval Service, SEC-24); `HUB_AGENT_TOKEN` (ContextForge token of `agent:t-pilot:landing-engine`, SEC-02); `HUB_JWKS_URL`, `EXECUTOR_JWKS_URL` (public keys, configuration).
 
-**Owner-provided accounts and keys:** Vercel team + one project per client and its token (exists for ReVerse: `reverse-landing`); PostHog EU project and capture key (exists: project "Default project", Reverse org; read key not created yet); `LEAD_WEBHOOK_URL` receiver (not connected); the engine's Railway service in the Hub project. **Production deploy to a public domain** happens in T10 (first real publication) and needs the owner's yes and the client's domain if not `*.vercel.app`.
+**Owner-provided accounts, keys and deploys.** Vercel token and the existing `reverse-landing` project (exists); PostHog EU project capture key (exists) and read key (not created); `LEAD_WEBHOOK_URL` receiver (not connected); SSH to `hermes-eu-01` (owner's key); a DNS name and TLS certificate for the engine's endpoint (zone `gxg-labs.com` at GoDaddy, access unverified); the shared file storage with the ReVerse profile (not built). **Production deploys:** the engine on `hermes-eu-01` (T11) and the first public publication on the existing Vercel domain (T13) each need the owner's yes.
 
-## 10. Implementation tasks (ordered)
+## 11. Implementation tasks (ordered)
 
-Each task is one pull request in this repository unless stated. "Allowed paths" are the builder's limits.
+Each task is one pull request in this repository unless stated. "Owner" marks tasks that need owner-provided accounts, keys or a deploy.
 
 | # | Scope | Allowed paths | Depends on | Done when |
 | --- | --- | --- | --- | --- |
-| T1 | Core: input schema, validation, URL plan, JCS canonicalisation + hash (Hub EFF-05 vectors as fixture), pure functions moved from `engine.mjs` | `src/core/**`, `schemas/landing-publish.input.json`, `test/core/**`, `test/fixtures/**` | — | AC-4, AC-5, AC-6, AC-7, AC-8 green |
-| T2 | Catalogue: split design-c-1 into blocks + layout `classic-1`; tokens as CSS variables; `Catalogue` port + `FileCatalogue`; render with tokens | `catalogue/**`, `src/core/render*.mjs`, `src/adapters/catalogue/**`, `test/**` | T1 | AC-9, AC-10 green; byte-identity of ReVerse page within the documented diff |
-| T3 | Profile: `schemas/client-profile.schema.json`, `ProfileSource` port, `FixtureProfileSource` (tests), ReVerse instance as fixture | `schemas/**`, `src/adapters/profile/**`, `test/**` | T1 | AC-11 green |
-| T4 | Analytics: event properties (hypothesis, variant, intent, build), `assertTracking` extended, secret-value gate | `src/adapters/posthog/**`, `src/analytics.mjs`, `public/landing.js`, `test/**` | T2 | AC-12, AC-13, AC-19 green |
-| T5 | Publisher: `VercelPublisher` with live set, lock, `meta.gxg_intent_id`, `findByIntent`, post-deploy verify; `FakePublisher` | `src/adapters/vercel/**`, `src/deploy.mjs`, `test/**` | T1 | AC-14, AC-15, AC-16 green (fake + recorded HTTP) |
-| T6 | MCP surface: official TS SDK over Streamable HTTP, identity verification, grants check, `catalog.list`, `propose_publish` → intent, `execute`/`reconcile` endpoints, `gxg-manifest.yaml`, health | `src/mcp/**`, `gxg-manifest.yaml`, `schemas/**`, `package.json`, `test/**` | T1–T5 | AC-1, AC-2, AC-3, AC-17, AC-18, AC-20 green; Hub `gxg-connector-check` passes |
-| T7 | **Hub side (GxG-hub repo, Hub's own task)**: service registry entry, bundle `dispatch_timeout_s: 180`, connection `landing-*`, grants, engine principal, `auto_approve` rule with limits, KB profile read contract (H6) | GxG-hub only | T6, Q1–Q3 answered | Hub CI + `gxg-policy diff` with owner `widening-approved` |
-| T8 | Migration: ReVerse profile into KB; `HubKbProfileSource`; delete `clients/`, `src/profiles.mjs`; delete studio/CLI/CSV after Q5 | `src/**`, `clients/**` (delete), `studio/**` (delete), `test/**`, `README.md` | T3, T7 | AC-21 scan clean; `npm test` green |
-| T9 | Deploy engine service to Railway in the Hub project, private network, secrets by name | deploy config only; **owner yes required** | T6, T7 | `/readyz` OK from ContextForge; tool visible only to granted agents |
-| T10 | Done check end to end on ReVerse: agent passes hypothesis + texts + client ref, no human; **first production publication to a public domain, owner yes required** | none (run + report in `docs/`) | T8, T9 | AC-22, AC-23, AC-24 pass and are recorded |
+| T1 | Core: tool input schema, validation, URL plan, JCS canonicalisation + hash with Hub EFF-05 vectors, pure helpers moved from `engine.mjs` | `src/core/**`, `schemas/landing-publish.input.json`, `test/core/**`, `test/fixtures/**` | — | AC-4…AC-8 green |
+| T2 | Catalogue core (plan stage 1): Astro project, token contract matching the profile schema, primitives, types `hero`, `faq`, `lead`, type schemas, variant manifests, theme/variant/page checks, `AstroCatalogue` port | `catalogue/**`, `src/adapters/catalogue/**`, `package.json`, `package-lock.json`, `test/catalogue/**` | T1 | AC-9, AC-26 green; every check has a failing-case test |
+| T3 | Intake and gallery (plan stage 3): intake instruction and card format, browser checks (375/768/1280, axe, overflow), three sources through one procedure: a fulldotdev/ui block, Kairo, a React component | `catalogue/**`, `intake/**`, `docs/catalogue/**`, `test/catalogue/**` | T2 | AC-28 green; manual effort per source recorded; **stop point**: if a source forces primitive or type-schema rewrites, fix the model before T4 |
+| T4 | Catalogue fill (plan stage 4): types for today's eight blocks, two strong variants each for `hero`, `features`, `lead`; ReVerse token set from its profile plus a second theme | `catalogue/**`, `intake/**`, `test/**` | T3 | AC-10, AC-27 green; **owner** accepts the gallery |
+| T5 | Profile: `ProfileSource` port, schema validation with `docs/schemas/client-profile.v1.schema.json`, checksum and immutability checks, `FixtureProfileSource`; ReVerse profile v1 folder built from `clients/reverse` and design-c-1 values as a fixture and as an upload-ready folder | `src/adapters/profile/**`, `test/**`, `test/fixtures/profiles/**`, `docs/schemas/**` | T1 | AC-11, AC-29 green |
+| T6 | Analytics: event properties (hypothesis, variant, intent, build, theme, section variants), extended `assertTracking`, secret-value gate | `src/analytics.mjs`, `src/adapters/posthog/**`, `public/landing.js`, `test/**` | T2 | AC-12, AC-13, AC-19 green |
+| T7 | Publisher: `VercelPublisher` (live set, lock, `meta.gxg_intent_id`, `findByIntent`, post-deploy verify), `FakePublisher`; secret-free build runner | `src/adapters/vercel/**`, `src/deploy.mjs`, `src/build-runner/**`, `test/**` | T1, T2 | AC-14…AC-16, AC-30 green with fake and recorded HTTP |
+| T8 | MCP surface: official MCP TS SDK (Streamable HTTP), Hub signature verification on every route, grants check, `catalog.list`, `propose_publish` → intent, signed `execute`/`reconcile`, `gxg-manifest.yaml`, `/healthz` `/readyz` | `src/mcp/**`, `gxg-manifest.yaml`, `schemas/**`, `package.json`, `package-lock.json`, `test/**` | T1–T7 | AC-1…AC-3, AC-17, AC-18, AC-20, AC-25 green; Hub `gxg-connector-check` passes |
+| T9 | **Hub side (GxG-hub, Hub's own task):** register the service, bundle `dispatch_timeout_s: 180`, connection and RID, grants and engine principal in `t-pilot`, `auto_approve` rule with limits, public-URL connector exception and egress allowlist (H5) | GxG-hub only | T8 | Hub checks green; `gxg-policy diff` carries the **owner's** `widening-approved` label |
+| T10 | **Storage (Hub/file-storage task + this repo):** file storage space with `clients/`, engine read grant on the whole space, data path on `hermes-eu-01` defined (H6); upload ReVerse v1; `HubStorageProfileSource` | this repo: `src/adapters/profile/**`, `test/**`; storage: its own repo | T5, T9, file storage built | AC-31 green on the stand; **owner** uploads or approves the ReVerse folder |
+| T11 | Deploy the engine on `hermes-eu-01`: own OS user, systemd unit, TLS on a DNS name, secrets as `0600` files by name, Vercel and PostHog configuration for ReVerse | deploy docs and config in this repo (`deploy/**`, `docs/runbooks/**`); home repo `data/deployments.json` updated in the same task | T8, T9 | `/readyz` OK from ContextForge; an unsigned request from the internet gets 401; **owner** yes, SSH, DNS and keys |
+| T12 | Migration cleanup before the done check: production code stops reading `clients/` | `src/**`, `test/**` | T10 | AC-21 (first half) clean; `npm test` green |
+| T13 | Done check end to end on ReVerse: agent passes hypothesis + texts + `client_ref`, no human; first production publication on the existing Vercel domain | run + report in `docs/` | T4, T6, T10, T11, T12 | AC-22…AC-24 pass and are recorded; **owner** yes for the production publication |
+| T14 | Delete studio, CSV, CLI, `clients/`, `src/profiles.mjs`, design-c-1 template (D5/Q5) | `src/**`, `studio/**`, `clients/**`, `data/**`, `test/**`, `README.md`, `package.json` | T13 | AC-21 (second half) clean; `npm test` green |
 
-## 11. Questions for the owner
+## 12. Questions for the owner
+
+Q1, Q6 and Q8 were replaced by D2, D3 and D4; Q2, Q3, Q4, Q5 and Q7 were accepted (D5). Open:
 
 | # | Question | Recommended | Why |
 | --- | --- | --- | --- |
-| Q1 | Where exactly does the client profile live? | **KB, as a versioned collection `client-profiles` read by a new KB tool `kb.client_profile.get`** | Hub decision 2026-12-09 §7 puts company context in the KB; the KB already has grants by collection and versioned profiles; a new store would duplicate it. Alternative: a small profile service, only if the KB team declines |
-| Q2 | Is each client a Hub tenant, or a resource inside your tenant? | **Resource inside `t-pilot`** (`landing:<conn>/client/<id>`) | Clients do not log into Hub; one approver (you) for all; per-client grants and limits already give isolation. Move a client to its own tenant only when it gets its own people or credentials |
-| Q3 | Auto-approve every publication, or a human for the first publication of each new client? | **Auto-approve with limits (e.g. 10/hour, 30/day per agent) for clients you have granted; human approval for any client without a rule** | Meets the done check, keeps the default (human) for new clients, uses Hub's existing mechanism |
-| Q4 | Create a PostHog Experiment object per hypothesis? | **No, property-based variants only in v1** | Distinct URLs are split by the ad campaign; events already carry `hypothesis_key` and `variant`; analysis is out of scope |
-| Q5 | Delete the local studio, CSV and CLI once the tool works? | **Yes, after the done check passes** | Agents are the callers; two input paths double the code to secure |
-| Q6 | Blocks as HTML partials with the current zero-dependency renderer, or Astro as in the catalogue plan? | **HTML partials, no Astro** | No new build toolchain on the server; output stays plain static HTML; Astro can come later if blocks need components |
-| Q7 | Public domain for ReVerse landings | **Keep the existing Vercel project's domain for the done check; add a custom domain later** | No DNS work blocks the first result |
-| Q8 | Where does the engine run? | **Railway service in the Hub project, private network only** | Same network as ContextForge and Executor, no public endpoint (SEC-13) |
+| Q9 | Keep Hub's signed `execute` call from the Executor, or drop to a pure-MCP upstream path (MCC-12)? | **Keep the signed `execute` call** | Both are signed by Hub. Only this path gives exactly-once publication and reconcile after a crash; MCC-12 gives neither. |
+| Q10 | Who writes a new client profile version into the storage? | **The owner (or an agent through the storage's `propose` tools), never the engine** | The engine only reads (decision 1 of the brief); writing stays under the storage's own approval. |
 
-## 12. Remaining ambiguity
+## 13. Remaining ambiguity
 
-- H6 (KB profile contract) is not designed here; T3 and T8 depend on its final field names. The engine's copy of the schema follows whatever the KB contract defines.
-- Vercel `meta` filtering for reconcile is marked VERIFY.
-- PR #12 (brief and criteria for client profiles T1) is open and is superseded by this design; closing it is the owner's call.
+- H5 and H6 are changes on the Hub side; this design names them but does not design them.
+- "S3 storage" in D2 is mapped to Hub's shared file storage proposal (`file-storage-v1`), whose bytes live on the `hermes-eu-01` disk behind a `BlobStore` port that can later be S3-compatible. If the owner meant a separate S3 bucket, only `HubStorageProfileSource` and H6 change; the folder layout and schema stay.
+- Vercel `meta` filtering for reconcile is VERIFY.
+- The local catalogue spike folders named in the plan's risks may be gone; T2 starts from the plan, not from them.
