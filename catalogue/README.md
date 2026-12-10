@@ -46,8 +46,12 @@ field-oriented message. `list()` returns fresh plain JSON data and a SHA-256
 catalogue version. The schemas and manifests used there also validate pages.
 Astro performs normal text/attribute escaping. A final parsed-HTML pass also
 encodes attribute angle brackets and script-like plain text for the stricter
-AC-9 byte-level contract, preserving the browser's decoded text. URL attributes
-must still name emitted local files; the form endpoint is fixed.
+AC-9 byte-level contract, preserving the browser's decoded text. Every emitted
+HTML page (including template contents) and stylesheet is checked. URL attributes
+and CSS URLs must name emitted local files; redirects and embedded documents are
+rejected, and the form endpoint is fixed. The exported `checkHtml(files,
+{posthogHost})` has an optional trusted HTTPS-origin slot for T6; catalogue builds
+leave it unset and permit no external origin. This does not enable scripts.
 The constructor's `root` and `runBuild({root})` overrides are trusted integration
 dependencies, never fields accepted from an agent; T7 can provide the sandboxed
 runner at this boundary.
@@ -64,6 +68,9 @@ runner at this boundary.
   Variant JavaScript is a deliberately small declarative subset: imports of
   those primitives, named `Astro.props` bindings, property access, conditionals
   and `map`. It cannot access globals, execute other calls or import modules.
+  Attribute values are limited to quoted strings, flags and plain prop access
+  (including scoped map items). Template literals, computed attribute
+  expressions and every directive, including Fragment `set:*`, are rejected.
 - `checks/` owns page, source and theme validation. CSS declarations accept
   known token roles and structural/reset keywords only. Arbitrary lengths,
   colors, radii, variable fallbacks, token overrides and external URLs fail.
@@ -110,6 +117,9 @@ the adapter and the recursive tests, without changing T1's test script.
 The builder copies a checked source snapshot into a fresh temporary directory,
 uses only supplied bytes, disables Astro telemetry and starts a child process
 with a fresh environment. It cleans temporary files on both success and failure.
+Astro and Vite caches live under that directory's `.cache/`; the shared
+`node_modules` symlink is never a cache destination. A real-build regression
+checks that the dependency tree's files and timestamps remain unchanged.
 This is not an OS sandbox: **T7 must enforce the separate OS user and denied
 network required by AC-33**, and production deployment must use the lockfile
 install required by AC-34. The adapter makes no network request and never runs

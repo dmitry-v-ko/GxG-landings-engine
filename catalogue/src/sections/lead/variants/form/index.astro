@@ -5,7 +5,7 @@ import Form from '../../../../primitives/Form.astro';
 const { content } = Astro.props;
 ---
 <Section id="lead">
-  <Title text={content.title} level={2} />
+  <Title text={content.title} level="2" />
   {content.description && <p>{content.description}</p>}
   <div class="form"><Form button={content.button} emailLabel={content.email_label} consent={content.consent} /></div>
 </Section>

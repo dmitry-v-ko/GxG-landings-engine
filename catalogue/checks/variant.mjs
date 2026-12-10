@@ -39,6 +39,15 @@ function parseExpression(code, id) {
   } catch { invalid(id, 'unsupported template expression'); }
 }
 
+function checkPropAccess(node, names, id) {
+  if (node.type === 'Identifier' && names.has(node.name)) return;
+  if (node.type === 'MemberExpression' && !node.computed && !node.optional &&
+      !['constructor', 'prototype', '__proto__'].includes(node.property.name)) {
+    return checkPropAccess(node.object, names, id);
+  }
+  invalid(id, 'attribute expressions must be plain access to declared props');
+}
+
 function checkExpression(node, names, id, templates = new Map()) {
   if (node.type === 'Literal') return;
   if (node.type === 'Identifier') {
@@ -93,6 +102,12 @@ export async function checkVariant({ source, id, primitive = false }) {
     } else invalid(id, 'executable frontmatter is forbidden');
   }
   function walk(node, scope = names) {
+    // Check attributes on every AST node, including Astro's special Fragment node.
+    for (const attribute of node.attributes ?? []) {
+      if (!['quoted', 'empty', 'expression'].includes(attribute.kind) || attribute.name === 'style' || attribute.name.includes(':') || /^on/i.test(attribute.name)) invalid(id, `attribute ${attribute.name} is forbidden`);
+      if (!primitive && ['src', 'href', 'action', 'srcset'].includes(attribute.name)) invalid(id, 'URLs belong to primitives');
+      if (attribute.kind === 'expression') checkPropAccess(parseExpression(attribute.value, id), scope, id);
+    }
     if (node.type === 'frontmatter' || node.type === 'comment') return;
     if (node.type === 'expression') {
       const templates = new Map();
@@ -106,17 +121,12 @@ export async function checkVariant({ source, id, primitive = false }) {
     }
     if (node.type === 'element' || node.type === 'component') {
       if (node.type === 'component' ? !components.has(node.name) : !(primitive ? primitiveHtml : html).has(node.name)) invalid(id, `element ${node.name} is not allowed`);
-      for (const attribute of node.attributes) {
-        if (attribute.name === 'style' || attribute.name.includes(':') || /^on/i.test(attribute.name) || ['spread', 'shorthand'].includes(attribute.kind)) invalid(id, `attribute ${attribute.name} is forbidden`);
-        if (!primitive && ['src', 'href', 'action', 'srcset'].includes(attribute.name)) invalid(id, 'URLs belong to primitives');
-        if (attribute.kind === 'expression') checkExpression(parseExpression(attribute.value, id), scope, id);
-      }
       if (node.name === 'style') {
         if (node.attributes.length) invalid(id, 'style directives are forbidden');
         checkCss(node.children.map(child => child.value ?? '').join(''), id);
         return;
       }
-    }
+    } else if (!['root', 'fragment', 'text'].includes(node.type)) invalid(id, `unsupported Astro node ${node.type}`);
     for (const child of node.children ?? []) if (child.type !== 'text') walk(child, scope);
   }
   walk(ast);

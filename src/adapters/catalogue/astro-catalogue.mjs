@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
+import { parse as parseCss, walk as walkCss } from 'css-tree';
 import { ajv, invalid, validate, profileSchema } from '../../../catalogue/checks/schema.mjs';
 import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/theme.mjs';
 import { checkPage } from '../../../catalogue/checks/page.mjs';
@@ -135,31 +136,73 @@ function escapePlainText(html) {
     for (const location of Object.values(node.sourceCodeLocation?.attrs ?? {})) escape(location, true);
     if (node.nodeName === '#text') escape(node.sourceCodeLocation, false);
     for (const child of node.childNodes ?? []) walk(child);
+    if (node.content) walk(node.content);
   }
   walk(parse(html, { sourceCodeLocationInfo: true }));
   for (const edit of edits.sort((a, b) => b.startOffset - a.startOffset)) html = html.slice(0, edit.startOffset) + edit.escaped + html.slice(edit.endOffset);
   return html;
 }
 
-export function checkHtml(files) {
+export function checkHtml(files, { posthogHost } = {}) {
   if (!files['index.html']) invalid('build', 'missing index.html');
-  if (Object.keys(files).some(path => /\.(m?js|map)$/.test(path))) invalid('build', 'static output must not contain JavaScript');
-  let headings = 0;
-  function walk(node) {
-    if (node.tagName === 'script') invalid('build/index.html', 'scripts are forbidden before the T6 tracking gate');
-    if (node.tagName === 'h1') headings++;
-    for (const attribute of node.attrs ?? []) {
-      if (/^on/i.test(attribute.name)) invalid('build/index.html', 'unsafe attribute');
-      if (['src', 'href', 'action', 'formaction', 'poster', 'srcset', 'xlink:href'].includes(attribute.name) && /^\s*javascript:/i.test(attribute.value)) invalid('build/index.html', 'unsafe URL');
-      if (attribute.name === 'action' && attribute.value !== '/api/subscribe') invalid('build/index.html', 'unexpected form endpoint');
-      if (['src', 'href'].includes(attribute.name) && !attribute.value.startsWith('#')) {
-        if (!attribute.value.startsWith('/') || !files[attribute.value.slice(1)]) invalid('build/index.html', 'reference must name an emitted local file');
-      }
-    }
-    for (const child of node.childNodes ?? []) walk(child);
+  if (Object.keys(files).some(path => /\.(m?js|map)$/i.test(path))) invalid('build', 'static output must not contain JavaScript');
+  let trackingOrigin;
+  if (posthogHost !== undefined) {
+    let host;
+    try { host = new URL(posthogHost); } catch { invalid('build', 'invalid PostHog host'); }
+    if (host.protocol !== 'https:' || host.username || host.password || host.search || host.hash || host.pathname !== '/') invalid('build', 'PostHog host must be an HTTPS origin');
+    trackingOrigin = host.origin;
   }
-  walk(parse(files['index.html'].toString()));
-  if (headings !== 1) invalid('build/index.html', 'exactly one h1 is required');
+  function checkUrl(value, field) {
+    if (value.startsWith('#')) return;
+    let url;
+    const localOrigin = 'https://catalogue.invalid';
+    try { url = new URL(value, localOrigin); } catch { invalid(field, 'unsafe URL'); }
+    if (url.username || url.password) invalid(field, 'URL credentials are forbidden');
+    if (url.origin !== localOrigin) {
+      if (trackingOrigin && url.origin === trackingOrigin) return;
+      invalid(field, 'external URL is forbidden');
+    }
+    if (!value.startsWith('/') || value.startsWith('//') || !Object.hasOwn(files, url.pathname.slice(1))) invalid(field, 'reference must name an emitted local file');
+  }
+  function checkOutputCss(source, field, context = 'stylesheet') {
+    let ast;
+    try { ast = parseCss(source, { context, parseCustomProperty: true }); } catch { invalid(field, 'invalid output CSS'); }
+    walkCss(ast, node => {
+      // Fail closed on opaque syntax and alternate resource-loading forms.
+      if (node.type === 'Raw' || (node.type === 'Atrule' && (node.name.toLowerCase() === 'import' || node.name.includes('\\'))) ||
+          (node.type === 'Function' && (['image-set', '-webkit-image-set', 'src'].includes(node.name.toLowerCase()) || node.name.includes('\\')))) invalid(field, 'unsupported output CSS resource syntax');
+      if (node.type === 'Url') checkUrl(node.value, field);
+    });
+  }
+  const urlAttributes = new Set(['src', 'href', 'poster', 'background', 'data', 'cite', 'longdesc', 'manifest', 'codebase']);
+  const cssAttributes = new Set(['fill', 'stroke', 'filter', 'clip-path', 'mask', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end']);
+  for (const [path, bytes] of Object.entries(files)) {
+    const field = `build/${path}`;
+    if (/\.css$/i.test(path)) checkOutputCss(bytes.toString(), field);
+    if (!/\.html$/i.test(path)) continue;
+    let headings = 0;
+    function walk(node, inert = false) {
+      if (['script', 'noscript', 'base', 'iframe', 'object', 'embed'].includes(node.tagName)) invalid(field, `unsafe output element ${node.tagName}`);
+      if (node.tagName === 'h1' && !inert) headings++;
+      const attrs = node.attrs ?? [];
+      if (node.tagName === 'meta' && attrs.some(attribute => attribute.name === 'http-equiv' && attribute.value.trim().toLowerCase() === 'refresh')) invalid(field, 'meta refresh is forbidden');
+      for (const attribute of attrs) {
+        if (/^on/i.test(attribute.name) || attribute.name === 'srcdoc') invalid(field, 'unsafe attribute');
+        if (['action', 'formaction'].includes(attribute.name) && attribute.value !== '/api/subscribe') invalid(field, 'unexpected form endpoint');
+        if (urlAttributes.has(attribute.name)) checkUrl(attribute.value, field);
+        if (attribute.name === 'ping') for (const value of attribute.value.trim().split(/\s+/)) checkUrl(value, field);
+        if (['srcset', 'imagesrcset'].includes(attribute.name)) for (const candidate of attribute.value.split(',')) checkUrl(candidate.trim().split(/\s+/)[0], field);
+        if (attribute.name === 'style') checkOutputCss(attribute.value, field, 'declarationList');
+        if (cssAttributes.has(attribute.name)) checkOutputCss(attribute.value, field, 'value');
+      }
+      if (node.tagName === 'style') checkOutputCss((node.childNodes ?? []).map(child => child.value ?? '').join(''), field);
+      for (const child of node.childNodes ?? []) walk(child, inert);
+      if (node.content) walk(node.content, true);
+    }
+    walk(parse(bytes.toString()));
+    if (headings !== 1) invalid(field, 'exactly one h1 is required');
+  }
 }
 
 export class AstroCatalogue {
@@ -202,7 +245,7 @@ export class AstroCatalogue {
       await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css` }));
       await this.runBuild({ root: temporary });
       const files = await readOutput(join(temporary, 'dist'));
-      if (files['index.html']) files['index.html'] = Buffer.from(escapePlainText(files['index.html'].toString()));
+      for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));
       checkHtml(files);
       return files;
     } finally { await rm(temporary, { recursive: true, force: true }); }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'parse5';
-import { readFile, writeFile, stat } from 'node:fs/promises';
+import { readFile, writeFile, stat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
@@ -19,6 +19,66 @@ test('final HTML gate rejects unsafe output, missing assets, JavaScript and inco
   ]) assert.throws(() => checkHtml({ 'index.html': Buffer.from(html) }), error => error.code === 'invalid_input');
   assert.throws(() => checkHtml({}), /missing index.html/);
   assert.throws(() => checkHtml({ 'index.html': Buffer.from('<h1>Safe</h1>'), 'app.js': Buffer.from('alert(1)') }), /JavaScript/);
+});
+
+test('[AC-9] output gate checks every HTML page including inert template contents', () => {
+  const safe = Buffer.from('<h1>Safe</h1>');
+  for (const html of [
+    '<h1>Other</h1><script>alert(1)</script>',
+    '<h1>Other</h1><img src="https://example.test/image.png">',
+    '<h1>Other</h1><template><p onclick="alert(1)">Unsafe</p></template>',
+  ]) assert.throws(() => checkHtml({ 'index.html': safe, 'nested/index.html': Buffer.from(html) }), error => error.code === 'invalid_input' && /nested\/index.html/.test(error.message));
+  checkHtml({ 'index.html': safe, 'nested/index.html': safe });
+});
+
+test('[AC-9] output gate rejects refresh redirects and external HTML or CSS references', () => {
+  for (const markup of [
+    '<meta http-equiv=" Refresh " content="0;url=https://example.test">',
+    '<video poster="https://example.test/image.png"></video>',
+    '<img srcset="/safe.png 1x, //example.test/image.png 2x">',
+    '<a href="java&#10;script:alert(1)">Unsafe</a>',
+    '<div style="background:url(https://example.test/image.png)"></div>',
+    '<style>p { background: url(//example.test/image.png) }</style>',
+    '<style>p { background: url("\\68ttps://example.test/image.png") }</style>',
+    '<style>p { background: u\\72l(https://example.test/image.png) }</style>',
+    '<style>@import "https://example.test/style.css";</style>',
+    '<style>p { background: image-set("https://example.test/image.png" 1x) }</style>',
+    '<svg><use xlink:href="https://example.test/icons.svg#icon" /></svg>',
+    '<base href="https://example.test/">',
+    '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>',
+    '<noscript><img src="https://example.test/image.png"></noscript>',
+  ]) assert.throws(() => checkHtml({ 'index.html': Buffer.from('<h1>Safe</h1>' + markup), 'safe.png': Buffer.from('image') }), error => error.code === 'invalid_input', markup);
+  assert.throws(() => checkHtml({ 'index.html': Buffer.from('<h1>Safe</h1><link href="/style.css" rel="stylesheet">'), 'style.css': Buffer.from('p{background:url(https://example.test/image.png)}') }), error => error.code === 'invalid_input');
+});
+
+test('[AC-9] output allows local CSS URLs and only the explicitly configured PostHog origin', () => {
+  const files = { 'index.html': Buffer.from('<h1>Safe</h1><style>p{background:url(/safe.png)}</style>'), 'safe.png': Buffer.from('image') };
+  checkHtml(files);
+  const host = 'https://eu.i.posthog.com';
+  files['index.html'] = Buffer.from(`<h1>Safe</h1><link rel="preconnect" href="${host}">`);
+  assert.throws(() => checkHtml(files), error => error.code === 'invalid_input');
+  checkHtml(files, { posthogHost: host });
+  for (const url of ['https://eu.i.posthog.com.example.test', 'https://eu.i.posthog.com@example.test', 'http://eu.i.posthog.com']) {
+    files['index.html'] = Buffer.from(`<h1>Safe</h1><img src="${url}">`);
+    assert.throws(() => checkHtml(files, { posthogHost: host }), error => error.code === 'invalid_input');
+  }
+});
+
+test('[AC-26] real Astro build keeps caches private and does not write through node_modules', async () => {
+  const modules = new URL('../../node_modules/', import.meta.url);
+  async function snapshot() {
+    const paths = (await readdir(modules, { recursive: true })).sort();
+    return Promise.all(paths.map(async path => {
+      const info = await stat(new URL(path, modules));
+      return [path, info.mtimeMs, info.size];
+    }));
+  }
+  const before = await snapshot();
+  await new AstroCatalogue({ runBuild: async ({ root }) => {
+    await runAstroBuild({ root });
+    assert.deepEqual(await snapshot(), before, 'shared dependencies must remain unchanged');
+    assert.ok((await stat(join(root, '.cache/astro'))).isDirectory());
+  } }).build(fixture());
 });
 
 test('[AC-9] real Astro build escapes text and SEO, emits static local files and one h1', async t => {
