@@ -33,4 +33,4 @@ An agent passes the tool a hypothesis (for example, "a finance assistant that te
 
 ## Open questions
 
-The owner settled the architecture on 2026-12-10 ([owner decisions](decisions/landing-tool-architecture.md#0-owner-decisions-2026-12-10)). Still open: whether publication keeps GxG Hub's separate signed execution call or moves to a pure MCP path, and who writes new client profile versions into the storage ([section 12](decisions/landing-tool-architecture.md#12-questions-for-the-owner)).
+None for the owner. The owner settled the architecture on 2026-12-10 ([owner decisions](decisions/landing-tool-architecture.md#0-owner-decisions-2026-12-10)); the lead decided the two remaining questions (publication keeps GxG Hub's signed execution call; the engine only reads client profiles). Two changes are needed on the GxG Hub side before the success check can run: an exception that lets this one module have a public address, and read access to client profiles in the shared file storage.

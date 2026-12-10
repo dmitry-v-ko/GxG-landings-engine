@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dmitry-v-ko/GxG-landings-engine/docs/schemas/client-profile.v1.schema.json",
   "title": "Client profile v1",
-  "description": "profile.json inside one immutable version folder clients/<client_id>/v<version>/ of the shared file storage. Paths are relative to that folder. No secrets: credentials are never part of a profile. Layout and rules: docs/decisions/landing-tool-architecture.md, section 5.",
+  "description": "profile.json inside one immutable version folder clients/<client_id>/v<version>/ of the shared file storage. Paths are relative to that folder. No secrets and no publishing target: credentials and the Vercel binding are engine configuration. SVG files must pass the engine's SVG rule (no script, foreignObject, on* attributes, or non-fragment href/xlink:href/url()). Layout and rules: docs/decisions/landing-tool-architecture.md, section 5.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "client_id", "version", "display_name", "locales", "tone_of_voice", "audience", "tokens", "logo", "publishing"],
+  "required": ["schema_version", "client_id", "version", "display_name", "locales", "tone_of_voice", "audience", "tokens", "logo"],
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
     "path": {
@@ -114,12 +114,6 @@
           "kind": { "enum": ["screen", "wide", "square", "video"], "description": "Media kind a block variant declares it accepts." },
           "alt": { "type": "string", "maxLength": 200 }
         }
-      }
-    },
-    "publishing": {
-      "type": "object", "additionalProperties": false, "required": ["base_url"],
-      "properties": {
-        "base_url": { "type": "string", "pattern": "^https://[a-z0-9.-]+(/[a-z0-9._/-]*)?$", "description": "Site the landings are published under. No credentials here: the Vercel project binding is engine configuration." }
       }
     },
     "analytics": {
