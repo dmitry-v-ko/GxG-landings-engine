@@ -28,7 +28,7 @@
   },
   "h1_count": 1,
   "source": {
-    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/CATALOG-MIGRATION-PLAN.md",
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/d8c1c84c7d8ef46bcfbe2bb182977d01dbecbc2e/catalogue/src/sections/hero/variants/center/index.astro",
     "date": "2026-12-10",
     "author": "GxG",
     "licence_status": "rebuilt",

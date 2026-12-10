@@ -1,0 +1,31 @@
+{
+  "id": "device",
+  "type": "hero",
+  "description": "Review-only device hero; unidentified Kairo inspiration",
+  "media_kinds": [
+    "screen"
+  ],
+  "shown_fields": [
+    "title",
+    "description",
+    "buttons",
+    "media",
+    "callouts"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 1,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/74de8ada271f0ae1d3d6da7a7d8b8156195ebb85/docs/CATALOG-MIGRATION-PLAN.md",
+    "date": "2026-12-10",
+    "author": "Unknown; GxG reconstruction",
+    "licence_status": "unclear",
+    "licence": "Unconfirmed; original Kairo source unidentified",
+    "strength": "Device-centered hero composition recorded by the earlier catalogue spike.",
+    "breakdown": "Existing hero content, CTA before the phone, Device decoration, token styling, no motion. The original source cannot be verified."
+  }
+}

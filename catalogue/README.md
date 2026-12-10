@@ -20,8 +20,9 @@ const files = await catalogue.build({ page, tokens, assets });
 `page` is one variant from the architecture's publish input: `key` (optional),
 `locale`, `seo: {title, description}` and `sections`. Optional `layout` is
 `landing`; optional `theme` is an analytics label, not a template selector.
-Sections have `type`, `variant`, `content`, and optional `options`. The current
-compositions are `hero/center`, `faq/accordion` and `lead/form`.
+Sections have `type`, `variant`, `content`, and optional `options`. `list()` is
+the source of available production compositions; the
+[gallery](../docs/catalogue/intake.md) also labels review-only candidates.
 
 `tokens` is exactly `properties.tokens` from the
 [profile schema](../docs/schemas/client-profile.v1.schema.json), including local
@@ -62,8 +63,10 @@ runner at this boundary.
   TypeScript entry point. Every variant has `index.astro` and `manifest.json`.
 - A manifest declares media kinds, shown content fields, closed options, h1
   count and an inline source card (`url`, date, author, licence status/licence,
-  strength and breakdown). These initial cards describe original compositions;
-  external-source intake and owner gallery review are T3. `unclear` is rejected.
+  strength and breakdown). Every variant also has a matching intake card;
+  [the intake procedure and gallery](../docs/catalogue/intake.md) own source
+  pinning, reconstruction and review. `unclear` is rejected in production and
+  quarantined outside `src/` for the separate review gallery.
 - `src/primitives/` owns semantics, accessible controls and shared decoration.
   Variant JavaScript is a deliberately small declarative subset: imports of
   those primitives, named `Astro.props` bindings, property access, conditionals
@@ -108,8 +111,9 @@ node --test --test-reporter=junit 'test/**/*.test.mjs' > /tmp/landing-tests.xml
 fleet-trace --criteria intent/landing-tool/criteria.md --junit /tmp/landing-tests.xml
 ```
 
-T2 tags cover **AC-9** and **AC-26**; other acceptance criteria are owned by later
-tasks, so the complete criteria trace will still report those gaps. The bare
+T2 tags cover **AC-9** and **AC-26**; T3's intake scan adds **AC-28**. Other
+acceptance criteria are owned by later tasks, so the complete criteria trace
+will still report those gaps. The bare
 `fleet-trace --criteria ...` command needs `--junit` (or `--lint`) in the installed
 CLI. `npm run check` still checks the legacy engine; catalogue checks execute in
 the adapter and the recursive tests, without changing T1's test script.
@@ -125,6 +129,7 @@ network required by AC-33**, and production deployment must use the lockfile
 install required by AC-34. The adapter makes no network request and never runs
 an install command. Dependencies are installed once, before any build.
 
-For manual review, inspect the hero CTA before media on mobile, FAQ keyboard
-interaction, form labels/required consent, long Cyrillic copy, and both themes at
-375/768/1280 pixels. This stage is a contract baseline, not the accepted gallery.
+For manual review and the separate browser/axe job, follow the
+[intake and gallery instructions](../docs/catalogue/intake.md#reproduce-locally-and-in-ci).
+The gallery includes every production variant plus clearly labelled quarantined
+candidates; visual acceptance remains an owner decision.

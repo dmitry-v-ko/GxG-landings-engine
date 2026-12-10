@@ -1,0 +1,55 @@
+{
+  "id": "fulldev-hero",
+  "target": {
+    "type": "hero",
+    "variant": "showcase"
+  },
+  "source": {
+    "url": "https://github.com/fulldotdev/ui/blob/1b3dd6abbe2514732fa475ddf87f688294a958f9/src/components/blocks/hero-1.astro",
+    "date": "2026-12-10",
+    "author": "Fulldev, Sil Veltman",
+    "licence_status": "rebuilt",
+    "licence": "MIT",
+    "strength": "Centered CTA-first hero with a framed, full-width product view",
+    "breakdown": "title/description/buttons/image map to existing hero fields; optional upstream badge is deliberately omitted, not added to the schema. Centered narrow copy and wrapping actions sit above a wide framed media region. Upstream Tailwind values become existing text, space, color and radius roles. Card and Media provide the frame; no source images or custom decoration. Cta links to the existing lead section; no hydration or animation."
+  },
+  "upstream": {
+    "name": "fulldotdev/ui",
+    "repository": "https://github.com/fulldotdev/ui",
+    "commit": "1b3dd6abbe2514732fa475ddf87f688294a958f9",
+    "path": "src/components/blocks/hero-1.astro",
+    "licence_url": "https://github.com/fulldotdev/ui/blob/1b3dd6abbe2514732fa475ddf87f688294a958f9/LICENCE",
+    "inspection": "Inspected hero-1.astro and the MIT LICENCE via the GitHub contents API at this exact commit. Source code was read only, not downloaded into this repository."
+  },
+  "breakdown": {
+    "content": "title/description/buttons/image map to existing hero fields; optional upstream badge is deliberately omitted, not added to the schema.",
+    "composition": "Centered narrow copy and wrapping actions sit above a wide framed media region.",
+    "tokens": "Upstream Tailwind values become existing text, space, color and radius roles.",
+    "decoration": "Card and Media provide the frame; no source images or custom decoration.",
+    "behavior": "Cta links to the existing lead section; no hydration or animation."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title",
+      "Cta",
+      "Card",
+      "Media"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": false,
+    "notes": "Semantic reconstruction only. No upstream component, dependency, copy, image, icon or font enters the build."
+  },
+  "effort": {
+    "manual_minutes": 12,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "Estimated hands-on agent effort for source inspection, mapping and reconstruction; shared gallery/check tooling excluded. No human editing was required."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Technical checks precede owner acceptance in the generated gallery."
+  }
+}

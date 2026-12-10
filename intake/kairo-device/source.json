@@ -1,0 +1,54 @@
+{
+  "id": "kairo-device",
+  "target": {
+    "type": "hero",
+    "variant": "device"
+  },
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/74de8ada271f0ae1d3d6da7a7d8b8156195ebb85/docs/CATALOG-MIGRATION-PLAN.md",
+    "date": "2026-12-10",
+    "author": "Unknown; GxG reconstruction",
+    "licence_status": "unclear",
+    "licence": "Unconfirmed; original Kairo source unidentified",
+    "strength": "Device-centered hero composition recorded by the earlier catalogue spike.",
+    "breakdown": "Existing hero content, CTA before the phone, Device decoration, token styling, no motion. The original source cannot be verified."
+  },
+  "upstream": {
+    "name": "Kairo (unidentified)",
+    "repository": null,
+    "commit": null,
+    "path": null,
+    "licence_url": null,
+    "inspection": "A web search for Kairo landing page template github hero device CSS found multiple unrelated Kairo projects, none verifiably matching the plain-CSS device composition in the plan. Do not substitute an unrelated repository or invent a commit/licence. Source URL points to the internal evidence, not an upstream source. Coordinator explicitly approved this quarantine fallback on 2026-12-10."
+  },
+  "breakdown": {
+    "content": "Existing hero title, description, buttons, screen media and callouts.",
+    "composition": "Centered copy and CTA precede a vertically framed device; optional callouts follow.",
+    "tokens": "Existing profile and layout tokens only.",
+    "decoration": "Existing Device and Media primitives; a locally authored demo image.",
+    "behavior": "Native anchor CTA; no motion or client code."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title",
+      "Cta",
+      "Device"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": false,
+    "notes": "Rebuilt only from the written composition in the plan. No Kairo code or images inspected or copied. Still unclear until the source and rights are resolved."
+  },
+  "effort": {
+    "manual_minutes": 6,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "Estimated hands-on agent search and reconstruction effort, excluding shared tooling. No human editing; coordinator clarified the fallback."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Review-only candidate. Cannot be accepted for production while licence status remains unclear."
+  }
+}

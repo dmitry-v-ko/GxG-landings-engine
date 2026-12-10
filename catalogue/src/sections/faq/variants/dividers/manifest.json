@@ -1,0 +1,26 @@
+{
+  "id": "dividers",
+  "type": "faq",
+  "description": "Quiet FAQ disclosures separated by token-colored rules",
+  "media_kinds": [],
+  "shown_fields": [
+    "title",
+    "items"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/shadcn-ui/ui/blob/c666d3cf934de461faf5ebfb24717cf06ab3bbd5/apps/v4/registry/new-york-v4/ui/accordion.tsx",
+    "date": "2026-12-10",
+    "author": "shadcn",
+    "licence_status": "rebuilt",
+    "licence": "MIT",
+    "strength": "Quiet FAQ disclosures separated by token-colored rules",
+    "breakdown": "Accordion trigger and panel map to the existing FAQ question and answer strings. A narrow disclosure list uses separators instead of the baseline card-per-item treatment. Text, borders, spacing and weight use existing catalogue roles. Native disclosure marker replaces the upstream Lucide chevron; no icon is copied. Native details/summary replaces React/Radix state. Multiple items may remain open; animated single-open behavior is deliberately not ported."
+  }
+}
