@@ -97,7 +97,9 @@ export function inspectTracking({ html, row, settings, target }) {
   return { errors, warnings };
 }
 
-export function assertTracking(pages, { settings, target }) {
+export function assertTracking(pages, { settings, target, tracking }) {
+  // Legacy CLI checks remain synchronous and need no catalogue dependencies.
+  if (tracking) return import("./adapters/posthog/assert-tracking.mjs").then(({ assertCatalogueTracking }) => assertCatalogueTracking(pages, tracking));
   const errors = [],
     warnings = new Set();
   for (const { html, row } of pages) {

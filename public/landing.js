@@ -6,6 +6,18 @@
     demo = body.dataset.demo === "true",
     design = body.dataset.design,
     environment = body.dataset.environment;
+  const catalogue = body.dataset.catalogueTracking === "true";
+  const catalogueProperties = catalogue ? {
+    client_id: body.dataset.clientId,
+    hypothesis_key: body.dataset.hypothesisKey,
+    variant: body.dataset.variant,
+    landing_id: body.dataset.landingId,
+    build_id: body.dataset.build,
+    intent_id: body.dataset.intentId,
+    ab: body.dataset.ab === "true",
+    theme: body.dataset.theme,
+    section_variants: JSON.parse(body.dataset.sectionVariants),
+  } : null;
   // 7–15 digits, separators ignored, can be a phone number. Longer ids and 20YY-MM-DD dates cannot.
   const hasPhone = (value) =>
     (
@@ -36,12 +48,12 @@
       )
         safeUtm[k] = params.get(k);
     }
-  const analyticsId = body.dataset.analytics;
+  const analyticsId = catalogue ? "" : body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;
   const phValid =
     /^phc_[A-Za-z0-9]+$/.test(phKey || "") &&
-    !!phHost &&
+    (catalogue ? phHost === "https://eu.i.posthog.com" : ["https://eu.i.posthog.com", "https://us.i.posthog.com"].includes(phHost)) &&
     ["staging", "production"].includes(environment) &&
     !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const gaValid = /^G-[A-Z0-9]+$/.test(analyticsId || "");
@@ -73,28 +85,30 @@
     let id;
     try {
       id = localStorage.getItem("reverse-ph-id");
-      if (!id) {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || "")) {
         id = crypto.randomUUID();
         localStorage.setItem("reverse-ph-id", id);
       }
-    } catch {}
+    } catch { return; }
     return id;
   };
   const phCapture = (event, props) => {
     try {
+      const distinctId = phId();
+      if (!distinctId) return;
       fetch(phHost.replace(/\/$/, "") + "/i/v0/e/", {
         method: "POST",
         keepalive: true,
+        redirect: "error",
         headers: { "Content-Type": "text/plain" },
         body: JSON.stringify({
           api_key: phKey,
           event,
-          distinct_id: phId(),
+          distinct_id: distinctId,
           properties: {
             ...safeUtm,
             ...props,
-            variant_id: version + "." + design,
-            design_variant: design,
+            ...(catalogue ? catalogueProperties : { variant_id: version + "." + design, design_variant: design }),
             environment,
             build_id: body.dataset.build,
             referrer_host: referrerHost,
@@ -116,7 +130,7 @@
     );
     stopIfWithdrawn();
     if (analytics) window.gtag("event", event, { version, campaign, source });
-    if (posthog) phCapture(event, { version, campaign, source, ...extra });
+    if (posthog) phCapture(event, { ...(catalogue ? {} : { version, campaign }), source, ...extra });
   };
   const sendView = () => {
     if (!viewSent) {
@@ -214,7 +228,7 @@
       }
     }),
   );
-  document.querySelectorAll(".signup").forEach((form) =>
+  [...new Set([...document.querySelectorAll(".signup"), ...document.querySelectorAll("[data-lead-form]")])].forEach((form) =>
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (
@@ -223,11 +237,18 @@
         form.dataset.done === "true"
       )
         return;
-      const status = form.querySelector(".form-status");
+      let status = form.querySelector(".form-status");
+      if (!status) {
+        status = document.createElement("p");
+        status.className = "form-status";
+        status.role = "status";
+        form.append(status);
+      }
+      const source = catalogue ? "closing" : form.dataset.source;
       if (preview || demo) {
         status.textContent =
           "Демонстрация: приём заявок пока не включён. Email никуда не отправлен.";
-        track("lead_failed", form.dataset.source, {
+        track("lead_failed", source, {
           failure_reason: "demo_mode",
         });
         return;
@@ -244,8 +265,8 @@
           body: JSON.stringify({
             email: form.elements.email.value,
             consent: form.elements.consent.checked,
-            website: form.elements.website.value,
-            source: form.dataset.source,
+            website: form.elements.website?.value || "",
+            source,
             version,
             campaign,
             utm,
@@ -258,11 +279,13 @@
           ? "Тестовая заявка сохранена локально. Письмо не отправлялось."
           : "Вы в списке. Мы свяжемся с вами по email.";
         form.dataset.done = "true";
-        form.querySelector(".form-row").hidden = true;
-        form.querySelector(".consent").hidden = true;
-        track("lead_submitted", form.dataset.source);
+        const fields = form.querySelector(catalogue ? ".email-label" : ".form-row");
+        if (fields) fields.hidden = true;
+        const consent = form.querySelector(".consent");
+        if (consent) consent.hidden = true;
+        track("lead_submitted", source);
       } catch (err) {
-        track("lead_failed", form.dataset.source, {
+        track("lead_failed", source, {
           failure_reason: [
             "demo_mode",
             "receiver_not_configured",

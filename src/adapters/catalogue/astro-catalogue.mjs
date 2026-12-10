@@ -11,6 +11,8 @@ import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/them
 import { checkPage } from '../../../catalogue/checks/page.mjs';
 import { checkVariant, checkCss } from '../../../catalogue/checks/variant.mjs';
 import { runAstroBuild } from './runner.mjs';
+import { assertTracking } from '../../analytics.mjs';
+import { trackingAttributes, trackingScript, trackingPath, isTrackingScript, EU_HOST, configuredSecretValues, assertNoSecrets } from '../posthog/tracking.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../../../catalogue/', import.meta.url));
 const modules = fileURLToPath(new URL('../../../node_modules', import.meta.url));
@@ -143,11 +145,14 @@ function escapePlainText(html) {
   return html;
 }
 
-export function checkHtml(files, { posthogHost } = {}) {
+export function checkHtml(files, { posthogHost, tracking = false } = {}) {
   if (!files['index.html']) invalid('build', 'missing index.html');
-  if (Object.keys(files).some(path => /\.(m?js|map)$/i.test(path))) invalid('build', 'static output must not contain JavaScript');
+  for (const [path, bytes] of Object.entries(files)) if (/\.(m?js|map)$/i.test(path) &&
+    !(tracking && path === trackingPath.slice(1) && Buffer.from(bytes).equals(trackingScript)))
+    invalid('build', 'static output must not contain JavaScript other than the trusted tracker');
   let trackingOrigin;
   if (posthogHost !== undefined) {
+    if (posthogHost !== EU_HOST) invalid('build', 'PostHog host must be the EU capture origin');
     let host;
     try { host = new URL(posthogHost); } catch { invalid('build', 'invalid PostHog host'); }
     if (host.protocol !== 'https:' || host.username || host.password || host.search || host.hash || host.pathname !== '/') invalid('build', 'PostHog host must be an HTTPS origin');
@@ -182,8 +187,13 @@ export function checkHtml(files, { posthogHost } = {}) {
     if (/\.css$/i.test(path)) checkOutputCss(bytes.toString(), field);
     if (!/\.html$/i.test(path)) continue;
     let headings = 0;
+    let scripts = 0;
     function walk(node, inert = false) {
-      if (['script', 'noscript', 'base', 'iframe', 'object', 'embed'].includes(node.tagName)) invalid(field, `unsafe output element ${node.tagName}`);
+      if (node.tagName === 'script') {
+        if (!tracking || inert || !isTrackingScript(node)) invalid(field, 'unsafe output script');
+        scripts++;
+      }
+      if (['noscript', 'base', 'iframe', 'object', 'embed'].includes(node.tagName)) invalid(field, `unsafe output element ${node.tagName}`);
       if (node.tagName === 'h1' && !inert) headings++;
       const attrs = node.attrs ?? [];
       if (node.tagName === 'meta' && attrs.some(attribute => attribute.name === 'http-equiv' && attribute.value.trim().toLowerCase() === 'refresh')) invalid(field, 'meta refresh is forbidden');
@@ -202,13 +212,16 @@ export function checkHtml(files, { posthogHost } = {}) {
     }
     walk(parse(bytes.toString()));
     if (headings !== 1) invalid(field, 'exactly one h1 is required');
+    if (tracking && scripts !== 1) invalid(field, 'exactly one tracking script is required');
   }
 }
 
 export class AstroCatalogue {
-  constructor({ root = defaultRoot, runBuild = runAstroBuild } = {}) {
+  constructor({ root = defaultRoot, runBuild = runAstroBuild, env = process.env, secretValues = [] } = {}) {
     this.root = root instanceof URL ? fileURLToPath(root) : root;
     this.runBuild = runBuild;
+    this.env = env;
+    this.secretValues = secretValues;
   }
 
   list() { return catalogueData(snapshot(this.root)); }
@@ -216,10 +229,21 @@ export class AstroCatalogue {
   validatePage(input) { checkPage(input, this.list().blocks); }
 
   async build(input) {
+    const secrets = configuredSecretValues(this.env, this.secretValues);
+    try { return await this.#buildTracked(input, secrets); }
+    catch (error) {
+      assertNoSecrets({ error: Buffer.from(String(error?.message ?? error) + JSON.stringify(error)) }, secrets);
+      throw error;
+    }
+  }
+
+  async #buildTracked(input, secrets) {
     const { page, tokens, assets } = structuredClone(input);
+    assertNoSecrets({ input: Buffer.from(JSON.stringify(input)) }, secrets);
     const sources = snapshot(this.root);
     const catalogue = catalogueData(sources);
     checkPage({ page, assets }, catalogue.blocks);
+    const attributes = trackingAttributes(input.tracking, page);
     checkTheme(tokens, assets);
     const { files: assetFiles, base } = prepareAssets(tokens, assets);
     await checkSources(sources);
@@ -237,16 +261,21 @@ export class AstroCatalogue {
         await writeFile(output, bytes);
       }
       await writeFile(join(temporary, 'public', base, 'theme.css'), themeCss(tokens, base));
+      await mkdir(join(temporary, 'public/_tracking'), { recursive: true });
+      await writeFile(join(temporary, 'public', trackingPath), trackingScript);
       const sections = page.sections.map(section => {
         const media = section.content.media && assets.images.find(image => image.id === section.content.media.image);
         return { ...section, media: media ? { ...media, src: `${base}/${media.path}` } : null };
       });
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
-      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css` }));
+      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
       await this.runBuild({ root: temporary });
       const files = await readOutput(join(temporary, 'dist'));
+      assertNoSecrets(files, secrets);
       for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));
-      checkHtml(files);
+      assertNoSecrets(files, secrets);
+      checkHtml(files, { posthogHost: input.tracking.host ?? EU_HOST, tracking: true });
+      await assertTracking(Object.entries(files).filter(([path]) => /\.html$/i.test(path)).map(([path, bytes]) => ({ path, html: bytes.toString() })), { tracking: { ...input.tracking, page } });
       return files;
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }

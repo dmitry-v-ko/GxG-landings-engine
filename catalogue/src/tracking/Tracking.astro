@@ -1,0 +1,11 @@
+---
+const { src, locale } = Astro.props;
+const ru = locale === 'ru';
+---
+<aside class="analytics-consent" hidden aria-label={ru ? 'Настройки аналитики' : 'Analytics settings'}>
+  <p>{ru ? 'Разрешить статистику посещений и нажатий? Мы используем PostHog (серверы в ЕС) и случайный номер браузера, без email.' : 'Allow visit and click statistics? We use PostHog in the EU and a random browser ID, without email.'}</p>
+  <button type="button" data-analytics-choice="yes">{ru ? 'Разрешить' : 'Allow'}</button>
+  <button type="button" data-analytics-choice="no">{ru ? 'Отказаться' : 'Decline'}</button>
+</aside>
+<button type="button" data-analytics-settings hidden>{ru ? 'Настройки аналитики' : 'Analytics settings'}</button>
+<script is:inline src={src} defer data-catalogue-tracker></script>
