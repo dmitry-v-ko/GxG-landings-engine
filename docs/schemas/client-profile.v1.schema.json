@@ -99,8 +99,8 @@
     "logo": {
       "type": "object", "additionalProperties": false, "required": ["primary"],
       "properties": {
-        "primary": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.svg$" }] },
-        "on_dark": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.svg$" }] },
+        "primary": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.(svg|png)$" }] },
+        "on_dark": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.(svg|png)$" }] },
         "alt": { "type": "string", "maxLength": 120 }
       }
     },

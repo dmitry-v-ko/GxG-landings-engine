@@ -14,5 +14,8 @@
     "build": "node src/cli.mjs build",
     "deploy": "node --env-file-if-exists=.env src/cli.mjs deploy",
     "stats": "node --env-file-if-exists=.env src/cli.mjs stats"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
   }
 }
