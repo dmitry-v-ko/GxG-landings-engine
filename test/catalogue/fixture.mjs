@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 export function fixture() {
   const font = { family: 'Geist', files: [{ path: 'fonts/geist/cyrillic.woff2', weight: 400 }], licence: { id: 'OFL-1.1', path: 'fonts/geist/OFL.txt' } };
   return {
+    tracking: {
+      host: 'https://eu.i.posthog.com', projectKey: 'phc_fixture',
+      client_id: 'example', hypothesis_key: 'example', build_id: 'build-test', intent_id: 'intent-test',
+      ab: false, theme: 'example', environment: 'local',
+    },
     tokens: {
       color: { background: '#ffffff', surface: '#f0f0f0', text: '#161616', muted: '#444444', accent: '#1544bb', on_accent: '#ffffff', border: '#767676' },
       font: { heading: structuredClone(font), body: structuredClone(font) },

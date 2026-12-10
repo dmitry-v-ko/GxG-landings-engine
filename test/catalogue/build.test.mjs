@@ -103,7 +103,9 @@ test('[AC-9] real Astro build escapes text and SEO, emits static local files and
   assert.ok(!html.includes('javascript:alert(1)'));
   const all = nodes(parse(html));
   assert.equal(all.filter(n => n.tagName === 'h1').length, 1);
-  assert.equal(all.filter(n => n.tagName === 'script').length, 0);
+  const scripts = all.filter(n => n.tagName === 'script');
+  assert.equal(scripts.length, 1);
+  assert.ok(scripts[0].attrs.some(a => a.name === 'data-catalogue-tracker'));
   assert.equal(all.find(n => n.tagName === 'title').childNodes[0].value, attack);
   assert.equal(all.find(n => n.tagName === 'meta' && n.attrs.some(a => a.name === 'name' && a.value === 'description')).attrs.find(a => a.name === 'content').value, attack);
   for (const node of all) for (const attr of node.attrs ?? []) {
@@ -115,7 +117,7 @@ test('[AC-9] real Astro build escapes text and SEO, emits static local files and
     }
   }
   assert.ok(html.includes('catalogue:tracking'));
-  assert.ok(!Object.keys(files).some(p => /\.(?:m?js|map)$/.test(p)));
+  assert.deepEqual(Object.keys(files).filter(p => /\.(?:m?js|map)$/.test(p)), [scripts[0].attrs.find(a => a.name === 'src').value.slice(1)]);
   assert.ok(Object.values(files).some(data => data.equals(f.assets.files['fonts/geist/cyrillic.woff2'])));
 });
 
