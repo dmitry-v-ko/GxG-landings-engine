@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run check
   # Waits for the owner's approval: the "preview" environment has required reviewers.
@@ -38,6 +39,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - run: npm ci --ignore-scripts
       - name: Deploy preview
         id: deploy
         env:
