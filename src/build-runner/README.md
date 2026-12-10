@@ -9,7 +9,8 @@ known secret environment values. Exceptions/logs never cross the boundary.
 
 Configure `new BuildRunner({sandbox, timeoutMs?, secretValues?})`; there is no
 unisolated default. The default timeout is 120 seconds and result-pipe limit is
-64 MiB. Errors are sanitized `build_failed`, nonretryable.
+64 MiB. Errors are sanitized `build_failed`, nonretryable, with outcome
+`failed_before_effect`.
 
 Two trusted engine-configured build forms are supported:
 
@@ -41,13 +42,20 @@ per-build scratch directories writable by it, and engine credentials/private
 publisher state readable only by the engine account. The build account must not
 be a member of engine groups. Set up the privileged namespace launcher in T11;
 the adapter never falls back to the engine account or a network-enabled process.
+Non-Linux platforms are explicitly refused before launching a command.
 
 The Node network tripwire terminates on TCP, UDP, DNS or fetch attempts, including
 ones the catalogue catches. It is defense in depth, **not** an OS sandbox.
-Portable tests on macOS/Ubuntu use a test runner backend and execute actual child
-builds against this tripwire; they also check the Linux launch contract. T11 must
-verify kernel namespace permissions, the separate UID, inability to read the
-engine's 0600 secrets, and native subprocess network denial on `hermes-eu-01`.
+Workers and native commands can bypass that tripwire. Portable unit tests exercise
+it, but the AC-33 security proof is `test/build-runner/linux-boundary.mjs`, executed
+explicitly by `.github/workflows/sandbox.yml`. That credential-free Linux job uses
+sudo only to create the namespace and drop to UID/GID 65534. The same main-thread
+and Worker socket probes reach a local server in the positive control, then both
+fail inside the real sandbox and the build fails. It also checks the separate
+UID, empty environment, different namespace and unreadable synthetic 0600 engine
+file. Run `node --test test/build-runner/linux-boundary.mjs` on macOS to exercise
+the same test's fail-closed branch; no test is skipped. T11 must still provision
+and verify namespace permissions and account access on `hermes-eu-01`.
 
 ## Pinned dependency installation
 

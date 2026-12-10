@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
 
 export class BuildError extends Error {
-  constructor() { super("Isolated build failed; no files are publishable"); this.code = "build_failed"; this.retryable = false; }
+  constructor() {
+    super("Isolated build failed; no files are publishable");
+    this.code = "build_failed";
+    this.retryable = false;
+    this.outcome = "failed_before_effect";
+  }
 }
 
 export function runProcess({ command, args, cwd, input = "", timeoutMs = 120000, resultPipe = false }) {

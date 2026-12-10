@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { spawnSync } from "node:child_process";
 
 const mod = await import("../../src/build-runner/index.mjs").catch(() => ({}));
-import { FakePublisher, executePublication } from "../../src/adapters/vercel/index.mjs";
+import { FakePublisher, executePublication, reconcilePublication } from "../../src/adapters/vercel/index.mjs";
 // This test backend is not an OS security boundary. Production must use LinuxSandbox.
 const portableSandbox = { wrap: ({ command, args }) => ({ command, args }) };
 function setEnvironment(t, name, value) {
@@ -128,9 +128,12 @@ test("[AC-33] a network attempt during Catalogue publication leaves the publishe
     return { "h/budget/a/index.html": "bad" };
   } }) };
   const outcome = await executePublication(publisher, { clientId: "reverse", intentId: "intent-build", inputs: { page: "budget" }, catalogue });
-  assert.notEqual(outcome.status, "succeeded");
+  assert.deepEqual(outcome, { operation_id: "intent-build", status: "failed_before_effect", reconciliation_required: false });
   assert.equal(publisher.provider.deployments.length, 0);
   assert.equal((await publisher.liveSet({ clientId: "reverse" })).landings.length, 0);
+  assert.deepEqual(await reconcilePublication(publisher, { intent_id: "intent-build", execution_id: "execution-build" }), {
+    intent_id: "intent-build", execution_id: "execution-build", finding: "not_executed",
+  });
 });
 
 test("[AC-30] [AC-33] Linux production sandbox requires a distinct unprivileged account and no network namespace fallback", async () => {
@@ -138,6 +141,10 @@ test("[AC-30] [AC-33] Linux production sandbox requires a distinct unprivileged 
   assert.throws(() => new mod.LinuxSandbox({ uid: 0, gid: 0 }));
   assert.throws(() => new mod.LinuxSandbox({ uid: process.getuid(), gid: process.getgid() }));
   const sandbox = new mod.LinuxSandbox({ uid: 65534, gid: 65534 });
+  if (process.platform !== "linux") {
+    assert.throws(() => sandbox.wrap({ command: "/usr/bin/node", args: ["/srv/build.mjs"] }), { code: "build_failed" });
+    return;
+  }
   const launch = sandbox.wrap({ command: "/usr/bin/node", args: ["/srv/build.mjs"] });
   assert.equal(launch.command, "/usr/bin/unshare");
   assert.ok(launch.args.includes("--net"));

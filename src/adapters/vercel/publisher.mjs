@@ -4,8 +4,8 @@ import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./v
 
 // Authentication, dispatch CAS, grants and build gates are the inbound adapter's responsibility.
 export class Publisher {
-  constructor({ stateDirectory, bindings, provider }) {
-    this.state = new PrivateState(stateDirectory);
+  constructor({ stateDirectory, bindings, provider, buildTimeoutMs = 120000 }) {
+    this.state = new PrivateState(stateDirectory, { buildTimeoutMs });
     this.bindings = structuredClone(bindings);
     this.provider = provider;
     for (const [clientId, binding] of Object.entries(this.bindings)) {

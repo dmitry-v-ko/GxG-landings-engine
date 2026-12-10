@@ -10,6 +10,7 @@ export class LinuxSandbox {
   }
 
   wrap({ command, args }) {
+    if (process.platform !== "linux") throw new BuildError();
     return { command: this.unshare, args: ["--net", "--", this.setpriv,
       `--reuid=${this.uid}`, `--regid=${this.gid}`, "--clear-groups", "--no-new-privs",
       "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all", "--", command, ...args] };

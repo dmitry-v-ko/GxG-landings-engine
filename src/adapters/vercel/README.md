@@ -48,9 +48,17 @@ execution token. Do not register these helpers as agent-facing MCP tools.
 The journal is atomic and fsynced, mode 0600 in a 0700 directory. A client lock
 serializes the complete read/build/deploy/check/write operation across engine
 processes. An additional intent lock prevents a single intent racing between
-clients. Locks wait up to five seconds, then return `rate_limited`; they are
-never stolen based on elapsed time. T11 must provide a local persistent filesystem
-and operator recovery for locks left by a dead process.
+clients. Locks record a private PID and creation timestamp, wait up to five
+seconds, then return `rate_limited`. An exited owner's lock is recovered after
+`buildTimeoutMs` (default 120 seconds) plus a 30-second margin. Configure the
+publisher's `buildTimeoutMs` to match the build runner. A live owner is never
+displaced, even after that age: it may still be inside a provider request. Unique
+ownership markers and atomic directory acquisition keep concurrent recovery
+exclusive. T11 must provide a local persistent filesystem; PID reuse or an
+unreadable owner fails closed and requires operator inspection.
+
+Catalogue `BuildError` returns `failed_before_effect` without reconciliation or a
+deployment. The durable fence has not been written at that stage.
 
 The durable intent fence is written before any provider mutation. A missing
 response, polling timeout, failed verification or uncertain journal write returns
