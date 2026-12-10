@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "client_id": "reverse",
+  "version": 1,
+  "display_name": "re:verse",
+  "locales": [
+    "ru"
+  ],
+  "tone_of_voice": {
+    "summary": "Calm, clear and practical. Explain financial choices without guilt, judgement or promises of returns.",
+    "do": [
+      "Explain the next step and its consequences.",
+      "Keep the person in control of decisions and confirmations.",
+      "Use everyday language and concrete financial situations."
+    ],
+    "dont": [
+      "Promise returns or guaranteed savings.",
+      "Blame people for spending or take sides in a shared budget."
+    ]
+  },
+  "audience": {
+    "summary": "People who want a clear picture of their money and less financial administration.",
+    "segments": [
+      "Planning spending until the next income",
+      "Saving for larger goals",
+      "Adapting finances to life changes",
+      "Managing bills and subscriptions",
+      "Reducing unnecessary costs",
+      "Planning a shared budget",
+      "Managing transfers and bank administration"
+    ]
+  },
+  "tokens": {
+    "color": {
+      "background": "#070c10",
+      "surface": "#11181e",
+      "text": "#e8eef2",
+      "muted": "#e8eef299",
+      "accent": "#9cc3d9",
+      "on_accent": "#070c10",
+      "border": "#e8eef21a"
+    },
+    "font": {
+      "heading": {
+        "family": "Geist",
+        "files": [
+          {
+            "path": "fonts/geist/cyrillic.woff2",
+            "weight": 700,
+            "style": "normal"
+          },
+          {
+            "path": "fonts/geist/latin.woff2",
+            "weight": 700,
+            "style": "normal"
+          }
+        ],
+        "licence": {
+          "id": "OFL-1.1",
+          "path": "fonts/geist/OFL.txt"
+        }
+      },
+      "body": {
+        "family": "Geist",
+        "files": [
+          {
+            "path": "fonts/geist/cyrillic.woff2",
+            "weight": 400,
+            "style": "normal"
+          },
+          {
+            "path": "fonts/geist/latin.woff2",
+            "weight": 400,
+            "style": "normal"
+          }
+        ],
+        "licence": {
+          "id": "OFL-1.1",
+          "path": "fonts/geist/OFL.txt"
+        }
+      },
+      "mono": {
+        "family": "Geist Mono",
+        "files": [
+          {
+            "path": "fonts/geist-mono/cyrillic.woff2",
+            "weight": 400,
+            "style": "normal"
+          },
+          {
+            "path": "fonts/geist-mono/latin.woff2",
+            "weight": 400,
+            "style": "normal"
+          }
+        ],
+        "licence": {
+          "id": "OFL-1.1",
+          "path": "fonts/geist-mono/OFL.txt"
+        }
+      }
+    },
+    "radius": {
+      "sm": "12px",
+      "md": "20px",
+      "lg": "24px",
+      "button": "100px"
+    },
+    "effects": {
+      "glow": 0.45,
+      "grain": 0
+    }
+  },
+  "logo": {
+    "primary": "logo/reverse.png",
+    "on_dark": "logo/reverse.png",
+    "alt": "re:verse"
+  },
+  "images": [
+    {
+      "id": "hero-phone",
+      "path": "images/asset01.jpg",
+      "kind": "screen",
+      "alt": "ReVerse assistant with a question about restaurant spending"
+    },
+    {
+      "id": "night-landscape",
+      "path": "images/asset02.jpg",
+      "kind": "wide",
+      "alt": "A person beside a lake under the night sky"
+    },
+    {
+      "id": "spending-insight",
+      "path": "images/asset03.jpg",
+      "kind": "screen",
+      "alt": "ReVerse spending insight and expense categories"
+    },
+    {
+      "id": "phone-in-hand",
+      "path": "images/asset04.jpg",
+      "kind": "wide",
+      "alt": "A person using ReVerse on a phone"
+    },
+    {
+      "id": "restaurant-expenses",
+      "path": "images/asset05.jpg",
+      "kind": "screen",
+      "alt": "ReVerse restaurant expenses and recent transactions"
+    },
+    {
+      "id": "connected-screens",
+      "path": "images/asset06.jpg",
+      "kind": "wide",
+      "alt": "A portrait assembled across connected screens"
+    },
+    {
+      "id": "secure-connection",
+      "path": "images/asset07.jpg",
+      "kind": "screen",
+      "alt": "ReVerse secure connection screen"
+    },
+    {
+      "id": "open-landscape",
+      "path": "images/asset08.jpg",
+      "kind": "wide",
+      "alt": "A person standing with open arms beside a mountain lake"
+    },
+    {
+      "id": "team",
+      "path": "images/asset09.jpg",
+      "kind": "wide",
+      "alt": "The ReVerse team together in an office"
+    },
+    {
+      "id": "brand-film",
+      "path": "images/asset10.mp4",
+      "kind": "video",
+      "alt": "ReVerse brand film"
+    }
+  ],
+  "analytics": {
+    "posthog_region": "eu"
+  }
+}
