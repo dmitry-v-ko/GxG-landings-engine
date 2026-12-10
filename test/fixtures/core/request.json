@@ -1,0 +1,14 @@
+{
+  "client_ref": "reverse",
+  "hypothesis": { "key": "ex-spend", "statement": "A finance assistant that explains spending" },
+  "variants": [{
+    "key": "a", "locale": "ru", "seo": { "title": "Расходы", "description": "Понимайте свои расходы" },
+    "sections": [
+      { "type": "hero", "variant": "center", "content": { "title": "Расходы под контролем", "description": "Узнайте больше", "buttons": [{ "label": "Начать", "action": "lead" }], "media": { "image": "hero-phone" } } },
+      { "type": "lead", "variant": "form", "content": { "title": "Попробуйте", "button": "Начать" } }
+    ]
+  }],
+  "analytics": { "ab": false },
+  "utm_campaign": "ex-spend",
+  "idempotency_key": "hyp:ex-spend:v1"
+}

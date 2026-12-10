@@ -1,0 +1,131 @@
+import inputSchema from "../../schemas/landing-publish.input.json" with { type: "json" };
+import { canonicalize, canonicalHash, normalize, parseCanonicalJSON } from "./canonical.mjs";
+import { CoreError, invalidInput } from "./errors.mjs";
+import { assertContentSchema, validateSchema } from "./schema.mjs";
+
+function manifestError(field) {
+  throw new CoreError("internal_error", "incomplete catalogue validation metadata", field);
+}
+
+function rejectControlCharacters(value, field = "$") {
+  if (typeof value === "string") {
+    if (/[\u0000-\u001f\u007f-\u009f]/u.test(value)) invalidInput(field, "control characters are forbidden");
+  } else if (Array.isArray(value)) {
+    value.forEach((entry, i) => rejectControlCharacters(entry, `${field}[${i}]`));
+  } else if (value !== null && typeof value === "object") {
+    for (const [key, entry] of Object.entries(value)) rejectControlCharacters(entry, field === "$" ? key : `${field}.${key}`);
+  }
+}
+
+function validateMedia(value, field, profile, manifest) {
+  if (value === null || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    value.forEach((entry, i) => validateMedia(entry, `${field}[${i}]`, profile, manifest));
+    return;
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    const path = `${field}.${key}`;
+    if (key === "media") {
+      validateSchema(entry, {
+        type: "object", additionalProperties: false, required: ["image"],
+        properties: { image: inputSchema.$defs.slug },
+      }, path);
+      const image = profile.images?.find(image => image.id === entry.image);
+      if (!image) invalidInput(`${path}.image`, "image is absent from the pinned profile");
+      if (!manifest.media_kinds.includes(image.kind)) invalidInput(`${path}.image`, "media kind is not accepted by this variant");
+    } else validateMedia(entry, path, profile, manifest);
+  }
+}
+
+export function validatePublishInput(input, { profile, catalogue }) {
+  const args = typeof input === "string" ? parseCanonicalJSON(input) : normalize(input);
+  rejectControlCharacters(args);
+  validateSchema(args, inputSchema);
+  if (profile?.client_id !== args.client_ref) invalidInput("client_ref", "resolved profile does not match client");
+  if (!Number.isSafeInteger(profile.version) || profile.version < 1) invalidInput("profile_version", "resolved profile has no valid version");
+  if (args.profile_version !== undefined && args.profile_version !== profile.version) throw new CoreError("conflict", "resolved profile does not match requested version", "profile_version");
+  if (!Array.isArray(catalogue?.types)) manifestError("catalogue.types");
+  if (args.analytics.ab && args.variants.length < 2) invalidInput("analytics.ab", "A/B requires at least two variants");
+  const keys = new Set();
+  for (const [i, page] of args.variants.entries()) {
+    const field = `variants[${i}]`;
+    if (keys.has(page.key)) invalidInput(`${field}.key`, "duplicate variant key");
+    keys.add(page.key);
+    if (!profile.locales?.includes(page.locale)) invalidInput(`${field}.locale`, "locale is absent from the profile");
+    let headings = 0;
+    for (const [j, section] of page.sections.entries()) {
+      const sectionField = `${field}.sections[${j}]`;
+      const type = catalogue.types.find(type => type.type === section.type);
+      if (!type) invalidInput(`${sectionField}.type`, "unknown section type");
+      const manifest = type.variants?.find(variant => variant.id === section.variant);
+      if (!manifest) invalidInput(`${sectionField}.variant`, "unknown section variant");
+      if (!Array.isArray(manifest.shown_fields) || !Array.isArray(manifest.media_kinds) || !Number.isSafeInteger(manifest.h1_count) || manifest.h1_count < 0 || !manifest.options) manifestError(sectionField);
+      assertContentSchema(type.content_schema, `${sectionField}.content`);
+      assertContentSchema(manifest.options, `${sectionField}.options`);
+      validateSchema(section.content, type.content_schema, `${sectionField}.content`);
+      for (const key of Object.keys(section.content)) {
+        if (!manifest.shown_fields.includes(key)) invalidInput(`${sectionField}.content.${key}`, "field is not shown by this variant");
+      }
+      validateSchema(section.options ?? {}, manifest.options, `${sectionField}.options`);
+      validateMedia(section.content, `${sectionField}.content`, profile, manifest);
+      headings += manifest.h1_count;
+    }
+    if (page.sections[0].type !== "hero" || page.sections.at(-1).type !== "lead") invalidInput(`${field}.sections`, "hero must be first and lead last");
+    if (page.sections.filter(section => section.type === "hero").length !== 1 || page.sections.filter(section => section.type === "lead").length !== 1 || headings !== 1) invalidInput(`${field}.sections`, "expected one hero, one lead and exactly one h1");
+    if ([...canonicalize(page)].length > 20000) invalidInput(field, "variant exceeds the 20000-character Hub preview limit");
+  }
+  return args;
+}
+
+export function planUrls(input, binding) {
+  if (!binding || binding.clientId !== input.client_ref) invalidInput("binding.clientId", "engine binding must match the requested client");
+  const { baseUrl } = binding;
+  validateSchema(input.hypothesis?.key, inputSchema.$defs.slug, "hypothesis.key");
+  validateSchema(input.variants, { type: "array", minItems: 1, maxItems: 4 }, "variants");
+  if (typeof baseUrl !== "string" || !/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9._/-]*)?$/u.test(baseUrl) || /\s/u.test(baseUrl)) invalidInput("binding.baseUrl", "expected a clean HTTPS base URL");
+  let url;
+  try { url = new URL(baseUrl); } catch { invalidInput("binding.baseUrl", "invalid base URL"); }
+  if (baseUrl.split("/").some(part => part === "." || part === "..") || url.username || url.password || url.search || url.hash) invalidInput("binding.baseUrl", "unsafe base URL");
+  const entries = input.variants.map((page, i) => {
+    validateSchema(page.key, inputSchema.$defs.slug, `variants[${i}].key`);
+    return [page.key, `${baseUrl.replace(/\/+$/, "")}/h/${input.hypothesis.key}/${page.key}/`];
+  });
+  if (new Set(entries.map(([key]) => key)).size !== entries.length) invalidInput("variants", "duplicate variant key");
+  return Object.fromEntries(entries);
+}
+
+// Identity and the resolved, checksum-verified profile are trusted adapter inputs.
+export function preparePublication(input, context) {
+  const args = validatePublishInput(input, context);
+  const { profile, profileChecksum, catalogue, identity, connectionId } = context;
+  if (!/^[a-f0-9]{64}$/.test(profileChecksum ?? "")) invalidInput("profile_checksum", "expected a verified SHA-256 checksum");
+  if (typeof catalogue.catalogue_version !== "string" || !catalogue.catalogue_version || catalogue.catalogue_version.length > 100) manifestError("catalogue.catalogue_version");
+  if (!identity?.tenant_id || !identity.principal || !/^[a-z0-9][a-z0-9_-]*$/.test(connectionId ?? "")) throw new CoreError("internal_error", "verified identity and connection are required");
+  const { idempotency_key, business_task_id, ...pageArgs } = args;
+  const canonical_args = normalize({ ...pageArgs, profile_version: profile.version, profile_checksum: profileChecksum, catalogue_version: catalogue.catalogue_version });
+  const planned_urls = planUrls(canonical_args, context.binding);
+  const resource_id = `landing:${connectionId}/client/${args.client_ref}`;
+  const envelope = { tool_key: "landing.page.propose_publish", tool_version: "1.0.0", tenant_id: identity.tenant_id, connection_id: connectionId, resource_id, args: canonical_args };
+  const preview = {
+    schema_version: 1, title: "Publish landing pages",
+    target: { label: args.client_ref, rid: resource_id },
+    fields: [
+      { label: "Hypothesis", value: canonical_args.hypothesis.statement, kind: "multiline" },
+      ...canonical_args.variants.map(page => ({ label: `Variant ${page.key}`, value: canonicalize(page), kind: "multiline" })),
+    ],
+  };
+  return {
+    landing_id: `${args.client_ref}/${args.hypothesis.key}`, planned_urls, preview,
+    intent: {
+      tool_key: envelope.tool_key, tool_version: envelope.tool_version, connection_id: connectionId, resource_id,
+      canonical_args, canonical_args_hash: canonicalHash(envelope), preview, requester: { ...identity }, idempotency_key,
+      ...(business_task_id === undefined ? {} : { business_task_id }),
+    },
+  };
+}
+
+export async function proposePublish(input, context) {
+  const { intent, ...plan } = preparePublication(input, context);
+  const { intent_id, status } = await context.intentStore.create(intent);
+  return { intent_id, status, ...plan };
+}
