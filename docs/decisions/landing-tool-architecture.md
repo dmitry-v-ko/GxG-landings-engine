@@ -114,6 +114,8 @@ clients/<client_id>/
 
 **Access (D2).** Now: one grant for `agent:t-pilot:landing-engine` to read the whole storage space that holds `clients/`. When a second client appears: per-folder grants `…/clients/<client_id>/` (a Hub change, not an engine change; the engine already checks the client grant on its own RID). Who writes profiles (the owner, or an agent via the storage's `propose` tools) is outside the engine.
 
+**T10 contract gap (2026-12-10).** Hub `file-storage-v1` at `b788365` is still a proposal: Hub must define the exact input/output schemas of `files.objects.list`, `files.objects.search` and `files.objects.get`, the ticket HTTP request/response shape, and resolve §4.1's mandatory tailnet path (even on a shared host) versus owner decision D4. These remain open **Hub-side** items for the owner; this adapter does not grant a network exception. The engine-side adapter uses a [documented provisional normalization boundary](../../src/adapters/profile/README.md#hub-storage-boundary-provisional), an injected MCP client and ticket-byte reader, and a local fake; it introduces no production HTTP path or local-file fallback. AC-31 still needs the real stand after those items are settled.
+
 ## 6. Block catalogue (D3)
 
 The catalogue follows [`CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) and replaces the ReVerse template entirely.
