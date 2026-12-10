@@ -8,7 +8,7 @@
   "required": ["client_ref", "hypothesis", "variants", "analytics", "utm_campaign", "idempotency_key"],
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
-    "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "^[^\u0000-\u001f\u007f-\u009f]*$" },
     "section": {
       "type": "object", "additionalProperties": false, "required": ["type", "variant", "content"],
       "properties": {
@@ -25,7 +25,7 @@
         "locale": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5 },
         "seo": {
           "type": "object", "additionalProperties": false, "required": ["title", "description"],
-          "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": { "$ref": "#/$defs/text" } }
+          "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\u0000-\u001f\u007f-\u009f]*$" }, "description": { "$ref": "#/$defs/text" } }
         },
         "sections": { "type": "array", "minItems": 2, "maxItems": 20, "items": { "$ref": "#/$defs/section" } }
       }
@@ -41,7 +41,7 @@
     "variants": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/variant" } },
     "analytics": { "type": "object", "additionalProperties": false, "required": ["ab"], "properties": { "ab": { "type": "boolean" } } },
     "utm_campaign": { "$ref": "#/$defs/slug" },
-    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256 },
-    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+    "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 256, "pattern": "^[^\u0000-\u001f\u007f-\u009f]*$" },
+    "business_task_id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\u0000-\u001f\u007f-\u009f]*$" }
   }
 }

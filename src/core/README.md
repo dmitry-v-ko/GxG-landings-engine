@@ -12,8 +12,10 @@ core or reading a profile. Context contains:
 
 - `identity`: verified `{tenant_id, principal, assertion?}`; never agent arguments.
 - `connectionId`: engine configuration; the core builds the client RID itself.
+- `binding`: engine-owned per-client Vercel configuration `{clientId, baseUrl}`;
+  the client must match `client_ref`, and this is the sole base for planned URLs.
 - `profile`: resolved and schema/checksum-validated profile, including `client_id`,
-  `version`, `locales`, `images` and `publishing.base_url`.
+  `version`, `locales` and `images`; profile publishing data is ignored entirely.
 - `profileChecksum`: verified lowercase SHA-256 of the pinned profile folder.
 - `catalogue`: the `Catalogue.list()` result described below.
 - `intentStore`: only needed by `proposePublish`.
@@ -51,7 +53,9 @@ catalogue string needs `maxLength` (or a finite enum/constant); every array need
 fields. Media anywhere in content uses `{media: {image: "profile-image-id"}}`;
 IDs must exist in the profile and their kinds must match the variant.
 
-Text remains literal text, including `<` and quotes; the renderer must escape it.
+All request strings reject U+0000–U+001F and U+007F–U+009F controls, including
+tabs/newlines, nested catalogue content/options, idempotency and business-task IDs.
+Other text remains literal text, including `<` and quotes; the renderer must escape it.
 This core never interprets it as HTML, CSS, a URL or an executable template.
 Catalogue schemas must not introduce raw HTML/script or agent-supplied URL fields.
 The existing `safeAsset` helper retains legacy URL behavior and is **not** used

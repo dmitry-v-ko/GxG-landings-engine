@@ -7,7 +7,8 @@ import { canonicalHash } from "../../src/core/canonical.mjs";
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/core/${name}.json`, import.meta.url)));
 const request = () => fixture("request");
 const context = () => ({
-  profile: { client_id: "reverse", version: 1, locales: ["ru", "en"], images: [{ id: "hero-phone", kind: "screen" }, { id: "video", kind: "video" }], publishing: { base_url: "https://example.test" } },
+  profile: { client_id: "reverse", version: 1, locales: ["ru", "en"], images: [{ id: "hero-phone", kind: "screen" }, { id: "video", kind: "video" }], publishing: { base_url: "https://profile-untrusted.test" } },
+  binding: { clientId: "reverse", baseUrl: "https://example.test" },
   profileChecksum: "a".repeat(64), catalogue: fixture("catalogue"),
   identity: { tenant_id: "t-pilot", principal: "agent:t-pilot:test" },
   connectionId: "landing-pilot",
@@ -143,7 +144,7 @@ test("[AC-7] pins versions and checksum, normalizes text, and hashes changes to 
   assert.throws(() => preparePublication(r, context()), { code: "conflict" });
 });
 
-test("[AC-8] plans distinct hypothesis URLs in the returned proposal", async () => {
+test("[AC-8] plans distinct URLs from the engine binding and ignores the profile base URL", async () => {
   const r = request(); r.variants.push({ ...structuredClone(r.variants[0]), key: "b" });
   const result = await proposePublish(r, { ...context(), intentStore: new FakeIntentStore() });
   assert.equal(result.landing_id, "reverse/ex-spend");
@@ -152,10 +153,21 @@ test("[AC-8] plans distinct hypothesis URLs in the returned proposal", async () 
 
 test("[AC-8] URL planning preserves a configured base path and rejects unsafe bases", () => {
   const r = request();
-  assert.deepEqual(planUrls(r, "https://example.test/site/"), { a: "https://example.test/site/h/ex-spend/a/" });
+  assert.deepEqual(planUrls(r, { clientId: "reverse", baseUrl: "https://example.test/site/" }), { a: "https://example.test/site/h/ex-spend/a/" });
   for (const base of ["http://example.test", "https://user:pass@example.test", "https://example.test/?x=1", "https://example.test/#x", "https://example.test/../x", "https://example.test/%2e%2e", "https://example.test\\evil", "https://example.test/\n"]) {
-    assert.throws(() => planUrls(r, base), { code: "invalid_input" });
+    assert.throws(() => planUrls(r, { clientId: "reverse", baseUrl: base }), { code: "invalid_input" });
   }
+});
+
+test("[AC-8] refuses missing or mismatched engine bindings without falling back to the profile", async () => {
+  for (const binding of [undefined, { clientId: "other", baseUrl: "https://other.test" }, { clientId: "reverse" }]) {
+    const ctx = { ...context(), binding, intentStore: new FakeIntentStore() };
+    await assert.rejects(proposePublish(request(), ctx), { code: "invalid_input" });
+    assert.equal(ctx.intentStore.calls.length, 0);
+  }
+  const ctx = context();
+  delete ctx.profile.publishing;
+  assert.deepEqual(preparePublication(request(), ctx).planned_urls, { a: "https://example.test/h/ex-spend/a/" });
 });
 
 test("[AC-4] incomplete or unsupported catalogue rules fail closed before storage", async () => {
@@ -197,6 +209,32 @@ test("[AC-4] raw publish JSON preserves numeric spelling validation", async () =
   await assert.rejects(proposePublish(input, ctx), { code: "invalid_input" });
   assert.equal(ctx.intentStore.calls.length, 0);
   assert.equal((await proposePublish(JSON.stringify(request()), ctx)).intent_id, "intent-1");
+});
+
+test("[AC-4] rejects every C0 and C1 control in free text and request metadata before storage", async () => {
+  const fields = [
+    ["hypothesis.statement", (r, text) => { r.hypothesis.statement = text; }],
+    ["variants[0].seo.title", (r, text) => { r.variants[0].seo.title = text; }],
+    ["variants[0].seo.description", (r, text) => { r.variants[0].seo.description = text; }],
+    ["variants[0].sections[0].content.title", (r, text) => { r.variants[0].sections[0].content.title = text; }],
+    ["variants[0].sections[0].content.buttons[0].label", (r, text) => { r.variants[0].sections[0].content.buttons[0].label = text; }],
+    ["variants[0].sections[1].content.items[0].answer", (r, text) => {
+      r.variants[0].sections.splice(1, 0, { type: "faq", variant: "list", content: { items: [{ question: "Why?", answer: text }] } });
+    }],
+    ["idempotency_key", (r, text) => { r.idempotency_key = text; }],
+    ["business_task_id", (r, text) => { r.business_task_id = text; }],
+  ];
+  const controls = [...Array.from({ length: 32 }, (_, i) => i), ...Array.from({ length: 33 }, (_, i) => 0x7f + i)];
+  for (const code of controls) for (const [field, setText] of fields) {
+    const r = request(); setText(r, `safe-text${String.fromCodePoint(code)}`);
+    const ctx = { ...context(), intentStore: new FakeIntentStore() };
+    await assert.rejects(proposePublish(JSON.stringify(r), ctx), (error) => {
+      assert.equal(error.code, "invalid_input");
+      assert.equal(error.details.field, field);
+      return true;
+    });
+    assert.equal(ctx.intentStore.calls.length, 0);
+  }
 });
 
 test("[AC-4] invalid pins, oversized previews and profile mismatches never create intents", async () => {

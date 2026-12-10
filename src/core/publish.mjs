@@ -7,6 +7,16 @@ function manifestError(field) {
   throw new CoreError("internal_error", "incomplete catalogue validation metadata", field);
 }
 
+function rejectControlCharacters(value, field = "$") {
+  if (typeof value === "string") {
+    if (/[\u0000-\u001f\u007f-\u009f]/u.test(value)) invalidInput(field, "control characters are forbidden");
+  } else if (Array.isArray(value)) {
+    value.forEach((entry, i) => rejectControlCharacters(entry, `${field}[${i}]`));
+  } else if (value !== null && typeof value === "object") {
+    for (const [key, entry] of Object.entries(value)) rejectControlCharacters(entry, field === "$" ? key : `${field}.${key}`);
+  }
+}
+
 function validateMedia(value, field, profile, manifest) {
   if (value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
@@ -29,6 +39,7 @@ function validateMedia(value, field, profile, manifest) {
 
 export function validatePublishInput(input, { profile, catalogue }) {
   const args = typeof input === "string" ? parseCanonicalJSON(input) : normalize(input);
+  rejectControlCharacters(args);
   validateSchema(args, inputSchema);
   if (profile?.client_id !== args.client_ref) invalidInput("client_ref", "resolved profile does not match client");
   if (!Number.isSafeInteger(profile.version) || profile.version < 1) invalidInput("profile_version", "resolved profile has no valid version");
@@ -66,13 +77,15 @@ export function validatePublishInput(input, { profile, catalogue }) {
   return args;
 }
 
-export function planUrls(input, baseUrl) {
+export function planUrls(input, binding) {
+  if (!binding || binding.clientId !== input.client_ref) invalidInput("binding.clientId", "engine binding must match the requested client");
+  const { baseUrl } = binding;
   validateSchema(input.hypothesis?.key, inputSchema.$defs.slug, "hypothesis.key");
   validateSchema(input.variants, { type: "array", minItems: 1, maxItems: 4 }, "variants");
-  if (typeof baseUrl !== "string" || !/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9._/-]*)?$/u.test(baseUrl) || /\s/u.test(baseUrl)) invalidInput("publishing.base_url", "expected a clean HTTPS base URL");
+  if (typeof baseUrl !== "string" || !/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9._/-]*)?$/u.test(baseUrl) || /\s/u.test(baseUrl)) invalidInput("binding.baseUrl", "expected a clean HTTPS base URL");
   let url;
-  try { url = new URL(baseUrl); } catch { invalidInput("publishing.base_url", "invalid base URL"); }
-  if (baseUrl.split("/").some(part => part === "." || part === "..") || url.username || url.password || url.search || url.hash) invalidInput("publishing.base_url", "unsafe base URL");
+  try { url = new URL(baseUrl); } catch { invalidInput("binding.baseUrl", "invalid base URL"); }
+  if (baseUrl.split("/").some(part => part === "." || part === "..") || url.username || url.password || url.search || url.hash) invalidInput("binding.baseUrl", "unsafe base URL");
   const entries = input.variants.map((page, i) => {
     validateSchema(page.key, inputSchema.$defs.slug, `variants[${i}].key`);
     return [page.key, `${baseUrl.replace(/\/+$/, "")}/h/${input.hypothesis.key}/${page.key}/`];
@@ -90,7 +103,7 @@ export function preparePublication(input, context) {
   if (!identity?.tenant_id || !identity.principal || !/^[a-z0-9][a-z0-9_-]*$/.test(connectionId ?? "")) throw new CoreError("internal_error", "verified identity and connection are required");
   const { idempotency_key, business_task_id, ...pageArgs } = args;
   const canonical_args = normalize({ ...pageArgs, profile_version: profile.version, profile_checksum: profileChecksum, catalogue_version: catalogue.catalogue_version });
-  const planned_urls = planUrls(canonical_args, profile.publishing?.base_url);
+  const planned_urls = planUrls(canonical_args, context.binding);
   const resource_id = `landing:${connectionId}/client/${args.client_ref}`;
   const envelope = { tool_key: "landing.page.propose_publish", tool_version: "1.0.0", tenant_id: identity.tenant_id, connection_id: connectionId, resource_id, args: canonical_args };
   const preview = {
