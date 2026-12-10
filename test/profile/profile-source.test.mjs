@@ -105,6 +105,27 @@ test('[AC-11] only profile-referenced assets and licences may be packaged', asyn
   await assert.rejects(source(f.root).get(request), code('invalid_input'));
 });
 
+for (const filename of ['LICENSE.html', 'LICENSE.HTML', 'LICENSE.svg', 'LICENSE.txt.html']) {
+  test(`[AC-11] font licence schema rejects ${filename}`, async t => {
+    const f = await fixture(t), path = `fonts/test/${filename}`;
+    await rm(join(f.directory, 'fonts/test/OFL.txt'));
+    for (const font of Object.values(f.data.tokens.font)) font.licence.path = path;
+    await put(f.directory, path, filename.endsWith('.svg') ? '<svg xmlns="http://www.w3.org/2000/svg"/>' : '<html>Not a text licence</html>');
+    await f.save();
+    await assert.rejects(source(f.root).get(request), code('invalid_input'));
+  });
+}
+
+for (const filename of ['LICENSE', 'OFL.txt', 'LICENSE.MD', 'LICENSE.MIT.txt']) {
+  test(`[AC-11] font licence schema accepts ${filename}`, async t => {
+    const f = await fixture(t), path = `fonts/test/${filename}`;
+    await rm(join(f.directory, 'fonts/test/OFL.txt'));
+    for (const font of Object.values(f.data.tokens.font)) font.licence.path = path;
+    await put(f.directory, path, 'Public licence text'); await f.save();
+    assert.equal((await (await source(f.root).get(request)).files(path)).toString(), 'Public licence text');
+  });
+}
+
 for (const path of ['clients', 'clients/reverse', 'clients/reverse/v1', 'clients/reverse/v1/logo', 'clients/reverse/v1/logo/mark.svg', 'clients/reverse/latest.json']) {
   test(`[AC-11] rejects symlinks at ${path}`, async t => {
     const f = await fixture(t), target = join(f.root, path), backup = join(f.root, 'saved');

@@ -1,4 +1,4 @@
-import { reject } from './profile-source.mjs';
+import { ProfileSourceError, reject, relativePath } from './profile-source.mjs';
 
 const elements = new Set('svg g path rect circle ellipse line polyline polygon defs linearGradient radialGradient stop clipPath mask title desc use'.split(' '));
 const attributes = new Set(('id viewBox width height x y x1 y1 x2 y2 cx cy r rx ry d points '
@@ -48,7 +48,16 @@ function checkAttribute(name, raw, root) {
 
 // Deliberately small XML subset: no DTD, processing instructions, CDATA, CSS or
 // namespace aliases. Every byte must parse; a regex search is not an XML gate.
-export function validateSvg(bytes) {
+export function validateSvg(bytes, path) {
+  relativePath(path);
+  try { parseSvg(bytes); }
+  catch (error) {
+    if (error instanceof ProfileSourceError) error.message = `${path}: ${error.message}`;
+    throw error;
+  }
+}
+
+function parseSvg(bytes) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { invalid(); }

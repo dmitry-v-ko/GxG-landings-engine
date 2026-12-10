@@ -119,13 +119,13 @@ export class FixtureProfileSource {
     for (const [path, expected] of manifest) {
       const content = await this.#read(root, `${directory}/${path}`);
       if (sha256(content) !== expected) reject('conflict', 'Profile file checksum mismatch');
+      if (/\.svg$/i.test(path)) validateSvg(content, path);
       bytes.set(path, content);
     }
     const profile = parseJSON(bytes.get('profile.json'), 'profile.json');
     const referenced = validateProfile(profile, args);
     if (referenced.size !== bytes.size || [...referenced].some(path => !bytes.has(path)))
       reject('invalid_input', 'Profile folder must contain exactly the referenced files and licences');
-    for (const [path, content] of bytes) if (path.endsWith('.svg')) validateSvg(content);
     // Check after all awaits so simultaneous reads cannot overwrite an observed pin.
     const previous = this.#seen.get(directory);
     if (previous !== undefined && previous !== checksum) reject('conflict', 'Profile version changed after its first read');

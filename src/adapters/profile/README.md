@@ -39,6 +39,8 @@ latest pointer. The fixture adapter is for a trusted local fixture root, not a
 filesystem concurrently controlled by a hostile process; production storage
 must supply immutable object reads through the Hub adapter.
 
+Font licences are text files (.txt, .md, case-insensitive, or extensionless).
+Every .svg file is checked case-insensitively, including files under fonts/.
 SVG parsing accepts only the static element and attribute allowlists in
 `validate-svg.mjs`, with local fragment references. CSS style attributes/elements,
 animation, namespace aliases, DTDs and processing instructions are rejected.
@@ -48,6 +50,7 @@ not render markup.
 Errors carry `code` and `retryable`: missing clients/versions or another tenant
 use `not_found`; invalid schema, paths or SVG use `invalid_input`; broken manifests,
 file hash mismatches and changed pins use `conflict`; unreadable storage uses
-`temporarily_unavailable` (the only retryable code). Errors never include rejected
-values or native filesystem errors. Schema closure rejects credential fields;
+`temporarily_unavailable` (the only retryable code). SVG errors name the canonical
+relative file path; errors never echo file contents or native filesystem errors.
+Schema closure rejects credential fields;
 it cannot recognize arbitrary secrets disguised as legitimate prose or media.

@@ -38,7 +38,10 @@
           "type": "object", "additionalProperties": false, "required": ["id", "path"],
           "properties": {
             "id": { "type": "string", "description": "SPDX id, e.g. OFL-1.1" },
-            "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^fonts/" }] }
+            "path": {
+              "description": "Text licence file under fonts/: .txt, .md (case-insensitive), or no extension, e.g. LICENSE or OFL.txt.",
+              "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^fonts/" }, { "pattern": "(?:^|/)(?:[^/.]+|[^/]+\\.(?:[tT][xX][tT]|[mM][dD]))$" }]
+            }
           }
         }
       }
@@ -97,10 +100,11 @@
       }
     },
     "logo": {
+      "description": "SVG or PNG logos are rendered only as img, never inline. SVG extensions are case-insensitive and all SVG files must pass the static SVG gate.",
       "type": "object", "additionalProperties": false, "required": ["primary"],
       "properties": {
-        "primary": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.(svg|png)$" }] },
-        "on_dark": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.(svg|png)$" }] },
+        "primary": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.([sS][vV][gG]|png)$" }] },
+        "on_dark": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^logo/.+\\.([sS][vV][gG]|png)$" }] },
         "alt": { "type": "string", "maxLength": 120 }
       }
     },
@@ -110,7 +114,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "path", "kind", "alt"],
         "properties": {
           "id": { "$ref": "#/$defs/slug" },
-          "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^images/.+\\.(webp|png|jpg|jpeg|svg|mp4|webm)$" }] },
+          "path": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^images/.+\\.(webp|png|jpg|jpeg|[sS][vV][gG]|mp4|webm)$" }] },
           "kind": { "enum": ["screen", "wide", "square", "video"], "description": "Media kind a block variant declares it accepts." },
           "alt": { "type": "string", "maxLength": 200 }
         }
