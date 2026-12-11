@@ -1,0 +1,52 @@
+{
+  "id": "legacy-time-statement",
+  "target": {
+    "type": "time",
+    "variant": "statement"
+  },
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/dfea60fa8525fed1972c65ed5eaf30a084366cfa/clients/reverse/landings/styles/design-c-1/template.html",
+    "date": "2026-12-11",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original GxG composition rebuilt from the project's legacy block; no third-party code or assets copied",
+    "strength": "A quiet centered pause with one promise",
+    "breakdown": "The legacy time purpose maps to time/statement; new composition uses existing primitives and token roles, with static native HTML."
+  },
+  "upstream": {
+    "name": "GxG legacy time block",
+    "repository": "https://github.com/dmitry-v-ko/GxG-landings-engine",
+    "commit": "dfea60fa8525fed1972c65ed5eaf30a084366cfa",
+    "path": "clients/reverse/landings/styles/design-c-1/template.html",
+    "licence_url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/dfea60fa8525fed1972c65ed5eaf30a084366cfa/clients/reverse/landings/styles/design-c-1/template.html",
+    "inspection": "Inspected the project-owned template at the pinned commit. This is original-work provenance, not a third-party licence grant. Only the section's purpose was retained; no template code, copy, media or CSS was imported."
+  },
+  "breakdown": {
+    "content": "New time schema for the legacy time purpose, with bounded plain text and profile media ids.",
+    "composition": "A quiet centered pause with one promise",
+    "tokens": "Existing profile colors, fonts, radii and catalogue spacing/size roles only.",
+    "decoration": "Existing primitives only; no bespoke effects or external assets.",
+    "behavior": "Static HTML; CTA anchors and the existing native Form where applicable. No per-variant scripts."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": false,
+    "notes": "Adds a new section type as required by T4; no existing type schema or primitive was rewritten."
+  },
+  "effort": {
+    "manual_minutes": 5,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "Estimated agent composition and intake work; excludes shared testing and gallery work. No human editing measured."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Awaiting owner acceptance in the ReVerse/Ember gallery; automated checks do not constitute visual acceptance."
+  }
+}

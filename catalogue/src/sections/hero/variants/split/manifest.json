@@ -1,0 +1,31 @@
+{
+  "id": "split",
+  "type": "hero",
+  "description": "CTA-first copy beside a framed phone, stacking after actions on narrow screens",
+  "media_kinds": [
+    "screen"
+  ],
+  "shown_fields": [
+    "title",
+    "description",
+    "buttons",
+    "media",
+    "callouts"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 1,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/dfea60fa8525fed1972c65ed5eaf30a084366cfa/clients/reverse/landings/styles/design-c-1/template.html",
+    "date": "2026-12-11",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original GxG composition rebuilt from the project's legacy block; no third-party code or assets copied",
+    "strength": "CTA-first copy beside a framed phone, stacking after actions on narrow screens",
+    "breakdown": "The legacy hero purpose maps to hero/split; new composition uses existing primitives and token roles, with static native HTML."
+  }
+}

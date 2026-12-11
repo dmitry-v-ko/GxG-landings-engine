@@ -1,0 +1,16 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Cta from '../../../../primitives/Cta.astro';
+import Device from '../../../../primitives/Device.astro';
+const { content, media } = Astro.props;
+---
+<Section><div class="split"><div class="copy"><Title text={content.title} level="1" />{content.description && <p>{content.description}</p>}{content.buttons && <div class="actions">{content.buttons.map(button => <Cta label={button.label} />)}</div>}{content.callouts && <ul>{content.callouts.map(callout => <li>{callout}</li>)}</ul>}</div>{media && <div class="visual"><Device media={media} /></div>}</div></Section>
+<style>
+.split { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; justify-content: space-between; }
+.copy, .visual { width: var(--size-device); max-width: var(--layout-full); }
+p { color: var(--color-muted); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block: var(--space-md); }
+ul { padding-inline: var(--space-md); }
+li { margin-block: var(--space-xs); }
+</style>

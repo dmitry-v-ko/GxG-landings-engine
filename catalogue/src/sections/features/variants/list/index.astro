@@ -1,0 +1,14 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+const { content, media } = Astro.props;
+---
+<Section><div class="intro"><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}</div><ul>{content.items.map(item => <li><strong>{item.title}</strong><p>{item.description}</p></li>)}</ul></Section>
+<style>
+p { color: var(--color-muted); }
+.intro { max-width: var(--size-copy); }
+ul { padding: 0; margin-top: var(--space-lg); }
+li { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: start; justify-content: space-between; border: 0; border: var(--border-width) solid var(--color-border); padding-block: var(--space-md); }
+strong { width: var(--size-device); max-width: var(--layout-full); font-size: var(--text-heading); }
+li p { width: var(--size-copy); max-width: var(--layout-full); margin: 0; }
+</style>

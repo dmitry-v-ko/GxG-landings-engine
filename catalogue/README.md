@@ -112,7 +112,9 @@ fleet-trace --criteria intent/landing-tool/criteria.md --junit /tmp/landing-test
 ```
 
 T2 tags cover **AC-9** and **AC-26**; T3's intake scan adds **AC-28**. Other
-acceptance criteria are owned by later tasks, so the complete criteria trace
+catalogue fill tests cover **AC-10** and **AC-27** using the actual pinned
+ReVerse profile; see [T4's type mapping and theme review](../docs/catalogue/fill.md).
+Remaining acceptance criteria are owned by other tasks, so the complete criteria trace
 will still report those gaps. The bare
 `fleet-trace --criteria ...` command needs `--junit` (or `--lint`) in the installed
 CLI. `npm run check` still checks the legacy engine; catalogue checks execute in

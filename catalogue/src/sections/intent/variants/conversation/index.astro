@@ -1,0 +1,15 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Card from '../../../../primitives/Card.astro';
+import Device from '../../../../primitives/Device.astro';
+const { content, media } = Astro.props;
+---
+<Section><div class="split"><div class="copy"><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}<div class="request"><Card><p class="example">{content.example}</p></Card></div><p>{content.response}</p></div>{media && <div class="visual"><Device media={media} /></div>}</div></Section>
+<style>
+.split { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; justify-content: space-between; }
+.copy, .visual { width: var(--size-device); max-width: var(--layout-full); }
+p { color: var(--color-muted); }
+.request { margin-top: var(--space-md); }
+.example { color: var(--color-text); }
+</style>

@@ -1,0 +1,13 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Card from '../../../../primitives/Card.astro';
+import Form from '../../../../primitives/Form.astro';
+const { content, media } = Astro.props;
+---
+<Section id="lead"><div class="split"><div class="copy"><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}</div><div class="visual"><Card><Form button={content.button} emailLabel={content.email_label} consent={content.consent} /></Card></div></div></Section>
+<style>
+.split { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; justify-content: space-between; }
+.copy, .visual { width: var(--size-device); max-width: var(--layout-full); }
+p { color: var(--color-muted); }
+</style>
