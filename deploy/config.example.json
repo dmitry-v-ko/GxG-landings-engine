@@ -21,8 +21,8 @@
   },
   "build": {
     "backend": "pending-reviewed-privileged-broker",
-    "uid": 65534,
-    "gid": 65534,
+    "uid": "REPLACE_WITH_LANDING_BUILD_UID",
+    "gid": "REPLACE_WITH_LANDING_BUILD_GID",
     "unshare": "/usr/bin/unshare",
     "setpriv": "/usr/bin/setpriv",
     "timeoutMs": 120000,

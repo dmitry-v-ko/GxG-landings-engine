@@ -11,6 +11,11 @@ Read the [architecture, especially §§2, 10 and T11](../decisions/landing-tool-
 [build boundary](../../src/build-runner/README.md), and
 [publisher recovery rules](../../src/adapters/vercel/README.md) first.
 
+The build permission contract below follows
+[PR #26](https://github.com/dmitry-v-ko/GxG-landings-engine/pull/26) at
+`08bb262`: the eventual release must include its reviewed engine-side directory
+preparation and worker umask changes as well as the broker integration gate.
+
 ## Host and existing services
 
 Registry source: home repository `data/deployments.json`, place
@@ -57,6 +62,13 @@ build timeout 120 seconds, Hub dispatch timeout 180 seconds, proxy response
 timeout 185 seconds. `MemoryMax=1G`, `CPUQuota=200%`, `TasksMax=128` are initial
 engine budgets to validate with the owner against co-located workloads.
 The separate build broker must have its own reviewed limits.
+
+Build account/group is `landing-build`, dedicated to this engine; do not use
+`nobody`/`nogroup` or UID/GID 65534. Only `landing-engine` and `landing-build`
+may belong to the build group. Replace `build.uid` and `build.gid` placeholders
+with the host-assigned positive integer IDs (JSON numbers, not strings), verified
+with `id -u landing-build` and `id -g landing-build`. The engine's private primary
+group stays `landing-engine`; the build account must never join it.
 
 Request path:
 
@@ -189,8 +201,15 @@ Stop on any failed gate; do not improvise a privilege or network exception.
    dump, `docker inspect` environment dump or `systemctl show Environment`.
    Verify backup/recovery space. Keep all Hermes/Tailscale services running.
 2. On the host, create `landing-engine` as a system user and its own group,
-   with no login shell, no supplementary groups, no SSH keys, no sudo or Docker
-   access. Reserve `/opt/landing-engine/releases/<full-SHA>` root-owned 0755,
+   with no login shell, no SSH keys, no sudo or Docker access. Create a separate
+   non-login system user and primary group `landing-build`; its UID must differ
+   from the engine's. Add only `landing-engine` to that build group as a
+   supplementary membership; neither account may have unrelated memberships.
+   The unit explicitly sets `SupplementaryGroups=landing-build`. Verify both
+   accounts with `id` and inspect `getent group landing-build` plus primary-GID
+   membership in `getent passwd` (primary members need not appear in the group
+   member list). No other account may share the build UID or GID.
+   Reserve `/opt/landing-engine/releases/<full-SHA>` root-owned 0755,
    `/etc/landing-engine` root:landing-engine 0750, and
    `/var/lib/landing-engine` engine-owned 0700 on a local persistent filesystem.
    The engine must not own its executable, config, unit files or `current`
@@ -215,17 +234,41 @@ Stop on any failed gate; do not improvise a privilege or network exception.
    versions and artifact digest. Do not fetch code/packages at service start.
 4. Provision the reviewed broker and sandbox separately. Require util-linux
    `/usr/bin/unshare`, `/usr/bin/setpriv`, network namespace support and
-   `nobody` UID 65534 / `nogroup` GID 65534; verify `id nobody` and no engine
-   group membership. Do not reuse nobody if another untrusted workload shares
-   it: provision a dedicated non-root build identity and update the reviewed
-   config/tests instead. Broker accepts only fixed reviewed commands/catalogue
+   the dedicated build identity from step 2. Set `config.build.uid` to its UID
+   and `config.build.gid` to the shared build GID; keep the engine's private GID
+   separate. Broker accepts only fixed reviewed commands/catalogue
    paths and validated per-build scratch, never arbitrary root commands, paths,
    environment or shell. It creates a network namespace, then uses
-   `setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs
+   `setpriv --reuid=BUILD_UID --regid=BUILD_GID --clear-groups --no-new-privs
    --bounding-set=-all --inh-caps=-all --ambient-caps=-all` before code execution.
-   Provision scratch under `/var/lib/landing-engine-builds`, isolated from all
-   secrets and state, with per-build ownership/cleanup by the broker. Give the
-   engine only the broker protocol and result bytes, not root filesystem access.
+   Substitute the verified numeric IDs for `BUILD_UID`/`BUILD_GID`.
+   Before deployment, run `sysctl -n fs.protected_hardlinks` on the host: it must
+   return `1`. Stop if it is absent or different; the hard-link protection
+   assumption is a release gate, not an application-enforced guarantee.
+
+   Provision `/var/lib/landing-engine-builds` as `landing-engine:landing-build`
+   mode `2750`, separate from secrets/state; only the engine creates/removes
+   its immediate child trees. The unit makes this path writable and sets
+   `TMPDIR` to it: PR #26's catalogue uses the engine's temporary directory,
+   not `config.build.scratchRoot` directly. Keep both paths aligned in the
+   future composition and verify the external broker sees the same tree
+   despite `PrivateTmp=yes`. Do not pass the engine environment to the worker.
+
+   For every tree, PR #26's engine calls `prepareBuildDirectory` before launch:
+   engine ownership is retained, group becomes `config.build.gid`, **all tree
+   directories are `2770` and input files `0660`**. The engine's build-group
+   membership permits the group change without root. The Astro worker sets
+   **umask `0007`**; setgid inheritance keeps caches/output in the build group
+   and readable by the engine, with no access for other users. Keep the engine
+   unit's `UMask=0077` for private state and credentials. `RestrictSUIDSGID=no`
+   is required because systemd otherwise denies even directory chmod to `2770`;
+   `NoNewPrivileges=yes`, empty capabilities and read-only releases remain.
+   The `node_modules` symlink/target is not chmod/chowned by preparation: verify
+   shared dependencies are readable and non-writable by both accounts. Do not
+   recursively chown the tree to the build UID or share engine secrets/state.
+   Permission preparation errors must fail before launch, without a fallback
+   or an optional storage permission hook. Give the engine only the broker
+   protocol and its own scratch/output access, not root filesystem access.
    Bound CPU, memory, process count, disk and execution time in that broker.
 5. Prove the boundary on the VPS with synthetic secrets: the documented
    `test/build-runner/linux-boundary.mjs` Linux job exercises namespace/UID,
@@ -234,7 +277,13 @@ Stop on any failed gate; do not improvise a privilege or network exception.
    Also run equivalent probes through the **actual hardened unit + broker**:
    the standalone sudo test does not prove that integration. Verify native
    subprocess network denial, no secret/state reads, no inherited groups/caps,
-   timeout cleanup, and no engine-UID fallback when the broker is unavailable.
+   timeout behavior, and no engine-UID fallback when the broker is unavailable.
+   With separate engine/build/outsider accounts, verify nested input reads and
+   output writes as the build UID, output reads as the engine, outsider denial,
+   and unchanged read-only dependencies. Check metadata and effective groups
+   through the actual unit; verify engine-owned directories `2770`, inputs
+   `0660`, and worker umask `0007`. Record leftover-process checks below rather
+   than claiming all descendant processes are automatically cleaned up.
 6. Populate config and named files privately, wire real composition/probes and
    prepare the existing Vercel baseline without publishing. Install the unit
    templates root-owned 0644 under `/etc/systemd/system`. Verify Node and
@@ -260,6 +309,28 @@ Stop on any failed gate; do not improvise a privilege or network exception.
    and log policy. Do not add a firewall rule, publish 9080, restart Docker or
    run `compose down`. Recheck artifacts and Hermes immediately; roll back on
    regression. Enable the engine unit after the checks below pass.
+
+## Accepted build isolation limits and operator checks
+
+PR #26's security review accepted these residual risks; this preparation does
+not remove them:
+
+- All builds share one build UID/GID and are **not serialized**. The shared
+  group excludes unrelated host accounts, but provides no isolation between
+  concurrent builds: they can access each other's group-accessible trees.
+- Hard-link protection relies on host `fs.protected_hardlinks=1`, checked in
+  step 4 before deployment and again after host/kernel configuration changes.
+  The application does not enforce that sysctl or reject every hard link.
+- Leftover build processes are not automatically killed after a build returns.
+  The runner's timeout process-group kill is not a guarantee that every escaped
+  descendant is gone. After a build/timeout, and before scratch cleanup,
+  restart or rollback, disable new effect requests and drain active builds;
+  inspect `ps -u landing-build -o pid,ppid,etimes,comm` on the host. Use command
+  names only, not arguments or environment. With no active builds, any listed
+  process is unexpected; map its PID to the reviewed broker's cgroup/job and
+  have the authorized operator terminate that job, then repeat the check.
+  Do not delete scratch or re-enable effects while leftovers remain; a service
+  restart alone does not prove an external broker's processes have stopped.
 
 ## Smoke checks and release evidence
 
@@ -320,6 +391,8 @@ reconcile in-flight intent IDs; never retry an `outcome_unknown` publication.
 Stop only `landing-engine-proxy.socket`, `landing-engine-proxy.service` and
 `landing-engine.service`. Preserve publisher fences/live sets, nonce replay
 state and bundle high-water; never roll them back with application code.
+Check for leftover build processes using the procedure above before cleanup
+or restart; stopping the engine does not establish that broker jobs exited.
 Take a consistent private state backup after stopping writers.
 
 For a compatible application rollback, atomically restore the recorded previous
@@ -417,6 +490,14 @@ shell scripts require it. JSON parsing and static loopback/empty-capability
 assertions passed. Caddy validation and all host/stand checks remain unrun.
 The registry snippet was checked against the home JSON schema: its only
 incompatibility is the explicitly requested `planned` state described above.
+
+Permission alignment verification (2026-12-11):
+`npm ci --ignore-scripts && npm run check && npm test` passed, 478 tests with
+zero failures/skips; the missing PostHog key warning is expected. JSON parsing
+and `git diff --check` passed. Dedicated account/group membership, `2770`/`0660`
+permissions, worker `0007` umask, host hard-link protection, leftover-process
+checks and the updated unit still require Linux/host verification; no host was
+accessed, and `systemd-analyze` is unavailable on this macOS machine.
 
 Configuration references:
 [systemd service hardening](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html),
