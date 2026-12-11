@@ -1,5 +1,5 @@
 import { reject, relativePath } from './profile-source.mjs';
-import { slug, profileClient, profileVersion, latestVersion, readProfileBundle } from './profile-bundle.mjs';
+import { slug, profileClientId, profileVersion, latestVersion, readProfileBundle } from './profile-bundle.mjs';
 import { sha256 } from './validate-profile.mjs';
 import { setImmediate } from 'node:timers/promises';
 
@@ -188,7 +188,7 @@ export class HubStorageProfileSource {
   }
 
   async latest(args) {
-    const clientPath = profileClient(args, this.#tenant), path = `${clientPath}/latest.json`;
+    const clientPath = `clients/${profileClientId(args, this.#tenant)}`, path = `${clientPath}/latest.json`;
     return this.#session(async (client, signal) => {
       const items = await this.#list(client, { path }, signal);
       if (!items.has(path)) reject('not_found', 'Profile not found');
@@ -197,7 +197,7 @@ export class HubStorageProfileSource {
   }
 
   async get(args) {
-    const clientPath = profileClient(args, this.#tenant);
+    const clientPath = `clients/${profileClientId(args, this.#tenant)}`;
     profileVersion(args);
     const directory = `${clientPath}/v${args.version}`, prefix = `${directory}/`;
     return this.#session(async (client, signal) => {

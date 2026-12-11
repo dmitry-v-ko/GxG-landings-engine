@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FixtureProfileSource } from '../../src/adapters/profile/fixture-profile-source.mjs';
+import { FixtureProfileSource } from './fixture-profile-source.mjs';
 import { fixture, request, manifest, put } from './support.mjs';
 
 const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`;
