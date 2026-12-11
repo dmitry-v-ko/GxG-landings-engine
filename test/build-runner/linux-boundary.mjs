@@ -20,20 +20,26 @@ test('[AC-30] separate Linux build UID reads and writes private inputs and the e
   await mkdir(join(root, 'src'), { mode: 0o700 });
   await writeFile(join(root, 'src/input.txt'), 'build input', { mode: 0o600 });
   await writeFile(join(engineState, 'secret'), 'synthetic-private-canary', { mode: 0o600 });
-  for (const path of [root, join(root, 'src'), join(root, 'src/input.txt'), engineState, join(engineState, 'secret')]) {
+  // CI's checkout is private to the runner account; provision the real helper locally.
+  for (const name of ['directory.mjs', 'process.mjs']) {
+    await copyFile(new URL(`../../src/build-runner/${name}`, import.meta.url), join(root, name));
+  }
+  for (const path of [root, join(root, 'src'), join(root, 'src/input.txt'), join(root, 'directory.mjs'),
+    join(root, 'process.mjs'), engineState, join(engineState, 'secret')]) {
     await chown(path, 65533, 65533);
   }
   const engine = code => execFileSync('/usr/bin/setpriv', ['--reuid=65533', '--regid=65533',
     '--groups=65534', '--no-new-privs', '--', process.execPath, '--input-type=module', '-e', code], { cwd: root, env: {} });
   // Preparation works as the unprivileged engine with only build-group membership.
-  await engine(`import { prepareBuildDirectory } from ${JSON.stringify(new URL('../../src/build-runner/directory.mjs', import.meta.url).href)};
+  await engine(`import { prepareBuildDirectory } from './directory.mjs';
     await prepareBuildDirectory(process.cwd(), { gid: 65534 });`);
   assert.equal((await stat(root)).uid, 65533);
   assert.equal((await stat(root)).gid, 65534);
   assert.equal((await stat(root)).mode & 0o7777, 0o2770);
 
   const runner = new BuildRunner({ sandbox: new LinuxSandbox({ uid: 65534, gid: 65534 }) });
-  const files = await runner.run({ command: process.execPath, cwd: root, outputDirectory: join(root, 'dist'), args: ['-e', `
+  // Exercise the kernel boundary without a preload from the inaccessible checkout.
+  const files = await runner.run({ command: '/usr/bin/env', cwd: root, outputDirectory: join(root, 'dist'), args: [process.execPath, '-e', `
     const fs = require('node:fs');
     const assert = require('node:assert/strict');
     assert.equal(process.getuid(), 65534);
