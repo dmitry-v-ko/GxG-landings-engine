@@ -44,9 +44,9 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-export function createLandingServer({ credentials, access, profileSource, catalogue, intentStore, publisher, readiness }) {
+export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, readiness }) {
   if (!credentials || !access || !profileSource || !catalogue || !intentStore || !publisher || !readiness?.backend || !readiness?.approval) throw new Error('All engine ports and readiness probes are required');
-  const ports = { profileSource, catalogue, intentStore, publisher };
+  const ports = { profileSource, catalogue, analytics, intentStore, publisher };
   const server = createServer(async (req, res) => {
     try {
       // Exact paths and verbs: aliases, queries, batches and unlisted methods fail closed.

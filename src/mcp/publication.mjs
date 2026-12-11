@@ -24,7 +24,7 @@ export async function propose(args, identity, binding, ports, signal) {
     } } });
 }
 
-async function buildFiles(args, snapshot, catalogue) {
+async function buildFiles(args, snapshot, catalogue, tracking) {
   const { profile } = snapshot;
   const paths = new Set();
   for (const font of Object.values(profile.tokens.font ?? {})) {
@@ -36,7 +36,7 @@ async function buildFiles(args, snapshot, catalogue) {
   const assets = { images: profile.images ?? [], logo: profile.logo, files: Object.fromEntries(await Promise.all([...paths].map(async path => [path, await snapshot.files(path)]))) };
   const files = {};
   for (const page of args.variants) {
-    const output = await catalogue.build({ page, tokens: profile.tokens, assets });
+    const output = await catalogue.build({ page, tokens: profile.tokens, assets, ...(tracking ? { tracking } : {}) });
     for (const [path, bytes] of Object.entries(output)) {
       if (path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) throw new CoreError('invalid_input', 'Invalid build path');
       const target = path === 'index.html' ? `h/${args.hypothesis.key}/${page.key}/index.html` : path;
@@ -59,7 +59,13 @@ export async function execute(body, claims, access, ports) {
   if (catalogue.catalogue_version !== catalogue_version) throw new CoreError('conflict', 'Catalogue version changed');
   const plan = preparePublication({ ...args, idempotency_key: claims.idk }, { identity, binding, connectionId: binding.connectionId, profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue });
   if (canonicalHash(plan.intent.canonical_args) !== canonicalHash(body.args)) throw new CoreError('conflict', 'Canonical arguments changed');
-  const files = await buildFiles(body.args, snapshot, ports.catalogue);
+  const tracking = ports.analytics && {
+    ...await ports.analytics.trackingConfig({ tenant: claims.ten, clientId: binding.clientId }),
+    client_id: binding.clientId, hypothesis_key: body.args.hypothesis.key,
+    intent_id: body.intent_id, build_id: canonicalHash(body.args),
+    ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
+  };
+  const files = await buildFiles(body.args, snapshot, ports.catalogue, tracking);
   await access.resolve(identity, body.args.client_ref, 'propose');
   await ports.intentStore.dispatch(body.execution_id, body.execution_token);
   try {

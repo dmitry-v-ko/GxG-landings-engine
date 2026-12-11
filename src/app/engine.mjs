@@ -1,0 +1,88 @@
+import { mkdir } from 'node:fs/promises';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BuildRunner, LinuxSandbox } from '../build-runner/index.mjs';
+import { AstroCatalogue } from '../adapters/catalogue/astro-catalogue.mjs';
+import { HubCredentials } from '../adapters/hub/credentials.mjs';
+import { FileReplayStore } from '../adapters/hub/replay-store.mjs';
+import { SignedBundle } from '../adapters/hub/bundle.mjs';
+import { HubAccess } from '../adapters/hub/access.mjs';
+import { ApprovalServiceClient } from '../adapters/hub/intent-store.mjs';
+import { HubStorageProfileSource } from '../adapters/profile/hub-storage-profile-source.mjs';
+import { VercelPublisher } from '../adapters/vercel/http.mjs';
+import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
+import { createLandingServer } from '../mcp/server.mjs';
+
+function namedValue(env, name) {
+  if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
+    throw new Error('Required named configuration value is missing');
+  return env[name];
+}
+
+// Transports implement the provisional Hub storage boundary; no local fallback.
+export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
+  if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
+  if (!storageTransport?.createMcpClient || !storageTransport?.readTicket || !storageTransport?.ready)
+    throw new Error('Hub storage transports and readiness probe are required');
+  if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
+  const clientIds = new Set();
+  for (const client of config.clients) {
+    // Publisher state is keyed by client ID; reject cross-tenant collisions.
+    if (clientIds.has(client.clientId)) throw new Error('Client IDs must be unique across tenants');
+    clientIds.add(client.clientId);
+  }
+  await mkdir(config.stateDirectory, { recursive: true, mode: 0o700 });
+  const bundle = new SignedBundle({ ...config.bundle,
+    highWaterPath: join(config.stateDirectory, 'bundle-high-water'),
+    trustedKeys: Object.fromEntries(Object.entries(config.bundle.trustedKeyNames).map(([kid, name]) => [kid, createPublicKey(namedValue(env, name))])),
+  });
+  const credentials = new HubCredentials({
+    gatewayToken: namedValue(env, config.gatewayTokenName),
+    hubJwksUrl: config.hubJwksUrl, executorJwksUrl: config.executorJwksUrl,
+    serviceRegistry: async () => (await bundle.current())?.platform,
+    replayStore: new FileReplayStore(join(config.stateDirectory, 'replay')), fetch: request,
+  });
+  const access = new HubAccess({ clients: config.clients, bundle });
+  const sources = new Map(config.storage.map(storage => [storage.tenant, new HubStorageProfileSource({
+    ...storage, config: { get HUB_AGENT_TOKEN() { return namedValue(env, storage.agentTokenName); } },
+    createMcpClient: storageTransport.createMcpClient, readTicket: storageTransport.readTicket,
+  })]));
+  const source = query => {
+    const value = sources.get(query.tenant);
+    if (!value) throw new Error('Tenant storage is not configured');
+    return value;
+  };
+  const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
+  const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
+    ...config.storage.map(s => s.agentTokenName), ...config.clients.map(c => c.vercelTokenName)].map(name => namedValue(env, name));
+  const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
+  const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
+    await storageTransport.prepareBuildDirectory?.(root, config.build);
+    await runner.run({ command: process.execPath,
+      args: [fileURLToPath(new URL('../adapters/catalogue/worker.mjs', import.meta.url)), root],
+      cwd: root, outputDirectory: join(root, 'dist') });
+  } });
+  const analytics = {
+    trackingConfig({ tenant, clientId }) {
+      const client = config.clients.find(c => c.tenant === tenant && c.clientId === clientId);
+      return new PostHogTracking({ clients: client ? { [clientId]: {
+        host: client.posthogHost, projectKey: namedValue(env, client.posthogProjectKeyName),
+      } } : {} }).trackingConfig({ clientId });
+    },
+  };
+  const intentStore = new ApprovalServiceClient({ baseUrl: config.approval.baseUrl,
+    privateKey: createPrivateKey(namedValue(env, config.approval.privateKeyName)), fetch: request });
+  const publisher = new VercelPublisher({ stateDirectory: join(config.stateDirectory, 'publisher'),
+    bindings: Object.fromEntries(config.clients.map(c => [c.clientId, {
+      baseUrl: c.baseUrl, projectId: c.projectId, orgId: c.orgId, tokenName: c.vercelTokenName,
+    }])), token: binding => namedValue(env, binding.tokenName), request,
+  });
+  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher,
+    readiness: { backend: storageTransport.ready, approval: async () => {
+      try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
+      catch { return false; }
+    } },
+  });
+  return { server, bundle, catalogue, analytics, publisher };
+}
