@@ -187,6 +187,7 @@ export async function stand(t) {
   }
   const request = (url, options) => fetch(mapUrl(url), options);
   const config = {
+    build: { uid: process.getuid(), gid: process.getgid() },
     stateDirectory: join(directory, 'state'), gatewayTokenName: 'HUB_GATEWAY_TOKEN',
     hubJwksUrl: 'https://hub.example.test/jwks/identity', executorJwksUrl: 'https://hub.example.test/jwks/executor',
     bundle: { bundlePath: join(directory, 'bundle.json'), signaturePath: join(directory, 'bundle.sig'), trustedKeyNames: { stand: 'HUB_BUNDLE_PUBLIC_KEY' } },

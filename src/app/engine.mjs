@@ -3,6 +3,7 @@ import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BuildRunner, LinuxSandbox } from '../build-runner/index.mjs';
+import { prepareBuildDirectory } from '../build-runner/directory.mjs';
 import { AstroCatalogue } from '../adapters/catalogue/astro-catalogue.mjs';
 import { HubCredentials } from '../adapters/hub/credentials.mjs';
 import { FileReplayStore } from '../adapters/hub/replay-store.mjs';
@@ -58,7 +59,7 @@ export async function createEngine({ config, env = process.env, storageTransport
     ...config.storage.map(s => s.agentTokenName), ...config.clients.map(c => c.vercelTokenName)].map(name => namedValue(env, name));
   const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
   const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
-    await storageTransport.prepareBuildDirectory?.(root, config.build);
+    await prepareBuildDirectory(root, config.build);
     await runner.run({ command: process.execPath,
       args: [fileURLToPath(new URL('../adapters/catalogue/worker.mjs', import.meta.url)), root],
       cwd: root, outputDirectory: join(root, 'dist') });

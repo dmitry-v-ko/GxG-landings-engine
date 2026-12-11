@@ -1,5 +1,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// Preserve engine access through the inherited build group, without world access.
+process.umask(0o007);
 // The isolated runner starts with an empty environment; Astro telemetry would otherwise try the network.
 process.env.ASTRO_TELEMETRY_DISABLED = '1';
 const { build } = await import('astro');

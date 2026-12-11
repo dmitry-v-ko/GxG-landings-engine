@@ -38,11 +38,21 @@ pass that port to `VercelPublisher.deploy` with the retained pinned inputs.
 `/usr/bin/unshare --net` and `/usr/bin/setpriv`, drops to a distinct non-root build
 UID/GID, clears supplementary groups/capabilities and sets no-new-privileges.
 Provision a read-only catalogue/dependency directory readable by that account,
-per-build scratch directories writable by it, and engine credentials/private
-publisher state readable only by the engine account. The build account must not
+and engine credentials/private publisher state readable only by the engine
+account. The build account must not
 be a member of engine groups. Set up the privileged namespace launcher in T11;
 the adapter never falls back to the engine account or a network-enabled process.
 Non-Linux platforms are explicitly refused before launching a command.
+
+The production engine prepares every Astro scratch tree itself before launching
+the sandbox: the engine keeps ownership, `config.build.gid` gets group access,
+directories are `2770` and input files are `0660`. Provision that dedicated group
+with only the engine and build accounts as members; the engine needs membership
+to change the scratch files' group and read the worker's output. Setgid directories
+and the Astro worker's `0007` umask keep new caches and `dist` files in that group
+with no access for other users. The `node_modules` link is left untouched, so its
+target must remain readable and non-writable by the build account. Permission
+setup errors fail the build before launch; no storage transport hook is needed.
 
 The Node network tripwire terminates on TCP, UDP, DNS or fetch attempts, including
 ones the catalogue catches. It is defense in depth, **not** an OS sandbox.
@@ -53,9 +63,12 @@ sudo only to create the namespace and drop to UID/GID 65534. The same main-threa
 and Worker socket probes reach a local server in the positive control, then both
 fail inside the real sandbox and the build fails. It also checks the separate
 UID, empty environment, different namespace and unreadable synthetic 0600 engine
-file. Run `node --test test/build-runner/linux-boundary.mjs` on macOS to exercise
-the same test's fail-closed branch; no test is skipped. T11 must still provision
-and verify namespace permissions and account access on `hermes-eu-01`.
+file. A second Linux test prepares inputs as an unprivileged engine, builds under
+a distinct UID/GID, reads `dist` as the engine and denies a third account access.
+Run `node --test test/build-runner/linux-boundary.mjs` on macOS to exercise
+the network test's fail-closed branch; the account-switching test is Linux-only.
+T11 must still provision and verify namespace permissions and account access
+on `hermes-eu-01`.
 
 ## Pinned dependency installation
 
