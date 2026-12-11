@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, chown, chmod, copyFile, readFile, readlink, rm, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
+import { execFileSync } from 'node:child_process';
 import { BuildRunner, LinuxSandbox } from "../../src/build-runner/index.mjs";
 import { runProcess } from "../../src/build-runner/process.mjs";
 
@@ -22,8 +23,8 @@ test('[AC-30] separate Linux build UID reads and writes private inputs and the e
   for (const path of [root, join(root, 'src'), join(root, 'src/input.txt'), engineState, join(engineState, 'secret')]) {
     await chown(path, 65533, 65533);
   }
-  const engine = code => runProcess({ command: '/usr/bin/setpriv', args: ['--reuid=65533', '--regid=65533',
-    '--groups=65534', '--no-new-privs', '--', process.execPath, '--input-type=module', '-e', code], cwd: root });
+  const engine = code => execFileSync('/usr/bin/setpriv', ['--reuid=65533', '--regid=65533',
+    '--groups=65534', '--no-new-privs', '--', process.execPath, '--input-type=module', '-e', code], { cwd: root, env: {} });
   // Preparation works as the unprivileged engine with only build-group membership.
   await engine(`import { prepareBuildDirectory } from ${JSON.stringify(new URL('../../src/build-runner/directory.mjs', import.meta.url).href)};
     await prepareBuildDirectory(process.cwd(), { gid: 65534 });`);
