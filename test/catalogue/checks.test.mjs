@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AstroCatalogue } from '../../src/adapters/catalogue/astro-catalogue.mjs';
@@ -12,16 +12,21 @@ const catalogue = new AstroCatalogue();
 const root = new URL('../../catalogue/', import.meta.url);
 const variantFile = new URL('src/sections/hero/variants/center/index.astro', root);
 
-test('catalogue list exposes the same schemas and manifests as page validation', () => {
+test('catalogue list exposes the same schemas and manifests as page validation', async () => {
   const list = catalogue.list();
+  const expected = await Promise.all((await readdir(new URL('src/sections/', root))).sort().map(async type => ({
+    type,
+    content_schema: JSON.parse(await readFile(new URL(`src/sections/${type}/schema.json`, root))),
+    variants: await Promise.all((await readdir(new URL(`src/sections/${type}/variants/`, root))).sort().map(async variant => JSON.parse(await readFile(new URL(`src/sections/${type}/variants/${variant}/manifest.json`, root))))),
+  })));
   assert.match(list.version, /^[a-f0-9]{64}$/);
-  assert.deepEqual(list.blocks.map(b => b.type).sort(), ['faq', 'hero', 'lead']);
+  assert.deepEqual(list.blocks, expected);
   assert.equal(list.layouts[0].id, 'landing');
   assert.equal(list.blocks.find(b => b.type === 'hero').variants[0].id, 'center');
   assert.equal(list.blocks.find(b => b.type === 'hero').content_schema.additionalProperties, false);
   catalogue.validatePage(fixture());
   list.blocks.length = 0;
-  assert.equal(catalogue.list().blocks.length, 3);
+  assert.deepEqual(catalogue.list().blocks, expected);
 });
 
 test('theme token vocabulary comes directly from client-profile v1', async () => {

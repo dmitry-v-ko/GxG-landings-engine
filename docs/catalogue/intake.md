@@ -119,7 +119,7 @@ requests, runs axe (no excluded rules) and document/element overflow checks at
 all three widths, and tests disclosures by keyboard before scanning open
 answers. It checks normal hero CTAs within the first 900-pixel viewport and no
 animation with either reduced-motion preference. It emits
-`builds/catalogue-gallery/browser-results.json`, 36 normal-copy screenshots in
+`builds/catalogue-gallery/browser-results.json`, normal-copy screenshots in
 `builds/catalogue-gallery/screenshots/`, and its JUnit report. CI should retain
 these artifacts on failure as well as success. The axe run is automated
 accessibility coverage, not a replacement for owner/assistive-technology review.
@@ -131,11 +131,12 @@ node catalogue/gallery/build.mjs
 python3 -m http.server 4173 --bind 127.0.0.1 --directory builds/catalogue-gallery
 ```
 
-Open `http://127.0.0.1:4173/`. The static index lists all six variants, provenance,
-review status, two normal previews and all 72 case links. Previews and the index
-contain no shipped JavaScript. Test themes are labelled `light`/`dark`, not
-claimed as the final ReVerse/Ember themes (T4). Fixture copy, locally drawn SVGs
-and the existing OFL-licensed Latin/Cyrillic test fonts are review assets only.
+Open `http://127.0.0.1:4173/`. The static index lists every production variant
+and quarantined candidate, provenance, review status, two normal previews and
+all case links. Previews and the index contain no shipped JavaScript. T4 uses
+the ReVerse v1 profile assets and token set plus Ember; see the
+[catalogue fill and theme review](fill.md) for the block mapping, defaults,
+current preview matrix and owner-review checklist.
 
 ## Three-source result
 

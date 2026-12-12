@@ -1,0 +1,80 @@
+{
+  "color": {
+    "background": "#fff8ef",
+    "surface": "#f5eadb",
+    "text": "#2b1b14",
+    "muted": "#635047",
+    "accent": "#9c3518",
+    "on_accent": "#ffffff",
+    "border": "#8a7163"
+  },
+  "font": {
+    "heading": {
+      "family": "Geist",
+      "files": [
+        {
+          "path": "fonts/geist/cyrillic.woff2",
+          "weight": 700,
+          "style": "normal"
+        },
+        {
+          "path": "fonts/geist/latin.woff2",
+          "weight": 700,
+          "style": "normal"
+        }
+      ],
+      "licence": {
+        "id": "OFL-1.1",
+        "path": "fonts/geist/OFL.txt"
+      }
+    },
+    "body": {
+      "family": "Geist",
+      "files": [
+        {
+          "path": "fonts/geist/cyrillic.woff2",
+          "weight": 400,
+          "style": "normal"
+        },
+        {
+          "path": "fonts/geist/latin.woff2",
+          "weight": 400,
+          "style": "normal"
+        }
+      ],
+      "licence": {
+        "id": "OFL-1.1",
+        "path": "fonts/geist/OFL.txt"
+      }
+    },
+    "mono": {
+      "family": "Geist Mono",
+      "files": [
+        {
+          "path": "fonts/geist-mono/cyrillic.woff2",
+          "weight": 400,
+          "style": "normal"
+        },
+        {
+          "path": "fonts/geist-mono/latin.woff2",
+          "weight": 400,
+          "style": "normal"
+        }
+      ],
+      "licence": {
+        "id": "OFL-1.1",
+        "path": "fonts/geist-mono/OFL.txt"
+      }
+    }
+  },
+  "radius": {
+    "sm": "4px",
+    "md": "8px",
+    "lg": "16px",
+    "button": "8px"
+  },
+  "effects": {
+    "glow": 0,
+    "grain": 0
+  }
+}

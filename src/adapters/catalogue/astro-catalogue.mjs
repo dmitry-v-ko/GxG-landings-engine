@@ -77,7 +77,7 @@ function catalogueData(files) {
   const hash = createHash('sha256');
   for (const [path, bytes] of Object.entries(files)) hash.update(path).update('\0').update(bytes).update('\0');
   hash.update(JSON.stringify(profileSchema.properties.tokens));
-  return { version: hash.digest('hex'), layouts: [{ id: 'landing', sections_required: ['hero', 'lead'], sections_optional: ['faq'] }], blocks };
+  return { version: hash.digest('hex'), layouts: [{ id: 'landing', sections_required: ['hero', 'lead'], sections_optional: blocks.map(block => block.type).filter(type => !['hero', 'lead'].includes(type)).sort() }], blocks };
 }
 
 async function checkSources(files) {

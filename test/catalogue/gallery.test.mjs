@@ -18,7 +18,7 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
     assert.match(index, /unclear.*review only/i);
     for (const entry of entries) {
       assert.ok(index.includes(entry.key));
-      for (const theme of ['light', 'dark']) for (const copy of ['short', 'normal', 'limit']) {
+      for (const theme of ['reverse', 'ember']) for (const copy of ['short', 'normal', 'limit']) {
         assert.ok(cases.some(c => c.key === entry.key && c.theme === theme && c.copy === copy), `${entry.key}/${theme}/${copy}`);
       }
     }

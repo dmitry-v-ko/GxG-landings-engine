@@ -1,0 +1,13 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Card from '../../../../primitives/Card.astro';
+const { content, media } = Astro.props;
+---
+<Section><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}<ul class="cards">{content.items.map(item => <li><Card><strong>{item.title}</strong><p>{item.description}</p></Card></li>)}</ul></Section>
+<style>
+p { color: var(--color-muted); }
+.cards { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: 0; margin-top: var(--space-lg); }
+li { display: block; width: var(--size-device); max-width: var(--layout-full); }
+strong { font-size: var(--text-heading); font-family: var(--font-heading); }
+</style>

@@ -1,0 +1,27 @@
+{
+  "id": "statement",
+  "type": "time",
+  "description": "A quiet centered pause with one promise",
+  "media_kinds": [],
+  "shown_fields": [
+    "title",
+    "description",
+    "accent"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/dfea60fa8525fed1972c65ed5eaf30a084366cfa/clients/reverse/landings/styles/design-c-1/template.html",
+    "date": "2026-12-11",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original GxG composition rebuilt from the project's legacy block; no third-party code or assets copied",
+    "strength": "A quiet centered pause with one promise",
+    "breakdown": "The legacy time purpose maps to time/statement; new composition uses existing primitives and token roles, with static native HTML."
+  }
+}

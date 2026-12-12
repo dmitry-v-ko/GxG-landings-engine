@@ -1,0 +1,29 @@
+{
+  "id": "split",
+  "type": "lead",
+  "description": "A clear invitation paired with a contained signup form",
+  "media_kinds": [],
+  "shown_fields": [
+    "title",
+    "description",
+    "button",
+    "email_label",
+    "consent"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/dfea60fa8525fed1972c65ed5eaf30a084366cfa/clients/reverse/landings/styles/design-c-1/template.html",
+    "date": "2026-12-11",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original GxG composition rebuilt from the project's legacy block; no third-party code or assets copied",
+    "strength": "A clear invitation paired with a contained signup form",
+    "breakdown": "The legacy closing purpose maps to lead/split; new composition uses existing primitives and token roles, with static native HTML."
+  }
+}
