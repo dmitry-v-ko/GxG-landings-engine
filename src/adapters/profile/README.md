@@ -1,14 +1,22 @@
 # Profile source
 
 `profile-source.mjs` defines the asynchronous `ProfileSource` contract and its
-four error codes. `FixtureProfileSource` reads a local fixture storage root bound
+four error codes. `test/profile/fixture-profile-source.mjs` reads a local fixture storage root bound
 to one explicit tenant; it never reads the legacy `CLIENT_PROFILES_DIR` or writes
 profiles. `HubStorageProfileSource` reads through an injected Hub MCP client and
 ticket-byte reader. Both adapters use `profile-bundle.mjs` for selectors, latest,
 manifest, schema, checksum, SVG, snapshot and immutability validation.
 
+Production uses only `HubStorageProfileSource`. Its `clients/<id>` keys name
+objects in the Hub storage space, never paths in the repository's legacy
+`clients/` directory. The shared bundle validator returns a validated client ID;
+each adapter owns its path construction. The local adapter lives under `test/`
+and cannot be imported by production code. The AC-21 scan follows production
+imports and worker URLs, rejects legacy paths and fixture dependencies, and
+checks that the Hub profile dependency graph has no filesystem access.
+
 ```js
-import { FixtureProfileSource } from './fixture-profile-source.mjs';
+import { FixtureProfileSource } from '../../../test/profile/fixture-profile-source.mjs';
 
 const source = new FixtureProfileSource({ root: '/absolute/storage', tenant: 't-pilot' });
 const client = { tenant: 't-pilot', clientId: 'reverse' };

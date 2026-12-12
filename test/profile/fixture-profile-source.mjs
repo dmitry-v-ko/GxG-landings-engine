@@ -1,10 +1,10 @@
 import { lstat, readdir, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ProfileSourceError, reject, relativePath } from './profile-source.mjs';
-import { slug, profileClient, profileVersion, latestVersion, readProfileBundle } from './profile-bundle.mjs';
+import { ProfileSourceError, reject, relativePath } from '../../src/adapters/profile/profile-source.mjs';
+import { slug, profileClientId, profileVersion, latestVersion, readProfileBundle } from '../../src/adapters/profile/profile-bundle.mjs';
 
-/** @implements {import('./profile-source.mjs').ProfileSource} */
+/** @implements {import('../../src/adapters/profile/profile-source.mjs').ProfileSource} */
 export class FixtureProfileSource {
   #root;
   #tenant;
@@ -66,12 +66,12 @@ export class FixtureProfileSource {
   }
 
   async latest(args) {
-    const client = profileClient(args, this.#tenant), root = await this.#rootPath();
+    const client = `clients/${profileClientId(args, this.#tenant)}`, root = await this.#rootPath();
     return latestVersion(await this.#read(root, `${client}/latest.json`, 'not_found'));
   }
 
   async get(args) {
-    const client = profileClient(args, this.#tenant);
+    const client = `clients/${profileClientId(args, this.#tenant)}`;
     profileVersion(args);
     const root = await this.#rootPath(), directory = `${client}/v${args.version}`;
     await this.#inspect(root, directory, true, 'not_found');

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { HubStorageProfileSource } from '../../src/adapters/profile/hub-storage-profile-source.mjs';
-import { FixtureProfileSource } from '../../src/adapters/profile/fixture-profile-source.mjs';
+import { FixtureProfileSource } from './fixture-profile-source.mjs';
 import { fixture, request, manifest, put, digest } from './support.mjs';
 import { fakeHub } from './fake-hub-storage.mjs';
 

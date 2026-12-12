@@ -5,12 +5,12 @@ import { validateSvg } from './validate-svg.mjs';
 export const slug = value => typeof value === 'string' && value.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value);
 const versionNumber = value => Number.isSafeInteger(value) && value >= 1;
 
-export function profileClient(args, configuredTenant) {
+export function profileClientId(args, configuredTenant) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) reject('invalid_input', 'A profile selector is required');
   const { tenant, clientId } = args;
   if (!slug(tenant) || !slug(clientId)) reject('invalid_input', 'Invalid profile tenant or client id');
   if (tenant !== configuredTenant) reject('not_found', 'Profile not found');
-  return `clients/${clientId}`;
+  return clientId;
 }
 
 export function profileVersion(args) {

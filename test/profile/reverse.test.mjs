@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { FixtureProfileSource } from '../../src/adapters/profile/fixture-profile-source.mjs';
+import { FixtureProfileSource } from './fixture-profile-source.mjs';
 
 test('[AC-29] committed ReVerse v1 remains immutable under its approved bundle pin', async () => {
   const source = new FixtureProfileSource({ root: fileURLToPath(new URL('../fixtures/profiles/', import.meta.url)), tenant: 't-pilot' });

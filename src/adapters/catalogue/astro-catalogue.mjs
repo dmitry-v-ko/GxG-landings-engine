@@ -11,7 +11,7 @@ import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/them
 import { checkPage } from '../../../catalogue/checks/page.mjs';
 import { checkVariant, checkCss } from '../../../catalogue/checks/variant.mjs';
 import { runAstroBuild } from './runner.mjs';
-import { assertTracking } from '../../analytics.mjs';
+import { assertCatalogueTracking } from '../posthog/assert-tracking.mjs';
 import { trackingAttributes, trackingScript, trackingPath, isTrackingScript, EU_HOST, configuredSecretValues, assertNoSecrets } from '../posthog/tracking.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../../../catalogue/', import.meta.url));
@@ -275,7 +275,7 @@ export class AstroCatalogue {
       for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));
       assertNoSecrets(files, secrets);
       checkHtml(files, { posthogHost: input.tracking.host ?? EU_HOST, tracking: true });
-      await assertTracking(Object.entries(files).filter(([path]) => /\.html$/i.test(path)).map(([path, bytes]) => ({ path, html: bytes.toString() })), { tracking: { ...input.tracking, page } });
+      assertCatalogueTracking(Object.entries(files).filter(([path]) => /\.html$/i.test(path)).map(([path, bytes]) => ({ path, html: bytes.toString() })), { ...input.tracking, page });
       return files;
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, rm, cp, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FixtureProfileSource } from '../../src/adapters/profile/fixture-profile-source.mjs';
+import { FixtureProfileSource } from './fixture-profile-source.mjs';
 import { fixture, request, manifest, put } from './support.mjs';
 
 const source = root => new FixtureProfileSource({ root, tenant: 't-pilot' });
