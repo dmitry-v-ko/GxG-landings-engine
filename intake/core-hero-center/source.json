@@ -1,0 +1,54 @@
+{
+  "id": "core-hero-center",
+  "target": {
+    "type": "hero",
+    "variant": "center"
+  },
+  "source": {
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/d8c1c84c7d8ef46bcfbe2bb182977d01dbecbc2e/catalogue/src/sections/hero/variants/center/index.astro",
+    "date": "2026-12-10",
+    "author": "GxG",
+    "licence_status": "rebuilt",
+    "licence": "Original composition; no third-party code or imagery",
+    "strength": "Minimal contract fixture for stage 1",
+    "breakdown": "Content follows the type schema; composition uses catalogue primitives; color, typography and shape use token roles; interaction is native HTML."
+  },
+  "upstream": {
+    "name": "GxG catalogue T2",
+    "repository": "https://github.com/dmitry-v-ko/GxG-landings-engine",
+    "commit": "d8c1c84c7d8ef46bcfbe2bb182977d01dbecbc2e",
+    "path": "catalogue/src/sections/hero/variants/center/index.astro",
+    "licence_url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/d8c1c84c7d8ef46bcfbe2bb182977d01dbecbc2e/catalogue/src/sections/hero/variants/center/index.astro",
+    "inspection": "Original project code at the T2 implementation commit; no third-party source or assets. The source itself is the original-work evidence, not an external licence grant."
+  },
+  "breakdown": {
+    "content": "Unchanged hero content schema.",
+    "composition": "Centered copy with optional wide media and lead CTA",
+    "tokens": "All styling uses the existing catalogue and profile token roles.",
+    "decoration": "Existing catalogue primitives only.",
+    "behavior": "Native HTML; no variant script."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title",
+      "Cta",
+      "Media"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": false,
+    "notes": "Retrospective intake of the existing T2 baseline; visual composition unchanged."
+  },
+  "effort": {
+    "manual_minutes": 0,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "T3 only records existing provenance; historical T2 conversion time was not measured."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Baseline is included in the T3 gallery for owner review; this card does not claim visual acceptance."
+  }
+}

@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
+import { buildGallery } from '../../catalogue/gallery/build.mjs';
+
+const output = fileURLToPath(new URL('../../builds/catalogue-gallery/', import.meta.url));
+const widths = [375, 768, 1280];
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280', { timeout: 900_000 }, async t => {
+  const { cases } = await buildGallery({ output });
+  const server = createServer(async (request, response) => {
+    try {
+      const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+      const file = resolve(output, '.' + (path.endsWith('/') ? path + 'index.html' : path));
+      if (!file.startsWith(resolve(output) + sep)) { response.writeHead(403).end(); return; }
+      const bytes = await readFile(file);
+      response.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream' }).end(bytes);
+    } catch { response.writeHead(404).end(); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  const results = [];
+  try {
+    browser = await chromium.launch();
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort('blockedbyclient'));
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('requestfailed', request => errors.push(`Failed request: ${request.url()}`));
+    page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`); });
+    await mkdir(join(output, 'screenshots'), { recursive: true });
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await t.test(`gallery index at ${width}`, async () => {
+        await page.goto(origin, { waitUntil: 'networkidle' });
+        assert.equal(await page.locator('h1').innerText(), 'Catalogue review gallery');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const axe = await new AxeBuilder({ page }).analyze();
+        assert.deepEqual(axe.violations, []);
+      });
+      for (const sample of cases) await t.test(`${sample.key} ${sample.theme} ${sample.copy} ${sample.optional ? 'full' : 'required'} at ${width}`, async () => {
+        errors.length = 0;
+        await page.goto(`${origin}/${sample.path}`, { waitUntil: 'load' });
+        await page.evaluate(() => document.fonts.ready);
+        const summary = page.locator('summary').first();
+        if (await summary.count()) {
+          await summary.focus();
+          await page.keyboard.press('Space');
+          assert.equal(await page.locator('details').first().getAttribute('open'), '');
+          await page.evaluate(() => document.querySelectorAll('details').forEach(element => { element.open = true; }));
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'horizontal document overflow');
+        const overflowing = await page.evaluate(() => [...document.querySelectorAll('main *')].filter(element => {
+          const rect = element.getBoundingClientRect();
+          return rect.width && (rect.right > innerWidth + 1 || rect.left < -1);
+        }).map(element => element.tagName));
+        assert.deepEqual(overflowing, [], 'element extends outside viewport');
+        const axe = await new AxeBuilder({ page }).analyze();
+        assert.deepEqual(axe.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })), []);
+        assert.equal(await page.locator('script').count(), 0, 'static preview must not ship script');
+        assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'reduced motion must be static');
+        if (sample.key.startsWith('hero/') && sample.copy === 'normal' && sample.optional) {
+          await page.evaluate(() => scrollTo(0, 0));
+          const box = await page.locator('[data-cta="lead"]').first().boundingBox();
+          assert.ok(box.y >= 0 && box.y + box.height <= 900, 'normal hero CTA must be visible before the device');
+          await page.screenshot({ path: join(output, 'screenshots', `${sample.id}-${width}.png`), fullPage: true });
+        } else if (sample.copy === 'normal' && sample.optional) await page.screenshot({ path: join(output, 'screenshots', `${sample.id}-${width}.png`), fullPage: true });
+        assert.deepEqual(errors, []);
+        results.push({ id: sample.id, width, axeViolations: 0, horizontalOverflow: false, reducedMotion: 'reduce' });
+      });
+    }
+    // The components deliberately have no motion in either user preference.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const sample of cases.filter(c => c.copy === 'normal' && c.optional)) {
+      await page.goto(`${origin}/${sample.path}`);
+      assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    }
+    await writeFile(join(output, 'browser-results.json'), JSON.stringify({ widths, previewChecks: results.length, results }, null, 2));
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

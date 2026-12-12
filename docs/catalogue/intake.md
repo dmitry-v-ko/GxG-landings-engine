@@ -1,0 +1,155 @@
+# Section intake and review
+
+This is stage 3 of the [catalogue migration plan](../CATALOG-MIGRATION-PLAN.md).
+The [T2 contract](../../catalogue/README.md) still owns primitives, content
+schemas, tokens and the production variant gate. Intake is a manual semantic
+reconstruction, not a source-code converter.
+
+## One procedure
+
+1. **Card.** Create `intake/<id>/source.json` using
+   [`source.schema.json`](../../intake/source.schema.json). Inspect the source
+   and its licence at the same full Git commit. Record the exact component path,
+   author, inspection date, licence evidence and what makes the composition
+   useful. Read upstream over the network only during inspection. Do not install
+   its packages, execute its code, or fetch it during a build. Do not copy its
+   prose, images, icons, fonts or source into our implementation.
+2. **Breakdown.** Map five concerns separately: content to an existing type;
+   composition to a new variant; color/font/spacing to existing token roles;
+   decoration to existing primitives; behavior to native HTML. State anything
+   intentionally not carried over. A missing field must not silently disappear
+   from a page: `shown_fields` must accurately declare what the variant renders.
+3. **Rebuild.** Compose our primitives in
+   `catalogue/src/sections/<type>/variants/<variant>/index.astro`. Its
+   `manifest.json` contains the card's `source` object **exactly**: the scanner
+   rejects drift. It also declares options, media kinds and shown fields used
+   by page validation and the gallery. Keep an unresolved candidate's component
+   and manifest under its `intake/<id>/` directory instead. Its imports use the
+   normal variant-relative primitive paths; only the review builder places it
+   at that path in a temporary project.
+4. **Checks.** Run the intake scan, recursive unit/build tests, legacy check and
+   browser matrix below. Every component, including quarantined candidates,
+   passes T2's unmodified `checkVariant`: no scripts, directives (`set:*`
+   included), foreign imports, arbitrary CSS values or external requests.
+   Browser previews validate against the same type schema and manifest, use
+   checked themes and local assets, and pass the static HTML output gate.
+5. **Gallery and owner review.** Inspect every variant in both fixture themes
+   at 375, 768 and 1280 pixels, with short, normal and schema-limit copy and
+   optional fields present/absent. Check CTA position, native disclosure
+   keyboard interaction, typography, media and composition in addition to axe.
+   Set `review.status` to `accepted` or `returned` only after an owner decision;
+   record the decision in `review.notes`. Technical checks are not visual
+   acceptance. T3's new cards remain `pending` for the PR/owner review.
+
+**Stop point before T4:** record actual effort and whether any source forced a
+primitive or type-schema change. If reconstruction repeatedly requires either,
+stop catalogue filling and revisit the contract. Do not weaken a check or add
+one-off primitive/schema fields just to admit a sample.
+
+## Card registry
+
+Scope: one card per production variant or quarantined section candidate.
+Theme-only references and unrelated inspiration do not belong here. The three
+existing T2 variants have retrospective cards; their rendering did not change.
+All production variants must have exactly one matching card. Cards, manifests
+and implementation are committed together and scanned before review/merge.
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `target` | Directory id and unique `{type, variant}` destination |
+| `source` | T2-compatible URL, date, author, `licence_status`, licence, strength, breakdown summary; mirrored verbatim in the manifest |
+| `upstream` | Name, repository URL, full 40-character commit, component path, pinned licence URL and inspection evidence |
+| `breakdown` | Five explicit strings: `content`, `composition`, `tokens`, `decoration`, `behavior` |
+| `implementation` | Used primitive names, whether primitive/schema changes occurred, notes; this reconstruction procedure requires `copied_code` and `copied_assets` to be false |
+| `effort` | Hands-on reconstruction minutes, human-editing minutes, `timed` or `estimate`, and measurement limitations; shared tooling is excluded |
+| `review` | `pending`, `accepted` or `returned`, plus owner-review notes |
+
+Valid example: [`fulldev-hero/source.json`](../../intake/fulldev-hero/source.json)
+names a component and MIT licence at the same full commit, maps its five concerns
+and matches `hero/showcase`'s manifest. Invalid example: changing that card's
+commit to `main`, removing its licence evidence, or changing its source author
+without updating the manifest fails the scan.
+
+Statuses are about provenance, not technical/visual acceptance:
+
+- `allowed`: an identified, pinned source with a licence that permits the use;
+  this procedure still rebuilds rather than importing source code.
+- `rebuilt`: an independently reconstructed composition, with no upstream code
+  or assets. Keep the original source's licence and commit for attribution and
+  review; the two identified T3 samples use this status.
+- `unclear`: source or permission cannot be verified. Nullable upstream fields
+  are explicit unknowns, never invented commit ids. A source URL may point to
+  the internal record of the finding, but the inspection notes must say that
+  it is **not** the upstream source. The card and component stay in quarantine.
+
+The production adapter remains fail-closed: it accepts only `allowed` and
+`rebuilt` manifest sources. Merely copying the Kairo candidate into production
+fails before the build starts, as a regression test demonstrates. The intake
+scan also blocks an `unclear` card even if its manifest claims another status.
+The separate gallery builder admits quarantine only to its temporary review
+project without changing the licence status. Its output is **never** a
+production build configuration and must not be deployed as a landing bundle.
+
+## Reproduce locally and in CI
+
+Use Node 22.23.4 or newer, matching the Astro requirement. Install dependencies
+from the lockfile; browser installation is explicit, not an npm lifecycle hook:
+
+```sh
+npm ci --ignore-scripts
+node intake/scan.mjs
+node --test --test-reporter=junit --test-reporter-destination=junit.xml 'test/**/*.test.mjs'
+npm run check
+fleet-trace --criteria intent/landing-tool/criteria.md --junit junit.xml
+node node_modules/playwright/cli.js install chromium
+mkdir -p builds
+node --test --test-reporter=junit --test-reporter-destination=builds/catalogue-browser.xml test/catalogue/browser.spec.mjs
+```
+
+On Linux CI install Chromium's OS libraries in the image or use the pinned CLI's
+`install --with-deps chromium` during job setup. No `npx` or unpinned package is
+needed. `npm ci --ignore-scripts` does not install a browser. The browser spec
+is intentionally separate from `*.test.mjs` so the unit/build suite works on a
+machine without browser binaries; it is mandatory as a second CI job/step for
+catalogue changes. CI wiring is outside T3's allowed paths; the commands above
+are the required job contract, not a claim that a workflow was changed here.
+
+The browser job builds the gallery, serves it on loopback, blocks non-loopback
+requests, runs axe (no excluded rules) and document/element overflow checks at
+all three widths, and tests disclosures by keyboard before scanning open
+answers. It checks normal hero CTAs within the first 900-pixel viewport and no
+animation with either reduced-motion preference. It emits
+`builds/catalogue-gallery/browser-results.json`, 36 normal-copy screenshots in
+`builds/catalogue-gallery/screenshots/`, and its JUnit report. CI should retain
+these artifacts on failure as well as success. The axe run is automated
+accessibility coverage, not a replacement for owner/assistive-technology review.
+
+To build/view the gallery without a browser test:
+
+```sh
+node catalogue/gallery/build.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory builds/catalogue-gallery
+```
+
+Open `http://127.0.0.1:4173/`. The static index lists all six variants, provenance,
+review status, two normal previews and all 72 case links. Previews and the index
+contain no shipped JavaScript. Test themes are labelled `light`/`dark`, not
+claimed as the final ReVerse/Ember themes (T4). Fixture copy, locally drawn SVGs
+and the existing OFL-licensed Latin/Cyrillic test fonts are review assets only.
+
+## Three-source result
+
+| Source | Variant | Licence / status | Hands-on effort | Primitive/type-schema change |
+| --- | --- | --- | --- | --- |
+| [fulldotdev/ui hero-1](../../intake/fulldev-hero/source.json) | `hero/showcase` | MIT / `rebuilt` | 12 min estimated agent reconstruction; 0 human editing | Neither |
+| [Kairo (unidentified)](../../intake/kairo-device/source.json) | `hero/device`, review only | Unconfirmed / `unclear` | 6 min estimated search/reconstruction; 0 human editing | Neither |
+| [shadcn/ui React Accordion](../../intake/shadcn-accordion/source.json) | `faq/dividers` | MIT / `rebuilt` | 8 min estimated agent reconstruction; 0 human editing | Neither |
+
+Kairo is a documented exception approved by the coordinator: one search found
+several unrelated namesakes, with no evidence identifying the plain-CSS source
+from the earlier spike. Only its written device-hero composition was rebuilt.
+Consequently this PR demonstrates the full procedure and the rejection path;
+it does **not** claim three identified/licensed upstream sources. The original
+Kairo URL, commit and licence still need resolution before promotion. The React
+sample was selected from the plan's shadcn source family with coordinator
+approval. No upstream code/assets or new production dependency was imported.

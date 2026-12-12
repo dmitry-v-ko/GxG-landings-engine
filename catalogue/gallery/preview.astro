@@ -1,0 +1,25 @@
+---
+import samples from '../gallery-data.json';
+import '../styles/base.css';
+const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
+export function getStaticPaths() {
+  return samples.map(sample => ({ params: { sample: sample.id }, props: { sample } }));
+}
+const { sample } = Astro.props;
+---
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{sample.title}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href={sample.themeUrl} />
+  </head>
+  <body>
+    <main>{sample.sections.map(section => {
+      const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
+      return <Component content={section.content} options={section.options} media={section.media} />;
+    })}</main>
+  </body>
+</html>

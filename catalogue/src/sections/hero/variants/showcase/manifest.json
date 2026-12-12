@@ -1,0 +1,31 @@
+{
+  "id": "showcase",
+  "type": "hero",
+  "description": "Centered CTA-first hero with a framed, full-width product view",
+  "media_kinds": [
+    "wide",
+    "square"
+  ],
+  "shown_fields": [
+    "title",
+    "description",
+    "buttons",
+    "media"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 1,
+  "source": {
+    "url": "https://github.com/fulldotdev/ui/blob/1b3dd6abbe2514732fa475ddf87f688294a958f9/src/components/blocks/hero-1.astro",
+    "date": "2026-12-10",
+    "author": "Fulldev, Sil Veltman",
+    "licence_status": "rebuilt",
+    "licence": "MIT",
+    "strength": "Centered CTA-first hero with a framed, full-width product view",
+    "breakdown": "title/description/buttons/image map to existing hero fields; optional upstream badge is deliberately omitted, not added to the schema. Centered narrow copy and wrapping actions sit above a wide framed media region. Upstream Tailwind values become existing text, space, color and radius roles. Card and Media provide the frame; no source images or custom decoration. Cta links to the existing lead section; no hydration or animation."
+  }
+}

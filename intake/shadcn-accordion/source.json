@@ -1,0 +1,52 @@
+{
+  "id": "shadcn-accordion",
+  "target": {
+    "type": "faq",
+    "variant": "dividers"
+  },
+  "source": {
+    "url": "https://github.com/shadcn-ui/ui/blob/c666d3cf934de461faf5ebfb24717cf06ab3bbd5/apps/v4/registry/new-york-v4/ui/accordion.tsx",
+    "date": "2026-12-10",
+    "author": "shadcn",
+    "licence_status": "rebuilt",
+    "licence": "MIT",
+    "strength": "Quiet FAQ disclosures separated by token-colored rules",
+    "breakdown": "Accordion trigger and panel map to the existing FAQ question and answer strings. A narrow disclosure list uses separators instead of the baseline card-per-item treatment. Text, borders, spacing and weight use existing catalogue roles. Native disclosure marker replaces the upstream Lucide chevron; no icon is copied. Native details/summary replaces React/Radix state. Multiple items may remain open; animated single-open behavior is deliberately not ported."
+  },
+  "upstream": {
+    "name": "shadcn/ui",
+    "repository": "https://github.com/shadcn-ui/ui",
+    "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+    "path": "apps/v4/registry/new-york-v4/ui/accordion.tsx",
+    "licence_url": "https://github.com/shadcn-ui/ui/blob/c666d3cf934de461faf5ebfb24717cf06ab3bbd5/LICENSE.md",
+    "inspection": "Inspected the React accordion implementation, its demo, and MIT LICENSE.md via the GitHub contents API at this commit; no React/Radix source, dependencies or demo copy is copied."
+  },
+  "breakdown": {
+    "content": "Accordion trigger and panel map to the existing FAQ question and answer strings.",
+    "composition": "A narrow disclosure list uses separators instead of the baseline card-per-item treatment.",
+    "tokens": "Text, borders, spacing and weight use existing catalogue roles.",
+    "decoration": "Native disclosure marker replaces the upstream Lucide chevron; no icon is copied.",
+    "behavior": "Native details/summary replaces React/Radix state. Multiple items may remain open; animated single-open behavior is deliberately not ported."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": false,
+    "notes": "Semantic reconstruction only. No upstream component, dependency, copy, image, icon or font enters the build."
+  },
+  "effort": {
+    "manual_minutes": 8,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "Estimated hands-on agent effort for source inspection, mapping and reconstruction; shared gallery/check tooling excluded. No human editing was required."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Technical checks precede owner acceptance in the generated gallery."
+  }
+}
