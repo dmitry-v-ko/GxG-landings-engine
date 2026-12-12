@@ -30,6 +30,18 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
       const html = await readFile(join(output, sample.path), 'utf8');
       const elements = nodes(parse(html));
       assert.equal(elements.filter(n => n.tagName === 'h1').length, 1);
+      if (sample.composed) {
+        const video = elements.find(n => n.tagName === 'video');
+        assert.ok(video);
+        for (const name of ['autoplay', 'muted', 'loop', 'playsinline', 'controls', 'poster']) assert.ok(video.attrs.some(a => a.name === name));
+        const classes = name => elements.filter(n => n.attrs?.some(a => a.name === 'class' && a.value.split(' ').includes(name)));
+        assert.equal(classes('product-preview').length, 4);
+        assert.equal(classes('device-pair').length, 1);
+        assert.equal(classes('photo-scene').length, 1);
+        assert.equal(classes('faq-answer').length, 4);
+        assert.equal(classes('footer-columns').length, 1);
+      }
+
       assert.equal(elements.filter(n => n.tagName === 'script').length, 0);
       assert.ok(!html.includes('https://'), 'previews must not fetch source code or assets');
       assert.equal(elements.filter(n => n.tagName === 'form').length, sample.composed || sample.key.startsWith('lead/') ? 1 : 0, 'forms belong only to lead previews or the page ending');

@@ -57,6 +57,15 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
           });
           assert.deepEqual(broken, [], 'every composed-page image must load');
           assert.equal(await page.locator('form').count(), 1, 'one lead form at the end');
+          assert.equal(await page.locator('.film video').isVisible(), false, 'reduced motion shows the still poster');
+          assert.equal(await page.locator('.film-poster').isVisible(), true);
+          assert.equal(await page.locator('.device-pair .device').count(), 2);
+          assert.equal(await page.locator('.product-preview').count(), 4);
+          assert.equal(await page.locator('.photo-scene img').count(), 1);
+          await page.locator('input[name="consent"]').check();
+          assert.equal(await page.locator('input[name="consent"]').isChecked(), true);
+          await page.locator('input[name="consent"]').uncheck();
+
         }
         const summary = page.locator('summary').first();
         if (await summary.count()) {
@@ -90,7 +99,13 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
     for (const sample of cases.filter(c => c.copy === 'normal' && c.optional)) {
       await page.goto(`${origin}/${sample.path}`);
       const properties = await page.evaluate(() => document.getAnimations().flatMap(animation => animation.effect.getKeyframes().flatMap(frame => Object.keys(frame).filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)))));
-      if (sample.composed) assert.ok(properties.length > 0, 'composed page must actually reveal on scroll under normal motion');
+      if (sample.composed) {
+        assert.ok(properties.length > 0, 'composed page must actually reveal on scroll under normal motion');
+        await page.waitForFunction(() => document.querySelector('.film video').readyState >= 2);
+        assert.deepEqual(await page.locator('.film video').evaluate(video => ({ muted: video.muted, paused: video.paused, visible: getComputedStyle(video).display !== 'none' })), { muted: true, paused: false, visible: true });
+        await page.evaluate(() => scrollTo(0, 1200));
+        assert.equal(await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().top), 0, 'header stays visible while scrolling');
+      }
       assert.ok(properties.every(property => ['opacity', 'transform'].includes(property)), 'normal motion only animates opacity or transform');
     }
     await page.setViewportSize({ width: 390, height: 844 });

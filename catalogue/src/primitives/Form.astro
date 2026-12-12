@@ -3,7 +3,7 @@ const { button, emailLabel, consent } = Astro.props;
 ---
 <form action="/api/subscribe" method="post" data-lead-form>
   <label class="email-label">{emailLabel ?? 'Email'}<input name="email" type="email" autocomplete="email" required /></label>
-  <label class="consent"><input name="consent" type="checkbox" value="true" required />{consent ?? 'I agree to be contacted about this product.'}</label>
+  <label class="consent"><input name="consent" type="checkbox" value="true" required /><span class="checkbox-mark" aria-hidden="true"></span>{consent ?? 'I agree to be contacted about this product.'}</label>
   <button type="submit" data-cta="submit">{button}<span aria-hidden="true"> →</span></button>
 </form>
 <style>

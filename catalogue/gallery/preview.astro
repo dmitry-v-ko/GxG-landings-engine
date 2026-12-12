@@ -3,6 +3,7 @@ import samples from '../gallery-data.json';
 import '../styles/base.css';
 import '../styles/scenes.css';
 import Header from '../layouts/Header.astro';
+import Footer from '../layouts/Footer.astro';
 const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
 export function getStaticPaths() {
   return samples.map(sample => ({ params: { sample: sample.id }, props: { sample } }));
@@ -25,6 +26,6 @@ const sections = sample.composed ? sample.sections : sample.sections.filter(sect
       const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
       return <Component content={section.content} options={section.options} media={section.media} />;
     })}</main>
-    {sample.composed && <footer class="site-footer">re:verse · Live by your own rules.</footer>}
+    {sample.composed && <Footer logo={sample.logo} footer={sample.footer} />}
   </body>
 </html>

@@ -57,6 +57,10 @@ export function sampleSection(block, manifest, copy, optional) {
   if (optional && block.type === 'how') content.media = { image: 'connected-screens' };
   if (optional && block.type === 'intent') content.media = { image: 'restaurant-expenses' };
   if (optional && block.type === 'control') content.media = { image: 'spending-insight' };
+  if (optional && block.type === 'features' && manifest.id === 'cards') for (const item of content.items) item.preview = { label: 'UPCOMING · пример', value: 'Ближайший платёж · 120 €', primary: 'Подтвердить', secondary: 'Изменить' };
+  if (optional && block.type === 'intent') content.media.companion = 'hero-phone';
+  if (optional && block.type === 'control') Object.assign(content.media, { scene: 'team', scene_caption: 'THE RE:VERSE TEAM', caption: 'Подтверждение остаётся у вас' });
+  if (optional && block.type === 'lead') content.signature = 're:verse. Live by your own rules.';
   const options = {};
   if (optional) for (const [name, schema] of Object.entries(manifest.options.properties)) {
     if (!schema.enum) throw new Error(`Gallery needs examples for ${block.type}/${manifest.id} option ${name}`);

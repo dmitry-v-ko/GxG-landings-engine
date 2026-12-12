@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { scanIntake } from '../../intake/scan.mjs';
 import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
+import { resolveSectionMedia } from '../media.mjs';
 import { checkPage } from '../checks/page.mjs';
 import { checkTheme, themeCss } from '../checks/theme.mjs';
 import { checkVariant } from '../checks/variant.mjs';
@@ -44,17 +45,11 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
     const page = { locale: 'ru', seo: { title: entry.key, description: 'Catalogue review fixture' }, sections };
     checkPage({ page, assets }, blocks);
     const id = `${entry.card.id}-${theme}-${copy}-${optional ? 'full' : 'required'}`;
-    cases.push({ id, key: entry.key, theme, copy, optional, production: entry.production, path: `${id}/index.html`, title: `${entry.key} · ${theme} · ${copy}`, themeUrl: `/themes/${theme}.css`, sections: sections.map(s => {
-      const media = s.content.media && assets.images.find(i => i.id === s.content.media.image);
-      return { ...s, media: media ? { ...media, src: `/assets/${media.path}` } : null };
-    }) });
+    cases.push({ id, key: entry.key, theme, copy, optional, production: entry.production, path: `${id}/index.html`, title: `${entry.key} · ${theme} · ${copy}`, themeUrl: `/themes/${theme}.css`, sections: sections.map(s => ({ ...s, media: resolveSectionMedia(s, assets, '/assets') })) });
   }
   const page = JSON.parse(await readFile(new URL('../examples/reverse.json', import.meta.url)));
   checkPage({ page, assets }, blocks);
-  cases.push({ id: 'reverse', key: 'reverse/page', theme: 'reverse', copy: 'normal', optional: true, composed: true, production: true, path: 'reverse/index.html', title: page.seo.title, themeUrl: '/themes/reverse.css', logo: { src: `/assets/${assets.logo.primary}`, alt: assets.logo.alt }, sections: page.sections.map(section => {
-    const media = section.content.media && assets.images.find(image => image.id === section.content.media.image);
-    return { ...section, options: section.options ?? {}, media: media ? { ...media, src: `/assets/${media.path}` } : null };
-  }) });
+  cases.push({ id: 'reverse', key: 'reverse/page', theme: 'reverse', copy: 'normal', optional: true, composed: true, production: true, path: 'reverse/index.html', title: page.seo.title, themeUrl: '/themes/reverse.css', footer: page.footer, logo: { src: `/assets/${assets.logo.primary}`, alt: assets.logo.alt }, sections: page.sections.map(section => ({ ...section, options: section.options ?? {}, media: resolveSectionMedia(section, assets, '/assets') })) });
   const temporary = await realpath(await mkdtemp(join(tmpdir(), 'catalogue-gallery-')));
   try {
     await cp(join(repo, 'catalogue/src'), join(temporary, 'src'), { recursive: true });

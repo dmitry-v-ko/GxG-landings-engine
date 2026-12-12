@@ -40,18 +40,23 @@ from revrs.ai and no new third-party asset is introduced.
 | Example slot | Profile id / local asset | Existing rights record |
 | --- | --- | --- |
 | Header | logo/reverse.png (original asset00.png) | Inherited ReVerse brand asset |
-| Hero photograph | phone-in-hand / images/asset04.jpg | Inherited ReVerse published asset, used by design C |
+| Hero film | brand-film / images/asset10.mp4 | Inherited ReVerse published asset, included in design C profile |
+| Hero poster | night-landscape / images/asset02.jpg | Same |
 | Time scene | night-landscape / images/asset02.jpg | Same |
 | How photograph | connected-screens / images/asset06.jpg | Same |
-| Intent screen | restaurant-expenses / images/asset05.jpg | Same |
+| Intent screen pair | hero-phone / images/asset01.jpg and restaurant-expenses / images/asset05.jpg | Same |
 | Control screen | spending-insight / images/asset03.jpg | Same |
+| Middle photo scene | team / images/asset09.jpg | Same |
 | Closing photograph | open-landscape / images/asset08.jpg | Same |
 | Gallery device screen | hero-phone / images/asset01.jpg | Same |
 | Geist / Geist Mono | fonts/geist, fonts/geist-mono | SIL OFL-1.1; local OFL.txt beside each family |
 
-The example deliberately uses still photos, one of the requested media
-options, with no autoplay/video dependency. Existing video support remains
-native, controls-based and user-initiated. The Kairo device candidate remains
+The hero uses the existing brand film with muted autoplay, loop, playsinline,
+a local poster and native playback/audio controls. Reduced-motion CSS hides
+the moving film and shows the poster; the browser may still download/play the
+hidden video because this script-free catalogue cannot pause it through a
+media-query listener. Other media slots retain user-initiated native video.
+The mono chip identifies the native audio controls; it is not a scripted toggle. The Kairo device candidate remains
 `unclear`, quarantined and rejected by the production adapter.
 
 ## Bounded stylesheet contract extension
@@ -62,8 +67,12 @@ Approved by the coordinator for the scene/typography/motion requirements:
 paths and paths containing `../` get no exception. All other stylesheets and
 all variant/primitive styles use the unchanged `checkCss` in `variant.mjs`.
 The sole out-of-scope file authorized for this change is
-`src/adapters/catalogue/astro-catalogue.mjs`: only its stylesheet checker
-import and dispatch changed.
+`src/adapters/catalogue/astro-catalogue.mjs`: its stylesheet checker import/dispatch and its section-media resolver call
+changed with coordinator approval. `catalogue/media.mjs` owns the resolver;
+closed section schemas and `catalogue/checks/page.mjs` validate optional
+poster, companion and scene IDs and their media kinds. Only emitted local
+asset URLs are returned. Unknown IDs, wrong kinds, raw URLs and traversal
+are rejected; no variant checker was changed.
 
 The core file allows positioning, responsive layout, gradients/masks,
 balanced unhyphenated headings, and a view-timeline reveal. Its property and
@@ -89,6 +98,17 @@ only. This contract extension is subject to the separate security review.
 `node --test test/catalogue/browser.spec.mjs` are the checks. AC-40 tests cover
 the stylesheet boundary and reject external/executable CSS and unsafe motion.
 The comparison artifacts (reference left, ours right) are local under
-`/Users/dk1/orca/workspaces/GxG-landings-engine/design-c-catalogue-2026-12-12/round-1/`.
+`/Users/dk1/orca/workspaces/GxG-landings-engine/design-c-catalogue-2026-12-12/round-2/`.
 The asset/network report in that folder records actual loaded media at 1440
 and 390 px. Visual acceptance remains with the independent critic and owner.
+
+
+Round 2 also adds a sticky full-width translucent header (without backdrop
+blur, which is outside the approved CSS contract), bounded product preview
+content on feature cards, paired intent devices, a wide control photo scene,
+open divider FAQ answers and a shared footer with closed page-level content.
+Preview action pills are illustrative product UI, labelled as examples, not
+working banking controls. The final native form remains the only form; its
+checkbox preserves keyboard interaction and visible focus. The contact address is the public hello@revrs.ai shown on the live reference
+(checked 2026-12-12). Footer copy is plain text so no external-link exception is needed. The two-line hero uses
+a shorter title within the same content schema and a wider shared column.

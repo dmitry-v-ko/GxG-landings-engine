@@ -11,6 +11,7 @@ const pageValidator = ajv.compile({
   properties: {
     key: slug, layout: { const: 'landing' }, theme: slug,
     locale: { type: 'string', pattern: '^[a-z]{2}(-[A-Z]{2})?$' },
+    footer: { type: 'object', additionalProperties: false, required: ['contact', 'copyright', 'columns'], properties: { contact: text(120), copyright: text(160), columns: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: text(80), text: text(600) } } } } },
     seo: { type: 'object', additionalProperties: false, required: ['title', 'description'], properties: { title: text(200), description: text(500) } },
     sections: { type: 'array', minItems: 2, maxItems: 20, items: {
       type: 'object', additionalProperties: false, required: ['type', 'variant', 'content'],
@@ -36,6 +37,13 @@ export function checkPage({ page, assets = {} }, blocks) {
       const media = assets.images?.find(image => image.id === section.content.media.image);
       if (!media) invalid(`${field}/content/media/image`, 'unknown profile image id');
       if (!variant.media_kinds.includes(media.kind)) invalid(`${field}/content/media/kind`, `variant does not accept ${media.kind}`);
+      for (const [key, kinds] of Object.entries({ poster: ['wide', 'square'], companion: ['screen'], scene: ['wide'] })) {
+        const id = section.content.media[key];
+        if (!id) continue;
+        const image = assets.images?.find(image => image.id === id);
+        if (!image) invalid(`${field}/content/media/${key}`, 'unknown profile image id');
+        if (!kinds.includes(image.kind)) invalid(`${field}/content/media/${key}`, `invalid ${key} media kind`);
+      }
     }
     headings += variant.h1_count;
   }

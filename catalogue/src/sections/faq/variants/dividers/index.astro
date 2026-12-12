@@ -6,7 +6,7 @@ const { content } = Astro.props;
 <Section id="faq">
   <div class="copy">
     <Title eyebrow={content.eyebrow} text={content.title} level="2" />
-    <div class="questions">{content.items.map(item => <details><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div>
+    <div class="questions">{content.items.map(item => <div class="faq-answer"><strong>{item.question}</strong><p>{item.answer}</p></div>)}</div>
   </div>
 </Section>
 <style>

@@ -12,7 +12,8 @@
     "email_label",
     "consent",
     "eyebrow",
-    "media"
+    "media",
+    "signature"
   ],
   "options": {
     "type": "object",

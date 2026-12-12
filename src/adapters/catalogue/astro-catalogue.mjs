@@ -8,6 +8,7 @@ import { parse } from 'parse5';
 import { parse as parseCss, walk as walkCss } from 'css-tree';
 import { ajv, invalid, validate, profileSchema } from '../../../catalogue/checks/schema.mjs';
 import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/theme.mjs';
+import { resolveSectionMedia } from '../../../catalogue/media.mjs';
 import { checkPage } from '../../../catalogue/checks/page.mjs';
 import { checkVariant } from '../../../catalogue/checks/variant.mjs';
 import { checkStylesheet } from '../../../catalogue/checks/stylesheet.mjs';
@@ -264,10 +265,7 @@ export class AstroCatalogue {
       await writeFile(join(temporary, 'public', base, 'theme.css'), themeCss(tokens, base));
       await mkdir(join(temporary, 'public/_tracking'), { recursive: true });
       await writeFile(join(temporary, 'public', trackingPath), trackingScript);
-      const sections = page.sections.map(section => {
-        const media = section.content.media && assets.images.find(image => image.id === section.content.media.image);
-        return { ...section, media: media ? { ...media, src: `${base}/${media.path}` } : null };
-      });
+      const sections = page.sections.map(section => ({ ...section, media: resolveSectionMedia(section, assets, base) }));
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
       await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
       await this.runBuild({ root: temporary });

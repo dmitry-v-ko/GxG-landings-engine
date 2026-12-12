@@ -37,6 +37,38 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "preview": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "value",
+              "primary",
+              "secondary"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "primary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "secondary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            }
           }
         }
       }

@@ -11,7 +11,7 @@ const { content, options, media } = Astro.props;
     {content.description && <p>{content.description}</p>}
     {content.buttons && <div class="actions" data-align={options.align}>{content.buttons.map(button => <Cta label={button.label} />)}</div>}
   </div>
-  {media && <div class="scene-media"><Media media={media} /></div>}
+  {media && <div class="scene-media"><Media media={media} cinematic /></div>}
 </Section>
 <style>
   .copy { max-width: var(--size-copy); margin-inline: auto; text-align: center; }
