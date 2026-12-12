@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stand } from '../fixtures/e2e/stand.mjs';
+
+async function waitFor(check, timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error('Timed out waiting for the stand');
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+test('local stand rehearsal of manual AC-22: an auto-approved agent publishes two variants with no human action', async t => {
+  const s = await stand(t);
+  const { status, body } = await s.call(s.input);
+  assert.equal(status, 200, JSON.stringify(body));
+  const result = body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+  assert.ok(result.intent_id);
+  assert.deepEqual(result.planned_urls, {
+    a: `https://reverse.example.test/h/${s.input.hypothesis.key}/a/`,
+    b: `https://reverse.example.test/h/${s.input.hypothesis.key}/b/`,
+  });
+  assert.equal(s.deployedFiles.size, 0, 'propose must not deploy');
+
+  const final = await waitFor(async () => {
+    const effect = await (await s.request(`https://approval.example.test/effects/status?intent_id=${result.intent_id}`)).json();
+    return ['succeeded', 'failed', 'outcome_unknown'].includes(effect.status) && effect;
+  });
+  assert.deepEqual(s.failures, []);
+  assert.equal(final.status, 'succeeded');
+  assert.ok(s.sandbox.launches >= 1, 'the build ran through the build runner');
+
+  for (const [key, url] of Object.entries(result.planned_urls)) {
+    const response = await s.request(url);
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    assert.match(html, /analytics-consent/);
+    assert.ok(html.includes(s.input.hypothesis.key));
+    if (key === 'b') assert.ok(html.includes('Планируйте расходы с ReVerse'));
+    for (const secret of [s.env.VERCEL_TOKEN, s.env.HUB_AGENT_TOKEN, s.env.HUB_GATEWAY_TOKEN]) assert.ok(!html.includes(secret));
+  }
+});
+
+test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends landing_view with hypothesis and variant', async t => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); } catch { return t.skip('playwright is not installed'); }
+  const s = await stand(t);
+  const { body } = await s.call(s.input);
+  const result = body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+  await waitFor(async () => (await (await s.request(`https://approval.example.test/effects/status?intent_id=${result.intent_id}`)).json()).status === 'succeeded');
+
+  let browser;
+  try { browser = await chromium.launch(); } catch { return t.skip('no Chromium binary for this playwright version'); }
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const external = [];
+  await page.route('**/*', async route => {
+    const url = route.request().url();
+    let mapped;
+    try { mapped = s.mapUrl(url); } catch { external.push(url); return route.abort(); }
+    const request = route.request();
+    const response = await fetch(mapped, { method: request.method(), headers: request.headers(), body: request.postDataBuffer() ?? undefined });
+    return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+  });
+  await page.goto(result.planned_urls.b);
+  assert.equal(s.captures.length, 0, 'nothing is sent before consent');
+  await page.click('[data-analytics-choice="yes"]');
+  const view = await waitFor(() => s.captures.flatMap(c => Array.isArray(c) ? c : c.batch ?? [c]).find(e => e.event === 'landing_view'), 15000);
+  assert.equal(view.properties.hypothesis_key, s.input.hypothesis.key);
+  assert.equal(view.properties.variant, 'b');
+  assert.equal(view.properties.intent_id, result.intent_id);
+  assert.deepEqual(external, []);
+});

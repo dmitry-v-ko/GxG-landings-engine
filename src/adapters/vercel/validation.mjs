@@ -1,3 +1,5 @@
+import { trackingPath } from "../posthog/tracking.mjs";
+
 export class PublisherError extends Error {
   constructor(code, message, outcome = "failed_before_effect") {
     super(message);
@@ -12,7 +14,9 @@ export const unknown = () => new PublisherError("outcome_unknown", "Publication 
 
 export function tracked(html) {
   const page = html.replace(/<!--[\s\S]*?-->/g, "");
-  return /<script\b[^>]*\bsrc=["']\/landing\.js["'][^>]*>/i.test(page)
+  // Legacy builds load /landing.js; catalogue builds load the content-addressed tracking script.
+  const scripts = [...page.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(match => match[1]);
+  return scripts.some(src => src === "/landing.js" || src === trackingPath)
     && /\bdata-posthog-key=["'][^"']+["']/i.test(page)
     && /\bdata-posthog-host=["']https:\/\/eu\.i\.posthog\.com["']/i.test(page)
     && /\bclass=["'][^"']*\banalytics-consent\b[^"']*["']/i.test(page);
