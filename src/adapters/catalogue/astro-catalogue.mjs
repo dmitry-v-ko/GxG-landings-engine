@@ -9,7 +9,8 @@ import { parse as parseCss, walk as walkCss } from 'css-tree';
 import { ajv, invalid, validate, profileSchema } from '../../../catalogue/checks/schema.mjs';
 import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/theme.mjs';
 import { checkPage } from '../../../catalogue/checks/page.mjs';
-import { checkVariant, checkCss } from '../../../catalogue/checks/variant.mjs';
+import { checkVariant } from '../../../catalogue/checks/variant.mjs';
+import { checkStylesheet } from '../../../catalogue/checks/stylesheet.mjs';
 import { runAstroBuild } from './runner.mjs';
 import { assertCatalogueTracking } from '../posthog/assert-tracking.mjs';
 import { trackingAttributes, trackingScript, trackingPath, isTrackingScript, EU_HOST, configuredSecretValues, assertNoSecrets } from '../posthog/tracking.mjs';
@@ -88,7 +89,7 @@ async function checkSources(files) {
       await checkVariant({ source: bytes.toString(), id: `${parts[2]}/${parts[4]}`, filename: path });
     } else if (path.startsWith('src/primitives/') && path.endsWith('.astro')) {
       await checkVariant({ source: bytes.toString(), id: path, filename: path, primitive: true });
-    } else if (path.endsWith('.css')) checkCss(bytes.toString(), path);
+    } else if (path.endsWith('.css')) checkStylesheet(bytes.toString(), path);
   }
 }
 

@@ -50,6 +50,14 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
         errors.length = 0;
         await page.goto(`${origin}/${sample.path}`, { waitUntil: 'load' });
         await page.evaluate(() => document.fonts.ready);
+        if (sample.composed) {
+          const broken = await page.locator('img').evaluateAll(async images => {
+            await Promise.all(images.map(image => { image.loading = 'eager'; return image.decode().catch(() => {}); }));
+            return images.filter(image => !image.complete || !image.naturalWidth).map(image => image.src);
+          });
+          assert.deepEqual(broken, [], 'every composed-page image must load');
+          assert.equal(await page.locator('form').count(), 1, 'one lead form at the end');
+        }
         const summary = page.locator('summary').first();
         if (await summary.count()) {
           await summary.focus();
@@ -77,12 +85,29 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
         results.push({ id: sample.id, width, axeViolations: 0, horizontalOverflow: false, reducedMotion: 'reduce' });
       });
     }
-    // The components deliberately have no motion in either user preference.
+    // Card 40 adds only opacity/transform reveals; reduced motion remains static above.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     for (const sample of cases.filter(c => c.copy === 'normal' && c.optional)) {
       await page.goto(`${origin}/${sample.path}`);
-      assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+      const properties = await page.evaluate(() => document.getAnimations().flatMap(animation => animation.effect.getKeyframes().flatMap(frame => Object.keys(frame).filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)))));
+      if (sample.composed) assert.ok(properties.length > 0, 'composed page must actually reveal on scroll under normal motion');
+      assert.ok(properties.every(property => ['opacity', 'transform'].includes(property)), 'normal motion only animates opacity or transform');
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${origin}/reverse/`);
+    await page.evaluate(() => document.fonts.ready);
+    const longWords = await page.locator('h1').evaluate(heading => {
+      heading.textContent = 'Самостоятельность и прогнозирование';
+      const text = heading.firstChild;
+      let start = 0;
+      const linesPerWord = heading.textContent.split(' ').map(word => {
+        const range = document.createRange(); range.setStart(text, start); range.setEnd(text, start + word.length);
+        start += word.length + 1; return range.getClientRects().length;
+      });
+      return { linesPerWord, overflow: heading.scrollWidth > heading.clientWidth, hyphens: getComputedStyle(heading).hyphens };
+    });
+    assert.deepEqual(longWords, { linesPerWord: [1, 1, 1], overflow: false, hyphens: 'none' }, 'long Russian words stay whole at 390px');
     await writeFile(join(output, 'browser-results.json'), JSON.stringify({ widths, previewChecks: results.length, results }, null, 2));
   } finally {
     await browser?.close();

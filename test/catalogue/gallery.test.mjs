@@ -16,6 +16,10 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
     const index = await readFile(join(output, 'index.html'), 'utf8');
     assert.match(index, /Kairo \(unidentified\)/);
     assert.match(index, /unclear.*review only/i);
+    const composed = cases.find(sample => sample.composed);
+    assert.equal(composed.path, 'reverse/index.html');
+    assert.deepEqual(composed.sections.map(section => section.type), ['hero', 'time', 'how', 'intent', 'features', 'control', 'faq', 'lead']);
+    assert.equal(composed.sections.filter(section => section.type === 'lead').length, 1);
     for (const entry of entries) {
       assert.ok(index.includes(entry.key));
       for (const theme of ['reverse', 'ember']) for (const copy of ['short', 'normal', 'limit']) {
@@ -28,6 +32,7 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
       assert.equal(elements.filter(n => n.tagName === 'h1').length, 1);
       assert.equal(elements.filter(n => n.tagName === 'script').length, 0);
       assert.ok(!html.includes('https://'), 'previews must not fetch source code or assets');
+      assert.equal(elements.filter(n => n.tagName === 'form').length, sample.composed || sample.key.startsWith('lead/') ? 1 : 0, 'forms belong only to lead previews or the page ending');
     }
     await writeFile(join(output, 'stale-preview.html'), 'Old candidate');
     await buildGallery({ output });

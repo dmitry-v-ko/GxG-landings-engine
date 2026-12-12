@@ -3,9 +3,9 @@ import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
 const { content } = Astro.props;
 ---
-<Section>
+<Section id="faq">
   <div class="copy">
-    <Title text={content.title} level="2" />
+    <Title eyebrow={content.eyebrow} text={content.title} level="2" />
     <div class="questions">{content.items.map(item => <details><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div>
   </div>
 </Section>

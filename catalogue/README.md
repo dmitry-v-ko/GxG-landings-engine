@@ -1,5 +1,10 @@
 # Astro catalogue core
 
+The assembled [Design C / ReVerse example](../docs/catalogue/design-c.md) is
+available at `/reverse/` after the gallery build. Shared scene styling is
+checked separately from the unchanged variant CSS contract; the note records
+the approved boundary, media provenance and local review commands.
+
 Stage 1 of [the catalogue plan](../docs/CATALOG-MIGRATION-PLAN.md), exposed by
 [`AstroCatalogue`](../src/adapters/catalogue/astro-catalogue.mjs). This is the
 static rendering adapter; profile storage, tracking, publishing and the OS build

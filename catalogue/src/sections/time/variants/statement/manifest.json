@@ -2,11 +2,15 @@
   "id": "statement",
   "type": "time",
   "description": "A quiet centered pause with one promise",
-  "media_kinds": [],
+  "media_kinds": [
+    "wide"
+  ],
   "shown_fields": [
     "title",
     "description",
-    "accent"
+    "accent",
+    "eyebrow",
+    "media"
   ],
   "options": {
     "type": "object",

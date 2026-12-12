@@ -2,13 +2,17 @@
   "id": "form",
   "type": "lead",
   "description": "Email and consent form",
-  "media_kinds": [],
+  "media_kinds": [
+    "wide"
+  ],
   "shown_fields": [
     "title",
     "description",
     "button",
     "email_label",
-    "consent"
+    "consent",
+    "eyebrow",
+    "media"
   ],
   "options": {
     "type": "object",

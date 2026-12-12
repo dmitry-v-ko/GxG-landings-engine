@@ -7,7 +7,8 @@ import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-ca
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
 import { checkPage } from '../checks/page.mjs';
 import { checkTheme, themeCss } from '../checks/theme.mjs';
-import { checkCss, checkVariant } from '../checks/variant.mjs';
+import { checkVariant } from '../checks/variant.mjs';
+import { checkStylesheet } from '../checks/stylesheet.mjs';
 import { galleryThemes, sampleSection } from './samples.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -48,6 +49,12 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
       return { ...s, media: media ? { ...media, src: `/assets/${media.path}` } : null };
     }) });
   }
+  const page = JSON.parse(await readFile(new URL('../examples/reverse.json', import.meta.url)));
+  checkPage({ page, assets }, blocks);
+  cases.push({ id: 'reverse', key: 'reverse/page', theme: 'reverse', copy: 'normal', optional: true, composed: true, production: true, path: 'reverse/index.html', title: page.seo.title, themeUrl: '/themes/reverse.css', logo: { src: `/assets/${assets.logo.primary}`, alt: assets.logo.alt }, sections: page.sections.map(section => {
+    const media = section.content.media && assets.images.find(image => image.id === section.content.media.image);
+    return { ...section, options: section.options ?? {}, media: media ? { ...media, src: `/assets/${media.path}` } : null };
+  }) });
   const temporary = await realpath(await mkdtemp(join(tmpdir(), 'catalogue-gallery-')));
   try {
     await cp(join(repo, 'catalogue/src'), join(temporary, 'src'), { recursive: true });
@@ -56,7 +63,7 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
       if (!path.endsWith('.astro')) throw new Error(`Unexpected primitive ${path}`);
       await checkVariant({ source: await readFile(join(temporary, 'src/primitives', path), 'utf8'), id: path, primitive: true });
     }
-    for (const path of await readdir(join(temporary, 'src/styles'))) checkCss(await readFile(join(temporary, 'src/styles', path), 'utf8'), path);
+    for (const path of await readdir(join(temporary, 'src/styles'))) checkStylesheet(await readFile(join(temporary, 'src/styles', path), 'utf8'), `src/styles/${path}`);
     for (const entry of entries.filter(e => !e.production)) {
       await write(temporary, `src/sections/${entry.manifest.type}/variants/${entry.manifest.id}/index.astro`, await readFile(entry.component));
     }
@@ -80,7 +87,7 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
         return `<h3>${escape(theme)} theme</h3><iframe title="${escape(entry.key)} ${theme} normal preview" src="/${normal.path}" loading="lazy" sandbox="allow-same-origin"></iframe><ul>${previews.filter(c => c.theme === theme).map(c => `<li><a href="/${c.path}">${c.copy} text · ${c.optional ? 'all fields' : 'required fields'}</a></li>`).join('')}</ul>`;
       }).join('')}</section>`;
     }).join('');
-    const index = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Catalogue review gallery</title><style>body{margin:0 auto;padding:1rem;max-width:80rem;font:1rem/1.6 system-ui;color:#161616;background:#fff;overflow-wrap:anywhere}section{border-top:1px solid #767676;padding-block:2rem}iframe{display:block;width:100%;height:40rem;box-sizing:border-box;border:1px solid #767676}a{color:#1544bb}a:focus-visible,summary:focus-visible{outline:2px solid #1544bb;outline-offset:2px}summary{cursor:pointer}</style></head><body><main><h1>Catalogue review gallery</h1><p>All ${entries.length} variants, generated from their manifests. Review fixtures, not client content. Check at 375, 768 and 1280 pixels; ReVerse uses the pinned v1 profile tokens; Ember is the alternate token set.</p><p>Quarantined candidates stay outside the production catalogue. This gallery must never be deployed as a landing build.</p>${cards}</main></body></html>`;
+    const index = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Catalogue review gallery</title><style>body{margin:0 auto;padding:1rem;max-width:80rem;font:1rem/1.6 system-ui;color:#161616;background:#fff;overflow-wrap:anywhere}section{border-top:1px solid #767676;padding-block:2rem}iframe{display:block;width:100%;height:40rem;box-sizing:border-box;border:1px solid #767676}a{color:#1544bb}a:focus-visible,summary:focus-visible{outline:2px solid #1544bb;outline-offset:2px}summary{cursor:pointer}</style></head><body><main><h1>Catalogue review gallery</h1><p><a href="/reverse/">Open the assembled ReVerse landing — Design C</a></p><p>All ${entries.length} variants, generated from their manifests. Review fixtures, not client content. Check at 375, 768 and 1280 pixels; ReVerse uses the pinned v1 profile tokens; Ember is the alternate token set.</p><p>Quarantined candidates stay outside the production catalogue. This gallery must never be deployed as a landing build.</p>${cards}</main></body></html>`;
     await write(temporary, 'dist/index.html', index);
     await write(temporary, 'dist/cases.json', JSON.stringify(cases, null, 2));
     // The ownership check above permits replacement without retaining removed candidates.
