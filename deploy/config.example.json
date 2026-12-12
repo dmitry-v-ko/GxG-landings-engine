@@ -1,0 +1,50 @@
+{
+  "status": "planned-composition-contract",
+  "listen": { "host": "127.0.0.1", "port": 9080 },
+  "publicOrigin": "https://landing-engine.example.invalid",
+  "stateDirectory": "/var/lib/landing-engine",
+  "hub": {
+    "audience": "landing-engine",
+    "principal": "agent:t-pilot:landing-engine",
+    "gatewayTokenFile": "/etc/landing-engine/secrets/HUB_GATEWAY_TOKEN",
+    "servicePrivateKeyFile": "/etc/landing-engine/secrets/HUB_SERVICE_PRIVATE_KEY",
+    "agentTokenFile": "/etc/landing-engine/secrets/HUB_AGENT_TOKEN",
+    "hubJwksUrl": "https://hub.example.invalid/HUB_JWKS_URL",
+    "executorJwksUrl": "https://hub.example.invalid/EXECUTOR_JWKS_URL",
+    "approvalBaseUrl": "https://approval.example.invalid",
+    "contextForgeUrl": "https://contextforge.example.invalid/mcp",
+    "bundlePath": "/etc/landing-engine/hub/bundle.json",
+    "signaturePath": "/etc/landing-engine/hub/bundle.sig",
+    "trustedBundleKeysFile": "/etc/landing-engine/hub/trusted-keys.json",
+    "highWaterPath": "/var/lib/landing-engine/bundle-high-water.json",
+    "replayDirectory": "/var/lib/landing-engine/replay"
+  },
+  "build": {
+    "backend": "pending-reviewed-privileged-broker",
+    "uid": "REPLACE_WITH_LANDING_BUILD_UID",
+    "gid": "REPLACE_WITH_LANDING_BUILD_GID",
+    "unshare": "/usr/bin/unshare",
+    "setpriv": "/usr/bin/setpriv",
+    "timeoutMs": 120000,
+    "scratchRoot": "/var/lib/landing-engine-builds"
+  },
+  "clients": [
+    {
+      "tenant": "t-pilot",
+      "clientId": "reverse",
+      "connectionId": "landing-pilot",
+      "displayName": "ReVerse",
+      "baseUrl": "https://reverse-existing-domain.example.invalid",
+      "vercel": {
+        "projectName": "reverse-landing",
+        "orgId": "REPLACE_WITH_REVERSE_VERCEL_ORG_ID",
+        "projectId": "REPLACE_WITH_REVERSE_VERCEL_PROJECT_ID",
+        "tokenFile": "/etc/landing-engine/secrets/reverse/VERCEL_TOKEN"
+      },
+      "posthog": {
+        "host": "https://eu.i.posthog.com",
+        "projectKeyFile": "/etc/landing-engine/secrets/reverse/POSTHOG_PROJECT_KEY"
+      }
+    }
+  ]
+}

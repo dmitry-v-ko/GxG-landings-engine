@@ -1,0 +1,58 @@
+[Unit]
+Description=Landing engine (planned; production composition required)
+Wants=network-online.target
+After=network-online.target
+# Deliberately absent in this preparation PR. See the runbook's release gates.
+ConditionPathExists=/opt/landing-engine/current/deploy/serve.mjs
+ConditionPathExists=/etc/landing-engine/production-approved
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=landing-engine
+Group=landing-engine
+SupplementaryGroups=landing-build
+WorkingDirectory=/opt/landing-engine/current
+ExecStart=/usr/bin/node /opt/landing-engine/current/deploy/serve.mjs /etc/landing-engine/config.json
+Environment=NODE_ENV=production
+Environment=TMPDIR=/var/lib/landing-engine-builds
+UMask=0077
+StateDirectory=landing-engine
+StateDirectoryMode=0700
+RuntimeDirectory=landing-engine
+RuntimeDirectoryMode=0700
+ReadWritePaths=/var/lib/landing-engine /run/landing-engine /var/lib/landing-engine-builds
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+# The engine must chmod build directories to 2770; NoNewPrivileges stays enabled.
+RestrictSUIDSGID=no
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+LimitCORE=0
+TasksMax=128
+MemoryMax=1G
+CPUQuota=200%
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=190s
+# Until the composition has tested redaction, do not emit credential-bearing errors.
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target
