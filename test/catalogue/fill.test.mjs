@@ -19,6 +19,7 @@ function reverseInput() {
     tokens: structuredClone(profile.tokens),
     assets: { images: profile.images, logo: profile.logo, files: Object.fromEntries([...paths].map(path => [path, readFileSync(new URL(path, profileRoot))])) },
     page: fixture().page,
+    tracking: fixture().tracking,
   };
 }
 
@@ -40,7 +41,7 @@ test('[AC-10] pinned ReVerse profile emits every token and only byte-identical p
   input.tokens = reverse;
   input.page.sections[0].content.media.image = 'night-landscape';
   const files = await new AstroCatalogue().build(input);
-  checkHtml(files);
+  checkHtml(files, { posthogHost: input.tracking.host, tracking: true });
   const css = Object.entries(files).find(([path]) => path.endsWith('/theme.css'))[1].toString();
   for (const [group, values] of Object.entries(profile.tokens)) for (const [role, value] of Object.entries(values)) {
     assert.ok(css.includes(`--${group}-${role.replaceAll('_', '-')}:${group === 'font' ? JSON.stringify(value.family) : value};`), `${group}/${role}`);
