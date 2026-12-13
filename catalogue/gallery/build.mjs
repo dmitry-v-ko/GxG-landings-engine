@@ -21,7 +21,7 @@ async function write(root, path, bytes) {
   await writeFile(join(root, path), bytes);
 }
 
-export async function buildGallery({ output = join(repo, 'builds/catalogue-gallery') } = {}) {
+export async function buildGallery({ output = join(repo, 'builds/catalogue-gallery'), root: sourceRoot = repo } = {}) {
   try {
     const info = await lstat(output);
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Output is not a gallery output directory');
@@ -30,8 +30,8 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
       if (marker !== outputMarker) throw new Error('Output is not a gallery output directory; choose an empty directory');
     }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const entries = await scanIntake();
-  const productionBlocks = new AstroCatalogue().list().blocks;
+  const entries = await scanIntake({ root: sourceRoot });
+  const productionBlocks = new AstroCatalogue({ root: join(sourceRoot, 'catalogue') }).list().blocks;
   const blocks = structuredClone(productionBlocks);
   // Admission to this separate review build never changes a candidate's licence status.
   for (const entry of entries.filter(e => !e.production)) blocks.find(b => b.type === entry.manifest.type).variants.push(entry.manifest);
@@ -48,7 +48,7 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
     const id = `${entry.card.id}-${theme}-${copy}-${optional ? 'full' : 'required'}`;
     cases.push({ id, key: entry.key, theme, copy, optional, production: entry.production, path: `${id}/index.html`, title: `${entry.key} · ${theme} · ${copy}`, themeUrl: `/themes/${theme}.css`, sections: sections.map(s => ({ ...s, media: resolveSectionMedia(s, assets, '/assets') })) });
   }
-  const page = JSON.parse(await readFile(new URL('../examples/reverse.json', import.meta.url)));
+  const page = JSON.parse(await readFile(join(sourceRoot, 'catalogue/examples/reverse.json')));
   checkPage({ page, assets }, productionBlocks);
   cases.push({ id: 'reverse', key: 'reverse/page', theme: 'reverse', copy: 'normal', optional: true, composed: true, production: true, path: 'reverse/index.html', title: page.seo.title, themeUrl: '/themes/reverse.css', footer: page.footer, logo: { src: `/assets/${assets.logo.primary}`, alt: assets.logo.alt }, sections: page.sections.map(section => ({ ...section, options: section.options ?? {}, media: resolveSectionMedia(section, assets, '/assets') })) });
   const temporary = await realpath(await mkdtemp(join(tmpdir(), 'catalogue-gallery-')));
@@ -56,7 +56,7 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
     // Separate module graphs keep quarantined preview CSS out of composed pages.
     for (const composed of [true, false]) {
       const root = join(temporary, composed ? 'production' : 'review');
-      await cp(join(repo, 'catalogue/src'), join(root, 'src'), { recursive: true });
+      await cp(join(sourceRoot, 'catalogue/src'), join(root, 'src'), { recursive: true });
       await rm(join(root, 'src/pages'), { recursive: true });
       for (const path of await readdir(join(root, 'src/primitives'))) {
         if (!path.endsWith('.astro')) throw new Error(`Unexpected primitive ${path}`);

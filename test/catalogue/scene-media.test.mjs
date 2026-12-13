@@ -10,6 +10,7 @@ test('[AC-40] scene media resolves only validated IDs to emitted local assets', 
   const { resolveSectionMedia } = await import('../../catalogue/media.mjs');
   const { assets } = galleryThemes();
   const page = await example();
+  page.sections[0].variant = 'center';
   page.sections[0].content.media = { image: 'brand-film', poster: 'night-landscape' };
   page.sections[3].content.media = { image: 'restaurant-expenses', companion: 'hero-phone' };
   page.sections[5].content.media = { image: 'spending-insight', scene: 'team', scene_caption: 'The team', caption: 'Your approval', security: 'secure-connection' };
@@ -34,7 +35,7 @@ test('[AC-40] scene media rejects unknown IDs, wrong kinds, raw URLs and travers
   }
 });
 
-test('[AC-40] production build emits the same poster, pair and photo scene as the gallery', async () => {
+test('[AC-40] production build emits the approved device hero, pair and photo scenes', async () => {
   const { fixture } = await import('./fixture.mjs');
   const { themes, assets } = galleryThemes();
   const input = fixture();
@@ -44,9 +45,21 @@ test('[AC-40] production build emits the same poster, pair and photo scene as th
   input.assets = assets;
   const files = await new AstroCatalogue().build(input);
   const html = files['index.html'].toString();
-  for (const name of ['asset10.mp4', 'asset02.jpg', 'asset01.jpg', 'asset05.jpg', 'asset09.jpg', 'asset07.jpg']) assert.ok(html.includes(name), name);
+  assert.equal(input.page.sections[0].variant, 'device');
+  assert.match(html, /<section id="hero"/);
+  for (const name of ['asset02.jpg', 'asset01.jpg', 'asset05.jpg', 'asset09.jpg', 'asset07.jpg']) assert.ok(html.includes(name), name);
+  assert.ok(!html.includes('asset10.mp4'));
   assert.ok(html.includes('product-preview'));
   assert.ok(html.includes('footer-columns'));
+});
+
+test('[AC-40] device hero rejects non-screen media', async () => {
+  const { assets } = galleryThemes();
+  for (const image of ['brand-film', 'night-landscape']) {
+    const page = await example();
+    page.sections[0].content.media = { image };
+    assert.throws(() => new AstroCatalogue().validatePage({ page, assets }), /variant does not accept/);
+  }
 });
 
 

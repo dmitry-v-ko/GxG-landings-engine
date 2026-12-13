@@ -3,8 +3,13 @@
 The ReVerse example is composed exclusively from the production catalogue's
 eight section types in `catalogue/examples/reverse.json`. No legacy template is
 embedded. The shared Section, Title, CTA and Form primitives carry the page
-rhythm, technical labels and light actions; hero/center, time/statement and
-lead variants accept photographic scenes. Product images stay in the existing
+rhythm, technical labels and light actions. The assembled hero is `hero/device`:
+title, description and CTA above a centered phone, using the existing
+`hero-phone` screen. The owner selected this Kairo composition (option B) on
+13 Dec 2026. The variant accepts only screen media and has no eyebrow or
+alignment option; those hero-only fields are omitted. All seven following
+sections remain unchanged. Hero/center, time/statement and lead variants still
+accept photographic scenes. Product images stay in the existing
 Media/Device primitives. Each isolated gallery preview shows its own block;
 only a lead preview or the full page contains a form.
 
@@ -12,8 +17,11 @@ The gallery builder compiles the assembled page in a separate Astro project
 containing only production catalogue sources, validated against production
 manifests. Quarantined intake components enter only the review-preview project;
 the resulting files are combined after compilation. This prevents Astro's
-shared CSS bundles from carrying Kairo rules into `/reverse/`, while keeping
-the Kairo card and previews available in the review gallery.
+shared CSS bundles from carrying quarantined rules into `/reverse/`. Kairo is
+now an approved production variant and its scoped styles belong on this page.
+The isolation tests retain every real candidate and add an `unclear` fixture in
+a temporary intake copy, checking its absence from HTML, linked CSS/JS and
+browser-loaded code even when the real quarantine is empty.
 
 ## Local review
 
@@ -47,8 +55,7 @@ from revrs.ai and no new third-party asset is introduced.
 | Example slot | Profile id / local asset | Existing rights record |
 | --- | --- | --- |
 | Header | logo/reverse.png (original asset00.png) | Inherited ReVerse brand asset |
-| Hero film | brand-film / images/asset10.mp4 | Inherited ReVerse published asset, included in design C profile |
-| Hero poster | night-landscape / images/asset02.jpg | Same |
+| Hero phone | hero-phone / images/asset01.jpg | Inherited ReVerse published asset, included in design C profile |
 | Time scene | night-landscape / images/asset02.jpg | Same |
 | How photograph | connected-screens / images/asset06.jpg | Same |
 | Intent screen pair | hero-phone / images/asset01.jpg and restaurant-expenses / images/asset05.jpg | Same |
@@ -59,13 +66,16 @@ from revrs.ai and no new third-party asset is introduced.
 | Gallery device screen | hero-phone / images/asset01.jpg | Same |
 | Geist / Geist Mono | fonts/geist, fonts/geist-mono | SIL OFL-1.1; local OFL.txt beside each family |
 
-The hero uses the existing brand film with muted autoplay, loop, playsinline,
-a local poster and native playback/audio controls. Reduced-motion CSS hides
-the moving film and shows the poster; the browser may still download/play the
-hidden video because this script-free catalogue cannot pause it through a
-media-query listener. Other media slots retain user-initiated native video.
-The mono chip identifies the native audio controls; it is not a scripted toggle. The Kairo device candidate remains
-`unclear`, quarantined and rejected by the production adapter.
+The assembled hero now uses a still product screen instead of the brand film;
+no film or poster is requested by this hero. The existing film-capable catalogue
+compositions and their reduced-motion behavior remain available unchanged.
+Kairo's card and production manifest both record `rebuilt`, citing the owner's
+rights confirmation (statement, 13 Dec 2026 18:55) and
+https://instalanding.ai/systems/kairo. Review is `accepted` on the owner's
+option B decision. This is owner-confirmed permission, not an independently
+verified upstream licence; repository, revision, path and licence URL remain
+`null`. Promotion follows the [intake procedure](intake.md) on top of PR 30's
+approved unpinned-source policy. No further gate change was made.
 
 ## Bounded stylesheet contract extension
 
@@ -107,8 +117,12 @@ only. This contract extension is subject to the separate security review.
 the stylesheet boundary and reject external/executable CSS and unsafe motion.
 The comparison artifacts (reference left, ours right) are local under
 `/Users/dk1/orca/workspaces/GxG-landings-engine/design-c-catalogue-2026-12-12/round-3/`.
-The asset/network report in that folder records actual loaded media at 1440
-and 390 px. Visual acceptance remains with the independent critic and owner.
+The asset/network report in that folder records the earlier film composition's
+loaded media at 1440 and 390 px. The owner subsequently accepted option B for
+the hero on 13 Dec 2026. Current browser screenshots are generated under
+`builds/catalogue-gallery/screenshots/reverse-{375,768,1280}.png`; inspect the
+centered screen and title/description/CTA order there. The historical round
+artifacts do not represent the promoted device hero.
 
 
 Round 2 also adds a sticky full-width translucent header (without backdrop

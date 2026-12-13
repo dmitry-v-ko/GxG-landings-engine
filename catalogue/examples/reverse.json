@@ -8,12 +8,9 @@
   "sections": [
     {
       "type": "hero",
-      "variant": "center",
-      "options": {
-        "align": "start"
-      },
+      "variant": "device",
+      "options": {},
       "content": {
-        "eyebrow": "AI-ассистент для финансов · private beta",
         "title": "Ваши деньги. Ваша жизнь.",
         "description": "re:verse помогает с планами расходов, накоплениями и счетами. Меньше держать в голове — больше времени на то, что важно вам.",
         "buttons": [
@@ -23,8 +20,7 @@
           }
         ],
         "media": {
-          "image": "brand-film",
-          "poster": "night-landscape"
+          "image": "hero-phone"
         }
       }
     },

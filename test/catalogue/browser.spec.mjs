@@ -6,18 +6,20 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { buildGallery } from '../../catalogue/gallery/build.mjs';
+import { buildQuarantineGallery, quarantineMarkers } from './quarantine-fixture.mjs';
 
 const output = fileURLToPath(new URL('../../builds/catalogue-gallery/', import.meta.url));
 const widths = [375, 768, 1280];
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280', { timeout: 900_000 }, async t => {
-  const { cases } = await buildGallery({ output });
+  const { cases } = await buildQuarantineGallery({ output });
+  const quarantined = await quarantineMarkers({ cases, output });
   const kairo = cases.find(sample => sample.key === 'hero/device');
   const kairoHtml = await readFile(join(output, kairo.path), 'utf8');
   const kairoScope = kairoHtml.match(/class="copy" (data-astro-cid-[a-z0-9]+)/)?.[1];
-  assert.ok(kairoScope, 'Kairo review preview must retain its scoped markup');
+  assert.ok(kairoScope, 'Approved device preview must retain its scoped markup');
+  assert.equal(kairo.production, true);
   const server = createServer(async (request, response) => {
     try {
       const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -63,8 +65,8 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
           assert.ok(loadedCode.some(response => response.request().resourceType() === 'stylesheet'));
           for (const response of loadedCode) {
             const source = await response.text();
-            assert.ok(!source.includes(kairoScope), `[AC-40] ${response.url()} contains Kairo scoped markup or CSS`);
-            assert.doesNotMatch(source, /kairo|sections\/hero\/variants\/device/i, `[AC-40] ${response.url()} contains quarantined source`);
+            for (const marker of quarantined) assert.ok(!source.includes(marker), `[AC-40] ${response.url()} contains quarantined marker ${marker}`);
+            assert.ok(!source.includes('quarantine-probe'), `[AC-40] ${response.url()} contains test candidate CSS`);
           }
           const broken = await page.locator('img').evaluateAll(async images => {
             await Promise.all(images.map(image => { image.loading = 'eager'; return image.decode().catch(() => {}); }));
@@ -72,8 +74,17 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
           });
           assert.deepEqual(broken, [], 'every composed-page image must load');
           assert.equal(await page.locator('form').count(), 1, 'one lead form at the end');
-          assert.equal(await page.locator('.film video').isVisible(), false, 'reduced motion shows the still poster');
-          assert.equal(await page.locator('.film-poster').isVisible(), true);
+          assert.equal(await page.locator('video').count(), 0, 'device hero uses screen media');
+          const hero = page.locator('main section').first();
+          assert.equal(await hero.locator(`[${kairoScope}]`).count() > 0, true);
+          assert.match(await hero.locator('img').getAttribute('src'), /images\/asset01\.jpg$/);
+          const heading = await hero.locator('h1').boundingBox();
+          const description = await hero.locator('p').boundingBox();
+          const cta = await hero.locator('[data-cta="lead"]').boundingBox();
+          const phone = await hero.locator('img').boundingBox();
+          assert.ok(heading.y + heading.height <= description.y && description.y + description.height <= cta.y && cta.y + cta.height <= phone.y, 'title, description and CTA precede the phone');
+          assert.ok(Math.abs(phone.x + phone.width / 2 - width / 2) <= 1, 'hero phone is centered');
+          assert.ok(cta.y >= 0 && cta.y + cta.height <= 900, 'assembled hero CTA is visible');
           assert.equal(await page.locator('.device-pair .device').count(), 2);
           assert.equal(await page.locator('.product-preview').count(), 4);
           assert.equal(await page.locator('.photo-scene img').count(), 1);
@@ -129,8 +140,7 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
           return opacity;
         });
         assert.equal(actionOpacity, 1, 'product action color stays opaque during normal scroll reveals');
-        await page.waitForFunction(() => document.querySelector('.film video').readyState >= 2);
-        assert.deepEqual(await page.locator('.film video').evaluate(video => ({ muted: video.muted, paused: video.paused, visible: getComputedStyle(video).display !== 'none' })), { muted: true, paused: false, visible: true });
+        assert.equal(await page.locator('main section').first().locator('img').isVisible(), true, 'device screen stays visible under normal motion');
         await page.evaluate(() => scrollTo(0, 1200));
         assert.equal(await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().top), 0, 'header stays visible while scrolling');
       }

@@ -42,6 +42,15 @@ reconstruction, not a source-code converter.
    Set `review.status` to `accepted` or `returned` only after an owner decision;
    record the decision in `review.notes`. Technical checks are not visual
    acceptance. T3's new cards remain `pending` for the PR/owner review.
+6. **Promote an approved candidate.** Record confirmed rights in `source.licence`
+   and set `source.licence_status` to `allowed` or `rebuilt`, mirrored exactly
+   in the manifest. Keep unknown upstream fields explicitly `null` with an
+   explanation in `upstream.inspection`; do not invent upstream evidence.
+   Record owner visual acceptance as `review.status: accepted` with the decision
+   in `review.notes`. Move the component and manifest from `intake/<id>/` to
+   their catalogue variant directory, retaining the card in intake. Commit the
+   card, manifest and component together, then run the same checks. Promotion
+   does not grant an exception to any licence-status, markup or media gate.
 
 **Stop point before T4:** record actual effort and whether any source forced a
 primitive or type-schema change. If reconstruction repeatedly requires either,
@@ -98,7 +107,7 @@ Statuses are about provenance, not technical/visual acceptance:
   it is **not** the upstream source. The card and component stay in quarantine.
 
 The production adapter remains fail-closed: it accepts only `allowed` and
-`rebuilt` manifest sources. Merely copying the Kairo candidate into production
+`rebuilt` manifest sources. Merely copying an `unclear` candidate into production
 fails before the build starts, as a regression test demonstrates. The intake
 scan also blocks an `unclear` card even if its manifest claims another status.
 The gallery builder admits quarantine only to its temporary review-preview
@@ -106,8 +115,11 @@ project without changing the licence status. The assembled `/reverse/` page
 uses a separate Astro project with only production sources and production
 manifest validation. Outputs are combined after compilation, so quarantine
 cannot enter its shared CSS bundle. Regression checks inspect the assembled
-HTML, linked CSS/JS and browser-loaded code for Kairo scope/source markers;
-the Kairo card and previews remain visible. The combined gallery output is **never** a
+HTML, linked CSS/JS and browser-loaded code for every quarantined candidate's
+scope/source markers. Tests add a synthetic `unclear` candidate in a temporary
+copy even when no real candidate remains, so isolation never passes vacuously.
+The approved Kairo scope must now appear in the assembled page. All real cards
+and previews remain visible. The combined gallery output is **never** a
 production build configuration and must not be deployed as a landing bundle.
 
 ## Reproduce locally and in CI
@@ -163,18 +175,21 @@ current preview matrix and owner-review checklist.
 | Source | Variant | Licence / status | Hands-on effort | Primitive/type-schema change |
 | --- | --- | --- | --- | --- |
 | [fulldotdev/ui hero-1](../../intake/fulldev-hero/source.json) | `hero/showcase` | MIT / `rebuilt` | 12 min estimated agent reconstruction; 0 human editing | Neither |
-| [Kairo (unidentified)](../../intake/kairo-device/source.json) | `hero/device`, review only | Unconfirmed / `unclear` | 6 min estimated search/reconstruction; 0 human editing | Neither |
+| [Kairo](../../intake/kairo-device/source.json) | `hero/device`, production | Owner-confirmed rights, 13 Dec 2026 18:55 / `rebuilt` | 6 min estimated original search/reconstruction; 0 human editing | Neither |
 | [shadcn/ui React Accordion](../../intake/shadcn-accordion/source.json) | `faq/dividers` | MIT / `rebuilt` | 8 min estimated agent reconstruction; 0 human editing | Neither |
 
-Kairo is a documented exception approved by the coordinator: one search found
-several unrelated namesakes, with no evidence identifying the plain-CSS source
-from the earlier spike. Only its written device-hero composition was rebuilt.
-Consequently this PR demonstrates the full procedure and the rejection path;
-it does **not** claim three identified/licensed upstream sources. The original
-Kairo card remains `unclear` in this historical sample. Under the 13 Dec 2026
-decision, promotion requires recording the confirmed rights in its licence
-text and an `allowed` or `rebuilt` status mirrored in the production manifest;
-resolving its original URL or commit is no longer a prerequisite. Owner review
-and all other gates still apply. The React sample was selected from the plan's
-shadcn source family with coordinator approval. No upstream code/assets or new
-production dependency was imported.
+Kairo was initially quarantined because the earlier spike did not identify an
+upstream source; only its written device-hero composition was rebuilt. On
+13 Dec 2026 the owner supplied the [Kairo design-system reference](https://instalanding.ai/systems/kairo),
+confirmed rights by statement at 18:55 and selected option B for visual
+acceptance: centered phone with title, description and CTA above. The existing
+composition is promoted as `hero/device`, with `review.status: accepted`.
+Its section gains `id="hero"` to preserve the shared header's skip/logo links.
+The licence record cites that statement, not an independently verified upstream
+licence. Repository, commit, path and licence URL remain unknown (`null`), and
+the upstream author remains unknown. The separately approved PR 30 policy
+removes the pinned-source prerequisite; no further gate change is needed.
+The ReVerse example uses the existing `hero-phone` screen, omits the unsupported
+eyebrow/alignment option and keeps every other section. The React sample was
+selected from the plan's shadcn source family with coordinator approval. No
+upstream code/assets or new production dependency was imported.
