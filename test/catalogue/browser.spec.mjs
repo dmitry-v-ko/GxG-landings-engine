@@ -62,6 +62,13 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
           assert.equal(await page.locator('.device-pair .device').count(), 2);
           assert.equal(await page.locator('.product-preview').count(), 4);
           assert.equal(await page.locator('.photo-scene img').count(), 1);
+          assert.equal(await page.locator('.privacy-scene .device img').count(), 1);
+          assert.equal(await page.locator('.photo-story p').count(), 2);
+          assert.equal(await page.locator('.cards .product-label').first().evaluate(el => getComputedStyle(el).fontSize), '11px');
+          assert.equal(await page.locator('.preview-primary').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(232, 238, 242)');
+          const card = await page.locator('.cards .card').first().boundingBox();
+          assert.ok(card.height < 280, 'product action cards remain compact');
+
           await page.locator('input[name="consent"]').check();
           assert.equal(await page.locator('input[name="consent"]').isChecked(), true);
           await page.locator('input[name="consent"]').uncheck();
@@ -101,6 +108,12 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
       const properties = await page.evaluate(() => document.getAnimations().flatMap(animation => animation.effect.getKeyframes().flatMap(frame => Object.keys(frame).filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)))));
       if (sample.composed) {
         assert.ok(properties.length > 0, 'composed page must actually reveal on scroll under normal motion');
+        const actionOpacity = await page.locator('.preview-primary').first().evaluate(element => {
+          let opacity = 1;
+          for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+          return opacity;
+        });
+        assert.equal(actionOpacity, 1, 'product action color stays opaque during normal scroll reveals');
         await page.waitForFunction(() => document.querySelector('.film video').readyState >= 2);
         assert.deepEqual(await page.locator('.film video').evaluate(video => ({ muted: video.muted, paused: video.paused, visible: getComputedStyle(video).display !== 'none' })), { muted: true, paused: false, visible: true });
         await page.evaluate(() => scrollTo(0, 1200));

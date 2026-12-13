@@ -46,6 +46,7 @@ from revrs.ai and no new third-party asset is introduced.
 | How photograph | connected-screens / images/asset06.jpg | Same |
 | Intent screen pair | hero-phone / images/asset01.jpg and restaurant-expenses / images/asset05.jpg | Same |
 | Control screen | spending-insight / images/asset03.jpg | Same |
+| Privacy screen | secure-connection / images/asset07.jpg | Same |
 | Middle photo scene | team / images/asset09.jpg | Same |
 | Closing photograph | open-landscape / images/asset08.jpg | Same |
 | Gallery device screen | hero-phone / images/asset01.jpg | Same |
@@ -70,7 +71,7 @@ The sole out-of-scope file authorized for this change is
 `src/adapters/catalogue/astro-catalogue.mjs`: its stylesheet checker import/dispatch and its section-media resolver call
 changed with coordinator approval. `catalogue/media.mjs` owns the resolver;
 closed section schemas and `catalogue/checks/page.mjs` validate optional
-poster, companion and scene IDs and their media kinds. Only emitted local
+poster, companion, scene and security IDs and their media kinds. Only emitted local
 asset URLs are returned. Unknown IDs, wrong kinds, raw URLs and traversal
 are rejected; no variant checker was changed.
 
@@ -98,7 +99,7 @@ only. This contract extension is subject to the separate security review.
 `node --test test/catalogue/browser.spec.mjs` are the checks. AC-40 tests cover
 the stylesheet boundary and reject external/executable CSS and unsafe motion.
 The comparison artifacts (reference left, ours right) are local under
-`/Users/dk1/orca/workspaces/GxG-landings-engine/design-c-catalogue-2026-12-12/round-2/`.
+`/Users/dk1/orca/workspaces/GxG-landings-engine/design-c-catalogue-2026-12-12/round-3/`.
 The asset/network report in that folder records actual loaded media at 1440
 and 390 px. Visual acceptance remains with the independent critic and owner.
 
@@ -112,3 +113,18 @@ working banking controls. The final native form remains the only form; its
 checkbox preserves keyboard interaction and visible focus. The contact address is the public hello@revrs.ai shown on the live reference
 (checked 2026-12-12). Footer copy is plain text so no external-link exception is needed. The two-line hero uses
 a shorter title within the same content schema and a wider shared column.
+
+
+Round 3 refines the existing catalogue compositions: action cards use an
+11px mono label, status dot on the right, title, value and light primary pill,
+with one optional example caption below the grid. Preview descriptions remain as compact introductory text above the grid;
+generic feature descriptions stay inside non-preview cards. The grid itself stays opaque while other
+scene content reveals, so action colors do not appear grey during a reveal.
+Control supports two story paragraphs below the team photo, followed by an
+optional privacy scene using the existing secure-connection screen. Its closed
+copy object and validated security media ID must be supplied together.
+The shared Media primitive uses a short neutral sound label beside native
+controls; the coordinator explicitly approved this instead of a scripted or
+potentially incorrect off/on label. No script contract was extended. Hero
+upper gradients are lighter; the final form retains its native fields and
+endpoint with a compact centered CTA.

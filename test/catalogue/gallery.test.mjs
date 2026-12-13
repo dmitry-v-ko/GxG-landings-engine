@@ -38,6 +38,9 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
         assert.equal(classes('product-preview').length, 4);
         assert.equal(classes('device-pair').length, 1);
         assert.equal(classes('photo-scene').length, 1);
+        assert.equal(classes('privacy-scene').length, 1);
+        assert.equal(classes('photo-story').length, 1);
+        assert.equal(classes('grid-caption').length, 1);
         assert.equal(classes('faq-answer').length, 4);
         assert.equal(classes('footer-columns').length, 1);
       }

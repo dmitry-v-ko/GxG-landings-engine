@@ -12,6 +12,6 @@ export function resolveSectionMedia(section, assets, base) {
     return { ...asset, src: `${base}/${asset.path}` };
   }
   const media = resolve(refs.image);
-  for (const key of ['poster', 'companion', 'scene']) if (refs[key]) media[key] = resolve(refs[key]);
+  for (const key of ['poster', 'companion', 'scene', 'security']) if (refs[key]) media[key] = resolve(refs[key]);
   return media;
 }

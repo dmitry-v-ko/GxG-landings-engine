@@ -37,7 +37,7 @@ export function checkPage({ page, assets = {} }, blocks) {
       const media = assets.images?.find(image => image.id === section.content.media.image);
       if (!media) invalid(`${field}/content/media/image`, 'unknown profile image id');
       if (!variant.media_kinds.includes(media.kind)) invalid(`${field}/content/media/kind`, `variant does not accept ${media.kind}`);
-      for (const [key, kinds] of Object.entries({ poster: ['wide', 'square'], companion: ['screen'], scene: ['wide'] })) {
+      for (const [key, kinds] of Object.entries({ poster: ['wide', 'square'], companion: ['screen'], scene: ['wide'], security: ['screen'] })) {
         const id = section.content.media[key];
         if (!id) continue;
         const image = assets.images?.find(image => image.id === id);
@@ -45,6 +45,7 @@ export function checkPage({ page, assets = {} }, blocks) {
         if (!kinds.includes(image.kind)) invalid(`${field}/content/media/${key}`, `invalid ${key} media kind`);
       }
     }
+    if (section.type === 'control' && Boolean(section.content.privacy) !== Boolean(section.content.media?.security)) invalid(`${field}/content/privacy`, 'privacy copy and its security screen must be supplied together');
     headings += variant.h1_count;
   }
   if (page.sections[0].type !== 'hero') invalid('page/sections', 'hero must be first');

@@ -10,7 +10,9 @@
     "description",
     "items",
     "media",
-    "eyebrow"
+    "eyebrow",
+    "story",
+    "privacy"
   ],
   "options": {
     "type": "object",
