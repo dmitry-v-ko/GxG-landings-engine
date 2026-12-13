@@ -14,6 +14,10 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.svg': 
 
 test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280', { timeout: 900_000 }, async t => {
   const { cases } = await buildGallery({ output });
+  const kairo = cases.find(sample => sample.key === 'hero/device');
+  const kairoHtml = await readFile(join(output, kairo.path), 'utf8');
+  const kairoScope = kairoHtml.match(/class="copy" (data-astro-cid-[a-z0-9]+)/)?.[1];
+  assert.ok(kairoScope, 'Kairo review preview must retain its scoped markup');
   const server = createServer(async (request, response) => {
     try {
       const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -33,9 +37,13 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
     await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort('blockedbyclient'));
     const page = await context.newPage();
     const errors = [];
+    const loadedCode = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('requestfailed', request => errors.push(`Failed request: ${request.url()}`));
     page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`); });
+    page.on('response', response => {
+      if (['document', 'stylesheet', 'script'].includes(response.request().resourceType())) loadedCode.push(response);
+    });
     await mkdir(join(output, 'screenshots'), { recursive: true });
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
@@ -48,9 +56,16 @@ test('[AC-28] all gallery variants pass axe and overflow checks at 375/768/1280'
       });
       for (const sample of cases) await t.test(`${sample.key} ${sample.theme} ${sample.copy} ${sample.optional ? 'full' : 'required'} at ${width}`, async () => {
         errors.length = 0;
+        loadedCode.length = 0;
         await page.goto(`${origin}/${sample.path}`, { waitUntil: 'load' });
         await page.evaluate(() => document.fonts.ready);
         if (sample.composed) {
+          assert.ok(loadedCode.some(response => response.request().resourceType() === 'stylesheet'));
+          for (const response of loadedCode) {
+            const source = await response.text();
+            assert.ok(!source.includes(kairoScope), `[AC-40] ${response.url()} contains Kairo scoped markup or CSS`);
+            assert.doesNotMatch(source, /kairo|sections\/hero\/variants\/device/i, `[AC-40] ${response.url()} contains quarantined source`);
+          }
           const broken = await page.locator('img').evaluateAll(async images => {
             await Promise.all(images.map(image => { image.loading = 'eager'; return image.decode().catch(() => {}); }));
             return images.filter(image => !image.complete || !image.naturalWidth).map(image => image.src);

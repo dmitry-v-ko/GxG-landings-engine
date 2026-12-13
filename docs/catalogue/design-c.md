@@ -8,6 +8,13 @@ lead variants accept photographic scenes. Product images stay in the existing
 Media/Device primitives. Each isolated gallery preview shows its own block;
 only a lead preview or the full page contains a form.
 
+The gallery builder compiles the assembled page in a separate Astro project
+containing only production catalogue sources, validated against production
+manifests. Quarantined intake components enter only the review-preview project;
+the resulting files are combined after compilation. This prevents Astro's
+shared CSS bundles from carrying Kairo rules into `/reverse/`, while keeping
+the Kairo card and previews available in the review gallery.
+
 ## Local review
 
 Use Node 22.23.4+ (on this workstation `/opt/homebrew/bin/node` is available):

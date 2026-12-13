@@ -86,8 +86,13 @@ The production adapter remains fail-closed: it accepts only `allowed` and
 `rebuilt` manifest sources. Merely copying the Kairo candidate into production
 fails before the build starts, as a regression test demonstrates. The intake
 scan also blocks an `unclear` card even if its manifest claims another status.
-The separate gallery builder admits quarantine only to its temporary review
-project without changing the licence status. Its output is **never** a
+The gallery builder admits quarantine only to its temporary review-preview
+project without changing the licence status. The assembled `/reverse/` page
+uses a separate Astro project with only production sources and production
+manifest validation. Outputs are combined after compilation, so quarantine
+cannot enter its shared CSS bundle. Regression checks inspect the assembled
+HTML, linked CSS/JS and browser-loaded code for Kairo scope/source markers;
+the Kairo card and previews remain visible. The combined gallery output is **never** a
 production build configuration and must not be deployed as a landing bundle.
 
 ## Reproduce locally and in CI

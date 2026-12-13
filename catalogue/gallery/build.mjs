@@ -31,7 +31,8 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
     }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const entries = await scanIntake();
-  const blocks = new AstroCatalogue().list().blocks;
+  const productionBlocks = new AstroCatalogue().list().blocks;
+  const blocks = structuredClone(productionBlocks);
   // Admission to this separate review build never changes a candidate's licence status.
   for (const entry of entries.filter(e => !e.production)) blocks.find(b => b.type === entry.manifest.type).variants.push(entry.manifest);
   const { themes, assets } = galleryThemes();
@@ -48,27 +49,32 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
     cases.push({ id, key: entry.key, theme, copy, optional, production: entry.production, path: `${id}/index.html`, title: `${entry.key} · ${theme} · ${copy}`, themeUrl: `/themes/${theme}.css`, sections: sections.map(s => ({ ...s, media: resolveSectionMedia(s, assets, '/assets') })) });
   }
   const page = JSON.parse(await readFile(new URL('../examples/reverse.json', import.meta.url)));
-  checkPage({ page, assets }, blocks);
+  checkPage({ page, assets }, productionBlocks);
   cases.push({ id: 'reverse', key: 'reverse/page', theme: 'reverse', copy: 'normal', optional: true, composed: true, production: true, path: 'reverse/index.html', title: page.seo.title, themeUrl: '/themes/reverse.css', footer: page.footer, logo: { src: `/assets/${assets.logo.primary}`, alt: assets.logo.alt }, sections: page.sections.map(section => ({ ...section, options: section.options ?? {}, media: resolveSectionMedia(section, assets, '/assets') })) });
   const temporary = await realpath(await mkdtemp(join(tmpdir(), 'catalogue-gallery-')));
   try {
-    await cp(join(repo, 'catalogue/src'), join(temporary, 'src'), { recursive: true });
-    await rm(join(temporary, 'src/pages'), { recursive: true });
-    for (const path of await readdir(join(temporary, 'src/primitives'))) {
-      if (!path.endsWith('.astro')) throw new Error(`Unexpected primitive ${path}`);
-      await checkVariant({ source: await readFile(join(temporary, 'src/primitives', path), 'utf8'), id: path, primitive: true });
+    // Separate module graphs keep quarantined preview CSS out of composed pages.
+    for (const composed of [true, false]) {
+      const root = join(temporary, composed ? 'production' : 'review');
+      await cp(join(repo, 'catalogue/src'), join(root, 'src'), { recursive: true });
+      await rm(join(root, 'src/pages'), { recursive: true });
+      for (const path of await readdir(join(root, 'src/primitives'))) {
+        if (!path.endsWith('.astro')) throw new Error(`Unexpected primitive ${path}`);
+        await checkVariant({ source: await readFile(join(root, 'src/primitives', path), 'utf8'), id: path, primitive: true });
+      }
+      for (const path of await readdir(join(root, 'src/styles'))) checkStylesheet(await readFile(join(root, 'src/styles', path), 'utf8'), `src/styles/${path}`);
+      for (const entry of entries.filter(e => !composed && !e.production)) {
+        await write(root, `src/sections/${entry.manifest.type}/variants/${entry.manifest.id}/index.astro`, await readFile(entry.component));
+      }
+      await write(root, 'src/pages/[sample].astro', await readFile(new URL('./preview.astro', import.meta.url)));
+      await write(root, 'src/gallery-data.json', JSON.stringify(cases.filter(sample => Boolean(sample.composed) === composed)));
+      await cp(join(repo, 'catalogue/astro.config.mjs'), join(root, 'astro.config.mjs'));
+      await symlink(join(repo, 'node_modules'), join(root, 'node_modules'), 'dir');
+      for (const [path, bytes] of Object.entries(assets.files)) await write(root, `public/assets/${path}`, bytes);
+      for (const [name, tokens] of Object.entries(themes)) await write(root, `public/themes/${name}.css`, themeCss(tokens, '/assets'));
+      await runAstroBuild({ root });
+      await cp(join(root, 'dist'), join(temporary, 'dist'), { recursive: true });
     }
-    for (const path of await readdir(join(temporary, 'src/styles'))) checkStylesheet(await readFile(join(temporary, 'src/styles', path), 'utf8'), `src/styles/${path}`);
-    for (const entry of entries.filter(e => !e.production)) {
-      await write(temporary, `src/sections/${entry.manifest.type}/variants/${entry.manifest.id}/index.astro`, await readFile(entry.component));
-    }
-    await write(temporary, 'src/pages/[sample].astro', await readFile(new URL('./preview.astro', import.meta.url)));
-    await write(temporary, 'src/gallery-data.json', JSON.stringify(cases));
-    await cp(join(repo, 'catalogue/astro.config.mjs'), join(temporary, 'astro.config.mjs'));
-    await symlink(join(repo, 'node_modules'), join(temporary, 'node_modules'), 'dir');
-    for (const [path, bytes] of Object.entries(assets.files)) await write(temporary, `public/assets/${path}`, bytes);
-    for (const [name, tokens] of Object.entries(themes)) await write(temporary, `public/themes/${name}.css`, themeCss(tokens, '/assets'));
-    await runAstroBuild({ root: temporary });
     const files = {};
     for (const path of await readdir(join(temporary, 'dist'), { recursive: true, withFileTypes: true })) if (path.isFile()) {
       const file = join(path.parentPath, path.name);

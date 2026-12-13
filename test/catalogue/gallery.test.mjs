@@ -7,7 +7,7 @@ import { parse } from 'parse5';
 
 const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
 
-test('[AC-28] static gallery is generated from all intake manifests and preserves quarantine labels', async () => {
+test('[AC-28] static gallery is generated from all intake manifests and preserves quarantine labels', async t => {
   await access(new URL('../../catalogue/gallery/build.mjs', import.meta.url));
   const { buildGallery } = await import('../../catalogue/gallery/build.mjs');
   const output = await mkdtemp(join(tmpdir(), 'gallery-test-'));
@@ -20,6 +20,26 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
     assert.equal(composed.path, 'reverse/index.html');
     assert.deepEqual(composed.sections.map(section => section.type), ['hero', 'time', 'how', 'intent', 'features', 'control', 'faq', 'lead']);
     assert.equal(composed.sections.filter(section => section.type === 'lead').length, 1);
+    await t.test('[AC-40] composed HTML and linked CSS/JS exclude quarantined Kairo code', async () => {
+      const kairo = cases.find(sample => sample.key === 'hero/device');
+      assert.equal(kairo.production, false);
+      const preview = await readFile(join(output, kairo.path), 'utf8');
+      const copy = nodes(parse(preview)).find(node => node.attrs?.some(attr => attr.name === 'class' && attr.value === 'copy'));
+      const scopes = copy.attrs.filter(attr => attr.name.startsWith('data-astro-cid-')).map(attr => attr.name);
+      assert.ok(scopes.length, 'Kairo preview must retain its scoped markup and class');
+      const html = await readFile(join(output, composed.path), 'utf8');
+      const resources = nodes(parse(html)).flatMap(node => {
+        const name = node.tagName === 'link' ? 'href' : node.tagName === 'script' ? 'src' : null;
+        return node.attrs?.filter(attr => attr.name === name).map(attr => attr.value) ?? [];
+      });
+      assert.ok(resources.some(path => path.endsWith('.css')), 'inspect emitted CSS, not only HTML');
+      for (const path of [`/${composed.path}`, ...resources]) {
+        const url = new URL(path, `http://gallery/${composed.path}`);
+        const source = await readFile(join(output, url.pathname), 'utf8');
+        for (const scope of scopes) assert.ok(!source.includes(scope), `${path} contains Kairo scope ${scope}`);
+        assert.doesNotMatch(source, /kairo|sections\/hero\/variants\/device/i, `${path} contains quarantined source`);
+      }
+    });
     for (const entry of entries) {
       assert.ok(index.includes(entry.key));
       for (const theme of ['reverse', 'ember']) for (const copy of ['short', 'normal', 'limit']) {
