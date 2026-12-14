@@ -1,0 +1,5 @@
+[
+  {"tenant":"tenant-a","card":{"client_id":"client-a","product_id":"prod-a1","version":1,"name":"Synthetic planner","description":"Organizes sample tasks.","capabilities":["Sample task lists"],"locales":["en","ru"],"offer_terms":{"price":{"amount":4900,"currency":"EUR"}}}},
+  {"tenant":"tenant-a","card":{"client_id":"client-a","product_id":"prod-a1","version":2,"name":"Synthetic planner","description":"Organizes sample tasks and reminders.","capabilities":["Sample task lists","Sample reminders"],"locales":["en","ru"],"offer_terms":{"price":{"amount":4900,"currency":"EUR"}}}},
+  {"tenant":"tenant-a","card":{"client_id":"client-b","product_id":"prod-b1","version":7,"name":"Private synthetic notebook","description":"Other client sample facts.","capabilities":["Sample notes"],"locales":["en"]}}
+]
