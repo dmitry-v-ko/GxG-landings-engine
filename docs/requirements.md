@@ -1,4 +1,4 @@
-# Landing engine requirements
+# Requirements
 
 Date: 2026-12-14. The owner agreed to the product-level responsibility split explained below and instructed: «Согласуем. Сохрани в файле спек». This records agreed behavior, not an approved implementation design or evidence that it is implemented. Purpose and scope remain in [intent.md](intent.md).
 
