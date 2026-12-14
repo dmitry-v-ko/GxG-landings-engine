@@ -1,4 +1,4 @@
-# Brief: landing engine
+# Intent
 
 Intent of this repository. The design is in [`decisions/landing-tool-architecture.md`](decisions/landing-tool-architecture.md); the acceptance criteria are in [`../intent/landing-tool/criteria.md`](../intent/landing-tool/criteria.md).
 
