@@ -4,7 +4,20 @@ import Title from '../../../../primitives/Title.astro';
 import Card from '../../../../primitives/Card.astro';
 const { content, media } = Astro.props;
 ---
-<Section><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}<ul class="cards">{content.items.map(item => <li><Card><strong>{item.title}</strong><p>{item.description}</p></Card></li>)}</ul></Section>
+<Section id="features">
+  <Title eyebrow={content.eyebrow} text={content.title} level="2" />
+  {content.description && <p>{content.description}</p>}
+  <div class="feature-context">{content.items.map(item => item.preview && <span>{item.description} </span>)}</div>
+  <ul class="cards">{content.items.map(item => <li><Card>
+    {item.preview ? <div class="product-preview">
+      <p class="product-label">{item.preview.label}<span class="status-dot" aria-hidden="true"></span></p>
+      <strong>{item.title}</strong>
+      <p class="product-value">{item.preview.value}</p>
+      <div class="preview-actions" aria-hidden="true"><span class="preview-primary">{item.preview.primary}</span><span class="preview-secondary">{item.preview.secondary}</span></div>
+    </div> : <div><strong>{item.title}</strong><p>{item.description}</p></div>}
+  </Card></li>)}</ul>
+  {content.caption && <p class="grid-caption">{content.caption}</p>}
+</Section>
 <style>
 p { color: var(--color-muted); }
 .cards { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: 0; margin-top: var(--space-lg); }

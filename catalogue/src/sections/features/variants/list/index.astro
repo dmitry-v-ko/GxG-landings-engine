@@ -3,7 +3,7 @@ import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
 const { content, media } = Astro.props;
 ---
-<Section><div class="intro"><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}</div><ul>{content.items.map(item => <li><strong>{item.title}</strong><p>{item.description}</p></li>)}</ul></Section>
+<Section id="features"><div class="intro"><Title eyebrow={content.eyebrow} text={content.title} level="2" />{content.description && <p>{content.description}</p>}</div><ul>{content.items.map(item => <li><strong>{item.title}</strong><p>{item.description}</p></li>)}</ul></Section>
 <style>
 p { color: var(--color-muted); }
 .intro { max-width: var(--size-copy); }

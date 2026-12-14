@@ -1,9 +1,10 @@
 # Catalogue fill and theme review
 
-T4 builds on the [intake procedure](intake.md). All new cards remain `pending`:
-passing tests is not owner acceptance. The production catalogue has eight types
-and thirteen variants; the separate gallery also shows the quarantined Kairo
-candidate. It cannot enter a production build.
+T4 builds on the [intake procedure](intake.md). Its new cards remain `pending`
+until an owner decision: passing tests is not owner acceptance. The production
+catalogue now has eight types and fourteen variants, including `hero/device`,
+promoted on the owner's 13 Dec 2026 rights confirmation and option B acceptance.
+See [Design C](design-c.md) for the assembled page and the promotion record.
 
 ## Legacy purpose to catalogue type
 
@@ -13,7 +14,7 @@ migration of the old template or its seven CSV versions.
 
 | Legacy block | Type / variants | Content |
 | --- | --- | --- |
-| hero | `hero/center`, `hero/showcase`, `hero/split` | Heading, description, CTA; wide showcase or phone beside copy |
+| hero | `hero/center`, `hero/showcase`, `hero/split`, `hero/device` | Heading, description, CTA; wide showcase, phone beside copy or centered below copy |
 | time | `time/statement` | Quiet benefit statement and optional accent |
 | how | `how/steps` | Explanation, list of steps and optional local media |
 | intent | `intent/conversation` | Example request, response and optional screen |
@@ -29,7 +30,7 @@ decoration and its animations are not part of this content contract. Examples
 are review copy, not claims about product availability or financial outcomes.
 
 `hero/split` is an original GxG composition and has its own pinned legacy
-provenance card. It does not promote or copy the unresolved Kairo candidate.
+provenance card. It is separate from the subsequently approved Kairo `hero/device`.
 The CTA precedes media in document order. Both features variants consume the
 same content, and both lead variants consume the unchanged lead schema.
 
@@ -65,15 +66,17 @@ node catalogue/gallery/build.mjs
 python3 -m http.server 4173 --bind 127.0.0.1 --directory builds/catalogue-gallery
 ```
 
-Open `http://127.0.0.1:4173/`. There are 168 previews: fourteen entries × two
-themes × three copy lengths × optional fields present/absent. The browser job
-checks all 504 width/preview combinations and the index at 375/768/1280:
+Open `http://127.0.0.1:4173/`. There are 168 variant previews: fourteen entries ×
+two themes × three copy lengths × optional fields present/absent, plus the
+assembled ReVerse page. The browser job adds a temporary quarantined fixture
+to keep isolation coverage meaningful and checks every preview and the index
+at 375/768/1280:
 
 ```sh
 node --test test/catalogue/browser.spec.mjs
 ```
 
-It regenerates the gallery, writes `browser-results.json`, and captures 84
+It regenerates the gallery, writes `browser-results.json`, and captures
 normal-copy screenshots under `builds/catalogue-gallery/screenshots/`.
 These generated artifacts are local review output, not committed source.
 Inspect the phone hero's CTA and stacking, features cards versus rows, the lead

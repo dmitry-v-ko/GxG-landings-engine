@@ -2,13 +2,18 @@
   "id": "split",
   "type": "lead",
   "description": "A clear invitation paired with a contained signup form",
-  "media_kinds": [],
+  "media_kinds": [
+    "wide"
+  ],
   "shown_fields": [
     "title",
     "description",
     "button",
     "email_label",
-    "consent"
+    "consent",
+    "eyebrow",
+    "media",
+    "signature"
   ],
   "options": {
     "type": "object",

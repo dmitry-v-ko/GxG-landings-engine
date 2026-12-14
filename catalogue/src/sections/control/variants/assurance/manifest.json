@@ -9,7 +9,10 @@
     "title",
     "description",
     "items",
-    "media"
+    "media",
+    "eyebrow",
+    "story",
+    "privacy"
   ],
   "options": {
     "type": "object",

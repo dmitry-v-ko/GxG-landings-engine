@@ -10,7 +10,8 @@
     "title",
     "description",
     "buttons",
-    "media"
+    "media",
+    "eyebrow"
   ],
   "options": {
     "type": "object",

@@ -1,11 +1,15 @@
 ---
 import samples from '../gallery-data.json';
 import '../styles/base.css';
+import '../styles/scenes.css';
+import Header from '../layouts/Header.astro';
+import Footer from '../layouts/Footer.astro';
 const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
 export function getStaticPaths() {
   return samples.map(sample => ({ params: { sample: sample.id }, props: { sample } }));
 }
 const { sample } = Astro.props;
+const sections = sample.composed ? sample.sections : sample.sections.filter(section => `${section.type}/${section.variant}` === sample.key);
 ---
 <!doctype html>
 <html lang="ru">
@@ -17,9 +21,11 @@ const { sample } = Astro.props;
     <link rel="stylesheet" href={sample.themeUrl} />
   </head>
   <body>
-    <main>{sample.sections.map(section => {
+    {sample.composed && <Header logo={sample.logo} sections={sections} locale="ru" />}
+    <main>{!sample.composed && !sample.key.startsWith('hero/') && <h1 class="preview-title">{sample.key}</h1>}{sections.map(section => {
       const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
       return <Component content={section.content} options={section.options} media={section.media} />;
     })}</main>
+    {sample.composed && <Footer logo={sample.logo} footer={sample.footer} />}
   </body>
 </html>

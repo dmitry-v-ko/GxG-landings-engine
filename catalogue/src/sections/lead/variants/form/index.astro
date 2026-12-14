@@ -2,12 +2,15 @@
 import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
 import Form from '../../../../primitives/Form.astro';
-const { content } = Astro.props;
+import Media from '../../../../primitives/Media.astro';
+const { content, media } = Astro.props;
 ---
-<Section id="lead">
-  <Title text={content.title} level="2" />
+<Section id="lead" scene="closing">
+  <Title eyebrow={content.eyebrow} text={content.title} level="2" />
   {content.description && <p>{content.description}</p>}
   <div class="form"><Form button={content.button} emailLabel={content.email_label} consent={content.consent} /></div>
+  {media && <div class="scene-media"><Media media={media} /></div>}
+{content.signature && <p class="closing-signature">{content.signature}</p>}
 </Section>
 <style>
   p { color: var(--color-muted); }

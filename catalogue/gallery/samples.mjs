@@ -18,14 +18,15 @@ function copyText(short, normal, max, mode) {
 
 export function sampleSection(block, manifest, copy, optional) {
   const p = block.content_schema.properties;
-  const title = copyText('Продукт', 'Понятный продукт для ежедневных задач', p.title.maxLength, copy);
+  const titles = { hero: 'Деньги под контролем. Жизнь — в ваших руках.', time: 'Больше места для самой жизни.', how: 'Большие планы начинаются с ясности.', intent: 'Просто скажите, что вам нужно.', features: 'Помощник для повседневных денежных дел.', control: 'Контроль остаётся у вас.', faq: 'Давайте проясним.', lead: 'Освободите мысли для жизни.' };
+  const title = copyText('Больше ясности', titles[block.type], p.title.maxLength, copy);
   let content;
   if (block.type === 'hero') {
     content = { title };
     if (optional) {
       content.description = copyText('Просто.', 'Один ясный следующий шаг. Попробуйте удобный способ организовать повседневную работу.', p.description.maxLength, copy);
       content.buttons = Array.from({ length: copy === 'limit' ? p.buttons.maxItems : 1 }, () => ({ label: copyText('Начать', 'Попробовать продукт', p.buttons.items.properties.label.maxLength, copy), action: 'lead' }));
-      if (manifest.shown_fields.includes('media') && manifest.media_kinds.length) content.media = { image: manifest.media_kinds.includes('screen') ? 'hero-phone' : 'night-landscape' };
+      if (manifest.shown_fields.includes('media') && manifest.media_kinds.length) content.media = { image: manifest.media_kinds.includes('screen') ? 'hero-phone' : 'phone-in-hand' };
       if (manifest.shown_fields.includes('callouts')) content.callouts = Array.from({ length: copy === 'limit' ? p.callouts.maxItems : 2 }, () => copyText('Удобно', 'Понятный обзор на одном экране', p.callouts.items.maxLength, copy));
     }
   } else if (block.type === 'faq') {
@@ -51,6 +52,21 @@ export function sampleSection(block, manifest, copy, optional) {
     if (optional && p.accent) content.accent = copyText('Спокойнее.', 'Больше внимания тому, что важно для вас.', p.accent.maxLength, copy);
     if (optional && p.media) content.media = { image: manifest.media_kinds.includes('screen') ? 'hero-phone' : 'night-landscape' };
   } else throw new Error(`Gallery needs a sample for the new type ${block.type}`);
+  if (optional && manifest.shown_fields.includes('eyebrow')) content.eyebrow = { hero: 'AI-ассистент для финансов · private beta', time: 'Меньше держать в голове', how: 'Как это работает', intent: 'Своими словами', features: 'Что становится проще', control: 'Ваши деньги. Ваши решения.', faq: 'Вопросы и ответы', lead: 're:verse · private beta' }[block.type];
+  if (optional && block.type === 'lead') content.media = { image: 'open-landscape' };
+  if (optional && block.type === 'how') content.media = { image: 'connected-screens' };
+  if (optional && block.type === 'intent') content.media = { image: 'restaurant-expenses' };
+  if (optional && block.type === 'control') content.media = { image: 'spending-insight' };
+  if (optional && block.type === 'features' && manifest.id === 'cards') for (const item of content.items) item.preview = { label: 'UPCOMING', value: 'Ближайший платёж · 120 €', primary: 'Подтвердить', secondary: 'Изменить' };
+  if (optional && block.type === 'intent') content.media.companion = 'hero-phone';
+  if (optional && block.type === 'control') Object.assign(content.media, { scene: 'team', scene_caption: 'THE RE:VERSE TEAM', caption: 'Подтверждение остаётся у вас' });
+  if (optional && block.type === 'lead') content.signature = 're:verse. Live by your own rules.';
+  if (optional && block.type === 'features' && manifest.id === 'cards') content.caption = 'Примеры возможностей. Решения остаются за вами.';
+  if (optional && block.type === 'control') {
+    content.media.security = 'secure-connection';
+    content.story = ['Меньше повседневной рутины — больше внимания своим планам.', 'Ассистент объясняет варианты и оставляет выбор человеку.'];
+    content.privacy = { eyebrow: 'Приватность и безопасность', title: 'Доступ — с вашего разрешения.', description: 'Вы выбираете, что подключить и какие действия разрешить.', items: ['Подключайте нужные источники.', 'Управляйте разрешениями.', 'Отзывайте доступ.'] };
+  }
   const options = {};
   if (optional) for (const [name, schema] of Object.entries(manifest.options.properties)) {
     if (!schema.enum) throw new Error(`Gallery needs examples for ${block.type}/${manifest.id} option ${name}`);

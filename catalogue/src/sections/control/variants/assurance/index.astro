@@ -1,10 +1,22 @@
 ---
 import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
+import Media from '../../../../primitives/Media.astro';
 import Device from '../../../../primitives/Device.astro';
 const { content, media } = Astro.props;
 ---
-<Section><div class="split"><div class="copy"><Title text={content.title} level="2" /><p>{content.description}</p><ul>{content.items.map(item => <li>{item}</li>)}</ul></div>{media && <div class="visual"><Device media={media} /></div>}</div></Section>
+<Section id="control">
+  <div class="split">
+    <div class="copy"><Title eyebrow={content.eyebrow} text={content.title} level="2" /><p>{content.description}</p><ul>{content.items.map(item => <li>{item}</li>)}</ul></div>
+    {media && <div class="visual"><Device media={media} />{content.media.caption && <p class="media-caption">{content.media.caption}</p>}</div>}
+  </div>
+  {media && media.scene && <div class="photo-scene"><Media media={media.scene} />{content.media.scene_caption && <p class="photo-caption">{content.media.scene_caption}</p>}</div>}
+  {content.story && <div class="photo-story">{content.story.map(paragraph => <p>{paragraph}</p>)}</div>}
+  {content.privacy && media && media.security && <div class="privacy-scene split">
+    <div class="copy"><Title eyebrow={content.privacy.eyebrow} text={content.privacy.title} level="2" /><p>{content.privacy.description}</p><ul>{content.privacy.items.map(item => <li>{item}</li>)}</ul></div>
+    <div class="visual security-device"><Device media={media.security} /></div>
+  </div>}
+</Section>
 <style>
 .split { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; justify-content: space-between; }
 .copy, .visual { width: var(--size-device); max-width: var(--layout-full); }

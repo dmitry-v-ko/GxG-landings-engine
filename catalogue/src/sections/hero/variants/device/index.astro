@@ -5,7 +5,7 @@ import Cta from '../../../../primitives/Cta.astro';
 import Device from '../../../../primitives/Device.astro';
 const { content, media } = Astro.props;
 ---
-<Section>
+<Section id="hero">
   <div class="copy">
     <Title text={content.title} level="1" />
     {content.description && <p>{content.description}</p>}

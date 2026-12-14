@@ -6,7 +6,9 @@
   "shown_fields": [
     "title",
     "description",
-    "items"
+    "items",
+    "eyebrow",
+    "caption"
   ],
   "options": {
     "type": "object",

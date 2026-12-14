@@ -1,8 +1,8 @@
 ---
-const { id, align } = Astro.props;
+const { id, align, scene } = Astro.props;
 ---
-<section id={id} class="section" data-align={align}>
-  <slot />
+<section id={id} class="section" data-align={align} data-scene={scene}>
+  <div class="section-inner"><slot /></div>
 </section>
 <style>
   .section { padding: var(--space-section) var(--space-sm); max-width: var(--size-content); margin-inline: auto; }

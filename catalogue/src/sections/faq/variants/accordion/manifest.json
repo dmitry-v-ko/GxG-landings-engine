@@ -5,7 +5,8 @@
   "media_kinds": [],
   "shown_fields": [
     "title",
-    "items"
+    "items",
+    "eyebrow"
   ],
   "options": {
     "type": "object",
