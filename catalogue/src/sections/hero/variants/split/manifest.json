@@ -10,8 +10,7 @@
     "description",
     "buttons",
     "media",
-    "callouts",
-    "eyebrow"
+    "callouts"
   ],
   "options": {
     "type": "object",

@@ -34,6 +34,10 @@ export async function scanIntake({ root = defaultRoot } = {}) {
     seen.add(key);
     const published = production.has(key);
     if (published && card.source.licence_status === 'unclear') invalid(cardPath, 'unclear licence is forbidden in production');
+    if (card.source.licence_status !== 'unclear') {
+      if (!card.upstream.commit || !card.upstream.repository || !card.upstream.path || !card.upstream.licence_url) invalid(cardPath, 'source requires a pinned commit and licence evidence');
+      if (![card.source.url, card.upstream.licence_url].every(url => url.includes(`/${card.upstream.commit}/`))) invalid(cardPath, 'source and licence URLs must pin the recorded commit');
+    }
     const manifest = published ? production.get(key) : await json(join(base, 'manifest.json'));
     if (manifest.id !== card.target.variant || manifest.type !== card.target.type || !isDeepStrictEqual(manifest.source, card.source)) invalid(cardPath, 'manifest source differs from card');
     if (!published && card.source.licence_status !== 'unclear') invalid(cardPath, 'review-only candidate must be explicitly unclear');

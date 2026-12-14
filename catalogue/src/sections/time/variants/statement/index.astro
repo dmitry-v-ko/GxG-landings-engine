@@ -1,10 +1,9 @@
 ---
 import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
-import Media from '../../../../primitives/Media.astro';
 const { content, media } = Astro.props;
 ---
-<Section id="time" scene="time" align="center"><div class="copy"><Title eyebrow={content.eyebrow} text={content.title} level="2" /><p>{content.description}</p>{content.accent && <p class="accent">{content.accent}</p>}</div>{media && <div class="scene-media"><Media media={media} /></div>}</Section>
+<Section align="center"><div class="copy"><Title text={content.title} level="2" /><p>{content.description}</p>{content.accent && <p class="accent">{content.accent}</p>}</div></Section>
 <style>
 .copy { max-width: var(--size-copy); margin-inline: auto; }
 p { color: var(--color-muted); }

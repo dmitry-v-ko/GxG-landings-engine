@@ -1,9 +1,6 @@
 ---
 import data from '../build-data.json';
 import '../styles/base.css';
-import '../styles/scenes.css';
-import Header from '../layouts/Header.astro';
-import Footer from '../layouts/Footer.astro';
 import Tracking from '../tracking/Tracking.astro';
 const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
 const { page, sections, logo, themeUrl, tracking } = data;
@@ -18,12 +15,11 @@ const { page, sections, logo, themeUrl, tracking } = data;
     <link rel="stylesheet" href={themeUrl} />
   </head>
   <body {...tracking.attributes}>
-    <Header logo={logo} sections={sections} locale={page.locale} />
+    {logo && <img class="logo" src={logo.src} alt={logo.alt} />}
     <main>{sections.map(section => {
       const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
       return <Component content={section.content} options={section.options ?? {}} media={section.media} />;
     })}</main>
-    <Footer logo={logo} footer={page.footer} />
     <!-- catalogue:tracking -->
     <Tracking src={tracking.src} locale={page.locale} />
   </body>

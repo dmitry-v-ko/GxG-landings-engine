@@ -5,21 +5,21 @@
     "variant": "device"
   },
   "source": {
-    "url": "https://instalanding.ai/systems/kairo",
-    "date": "2026-12-13",
+    "url": "https://github.com/dmitry-v-ko/GxG-landings-engine/blob/74de8ada271f0ae1d3d6da7a7d8b8156195ebb85/docs/CATALOG-MIGRATION-PLAN.md",
+    "date": "2026-12-10",
     "author": "Unknown; GxG reconstruction",
-    "licence_status": "rebuilt",
-    "licence": "Rights confirmed by owner statement, 13 Dec 2026 18:55; design-system reference: https://instalanding.ai/systems/kairo. No upstream licence document independently verified.",
+    "licence_status": "unclear",
+    "licence": "Unconfirmed; original Kairo source unidentified",
     "strength": "Device-centered hero composition recorded by the earlier catalogue spike.",
-    "breakdown": "Existing hero content, centered title, description and CTA above the phone, Device decoration, token styling, no motion. Independently reconstructed without upstream code or assets."
+    "breakdown": "Existing hero content, CTA before the phone, Device decoration, token styling, no motion. The original source cannot be verified."
   },
   "upstream": {
-    "name": "Kairo",
+    "name": "Kairo (unidentified)",
     "repository": null,
     "commit": null,
     "path": null,
     "licence_url": null,
-    "inspection": "Initially quarantined on 10 Dec 2026 because the earlier spike did not identify an upstream source. The owner supplied https://instalanding.ai/systems/kairo as the design-system reference and confirmed rights by statement on 13 Dec 2026 at 18:55. This is owner-provided provenance, not an independently verified upstream licence. Repository, revision, component path, licence URL and upstream author remain unknown; nullable fields remain null. No upstream code or assets were copied."
+    "inspection": "A web search for Kairo landing page template github hero device CSS found multiple unrelated Kairo projects, none verifiably matching the plain-CSS device composition in the plan. Do not substitute an unrelated repository or invent a commit/licence. Source URL points to the internal evidence, not an upstream source. Coordinator explicitly approved this quarantine fallback on 2026-12-10."
   },
   "breakdown": {
     "content": "Existing hero title, description, buttons, screen media and callouts.",
@@ -39,7 +39,7 @@
     "copied_assets": false,
     "primitive_changes": false,
     "type_schema_changes": false,
-    "notes": "Existing independent reconstruction promoted after owner-confirmed rights and option B visual acceptance on 13 Dec 2026. Added only the hero section id for shared header skip/logo links; visual composition unchanged. No Kairo code or images copied; no primitive or type-schema change."
+    "notes": "Rebuilt only from the written composition in the plan. No Kairo code or images inspected or copied. Still unclear until the source and rights are resolved."
   },
   "effort": {
     "manual_minutes": 6,
@@ -48,7 +48,7 @@
     "notes": "Estimated hands-on agent search and reconstruction effort, excluding shared tooling. No human editing; coordinator clarified the fallback."
   },
   "review": {
-    "status": "accepted",
-    "notes": "Owner decision, 13 Dec 2026: option B accepted for visual composition (centered phone with title, description and button above); Kairo rights confirmed by owner statement at 18:55. Promote hero/device and use the existing ReVerse hero-phone screen. This records the owner decision, not independent verification of an upstream licence."
+    "status": "pending",
+    "notes": "Review-only candidate. Cannot be accepted for production while licence status remains unclear."
   }
 }

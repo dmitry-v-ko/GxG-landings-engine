@@ -10,8 +10,7 @@
     "description",
     "example",
     "response",
-    "media",
-    "eyebrow"
+    "media"
   ],
   "options": {
     "type": "object",

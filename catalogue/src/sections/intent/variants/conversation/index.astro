@@ -5,7 +5,7 @@ import Card from '../../../../primitives/Card.astro';
 import Device from '../../../../primitives/Device.astro';
 const { content, media } = Astro.props;
 ---
-<Section id="intent"><div class="split"><div class="copy"><Title eyebrow={content.eyebrow} text={content.title} level="2" />{content.description && <p>{content.description}</p>}<div class="request"><Card><p class="example">{content.example}</p></Card></div><p>{content.response}</p></div>{media && <div class="visual device-pair">{media.companion && <Device media={media.companion} />}<Device media={media} /></div>}</div></Section>
+<Section><div class="split"><div class="copy"><Title text={content.title} level="2" />{content.description && <p>{content.description}</p>}<div class="request"><Card><p class="example">{content.example}</p></Card></div><p>{content.response}</p></div>{media && <div class="visual"><Device media={media} /></div>}</div></Section>
 <style>
 .split { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; justify-content: space-between; }
 .copy, .visual { width: var(--size-device); max-width: var(--layout-full); }

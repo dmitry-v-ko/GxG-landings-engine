@@ -6,9 +6,9 @@ import Card from '../../../../primitives/Card.astro';
 import Media from '../../../../primitives/Media.astro';
 const { content, media } = Astro.props;
 ---
-<Section id="hero">
+<Section>
   <div class="copy">
-    <Title eyebrow={content.eyebrow} text={content.title} level="1" />
+    <Title text={content.title} level="1" />
     {content.description && <p>{content.description}</p>}
     {content.buttons && <div class="actions">{content.buttons.map(button => <Cta label={button.label} />)}</div>}
   </div>

@@ -89,6 +89,10 @@
       "additionalProperties": false,
       "required": [
         "name",
+        "repository",
+        "commit",
+        "path",
+        "licence_url",
         "inspection"
       ],
       "properties": {
@@ -111,7 +115,7 @@
           "anyOf": [
             {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[a-f0-9]{40}$"
             },
             {
               "type": "null"

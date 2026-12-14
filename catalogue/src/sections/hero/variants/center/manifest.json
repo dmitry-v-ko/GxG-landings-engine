@@ -11,8 +11,7 @@
     "title",
     "description",
     "buttons",
-    "media",
-    "eyebrow"
+    "media"
   ],
   "options": {
     "type": "object",

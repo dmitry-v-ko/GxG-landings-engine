@@ -12,8 +12,7 @@
     "title",
     "description",
     "items",
-    "media",
-    "eyebrow"
+    "media"
   ],
   "options": {
     "type": "object",
