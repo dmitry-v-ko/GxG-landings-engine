@@ -23,4 +23,4 @@ The engine is a separate module accessed through GxG Hub via MCP. Hub owns acces
 
 Landing and ad styles are separate, each checked against its own references. Creating agents, inventing hypotheses, writing client profiles, producing ad creatives, launching campaigns and judging experiment results are outside this tool. Ad creatives belong to a sibling service; campaign launch remains with the human manager.
 
-Agreed product behavior and architecture alignment needs are recorded in the [specification](landing-engine-spec.md). The [existing architecture](decisions/landing-tool-architecture.md) and [acceptance criteria](../intent/landing-tool/criteria.md) still need alignment; they do not yet fully specify or demonstrate this goal.
+Agreed product behavior and architecture alignment needs are recorded in the [requirements](requirements-landing-engine.md). The [existing architecture](decisions/landing-tool-architecture.md) and [acceptance criteria](../intent/landing-tool/criteria.md) still need alignment; they do not yet fully specify or demonstrate this goal.
