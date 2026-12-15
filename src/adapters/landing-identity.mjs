@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { canonicalHash } from '../core/canonical.mjs';
 import { CoreError } from '../core/errors.mjs';
+import { normalizePublishInput, publicationPlan } from '../core/publish.mjs';
 import { PrivateState } from './vercel/state.mjs';
 
 const ledgerName = 'landing-identities';
@@ -16,8 +17,60 @@ function contentToken(index) {
 export class LandingIdentityStore {
   constructor(directory, options) { this.state = new PrivateState(directory, options); }
 
+  async read() {
+    const ledger = await this.state.readIdentities();
+    try {
+      const covered = new Map(Object.keys(ledger.landings).map(id => [id, { creates: 0, content: {} }]));
+      const revisions = new Set();
+      for (const [key, record] of Object.entries(ledger.requests)) {
+        const { scope, publication, plan } = record;
+        const input = normalizePublishInput(record.input);
+        const landing = ledger.landings[publication.landing_id];
+        const coverage = covered.get(publication.landing_id);
+        if (!input.operation || key !== keyFor(scope, input.idempotency_key) || record.fingerprint !== canonicalHash(input)
+          || input.client_ref !== scope.client || !matches(landing.scope, scope)) throw Error('binding');
+        // Inherited channel values must pass the same validation as caller-supplied values.
+        normalizePublishInput({ ...input, channel_context: landing.channel });
+        if ((input.operation === 'new' || input.channel_context !== undefined) && !matches(input.channel_context ?? {}, landing.channel)) throw Error('channel');
+        if (input.operation === 'republish' && input.landing_id !== publication.landing_id) throw Error('landing');
+        if (input.operation === 'new') coverage.creates++;
+        if (!/^r-[a-p]{32}$/.test(publication.revision_id) || revisions.has(publication.revision_id)) throw Error('revision');
+        revisions.add(publication.revision_id);
+        const variant_content = Object.fromEntries(input.variants.map(page => [page.key, landing.content[page.key]]));
+        for (const [variant, content] of Object.entries(variant_content)) {
+          if (typeof content !== 'string' || !/^v-[a-z]{1,98}$/.test(content)) throw Error('content');
+          coverage.content[variant] = content;
+        }
+        const expected = { landing_id: publication.landing_id, revision_id: publication.revision_id,
+          route_key: `${publication.landing_id}-${publication.revision_id}`, utm_campaign: landing.campaign,
+          channel_context: landing.channel, variant_content };
+        if (!matches(publication, expected)) throw Error('publication');
+        const { profile_version, profile_checksum, catalogue_version } = plan.intent.canonical_args;
+        if (!Number.isSafeInteger(profile_version) || profile_version < 1 || !/^[a-f0-9]{64}$/.test(profile_checksum ?? '')
+          || typeof catalogue_version !== 'string' || !catalogue_version || catalogue_version.length > 100
+          || (input.profile_version !== undefined && input.profile_version !== profile_version)) throw Error('pins');
+        const { idempotency_key, business_task_id, ...pageArgs } = input;
+        const canonical = { ...pageArgs, ...expected, profile_version, profile_checksum, catalogue_version };
+        const rebuilt = publicationPlan(canonical, { idempotency_key, business_task_id }, {
+          identity: { tenant_id: scope.tenant, principal: scope.principal }, connectionId: scope.connection,
+          binding: { clientId: scope.client, baseUrl: scope.baseUrl },
+        });
+        // Includes canonical hash, preview and both URL maps: receipt-verified paths cannot attest unrelated UTM links.
+        if (!matches(plan, rebuilt)) throw Error('plan');
+        record.plan = rebuilt;
+      }
+      for (const [id, { creates, content }] of covered) {
+        if (creates !== 1 || !matches(content, ledger.landings[id].content)
+          || new Set(Object.values(content)).size !== Object.keys(content).length) throw Error('mapping');
+      }
+      return ledger;
+    } catch {
+      throw new CoreError('temporarily_unavailable', 'Private landing identity state is inconsistent');
+    }
+  }
+
   async lookup(scope, input) {
-    return this.state.lock(ledgerName, async () => this.request(await this.state.readIdentities(), scope, input.idempotency_key, input));
+    return this.state.lock(ledgerName, async () => this.request(await this.read(), scope, input.idempotency_key, input));
   }
 
   request(ledger, scope, key, input) {
@@ -30,7 +83,7 @@ export class LandingIdentityStore {
 
   async reserve(scope, input, prepare) {
     return this.state.lock(ledgerName, async () => {
-      const ledger = await this.state.readIdentities();
+      const ledger = await this.read();
       const old = this.request(ledger, scope, input.idempotency_key, input);
       if (old) return old;
       let landingId = input.landing_id, landing;
@@ -59,7 +112,7 @@ export class LandingIdentityStore {
 
   async rememberIntent(scope, key, intentId) {
     return this.state.lock(ledgerName, async () => {
-      const ledger = await this.state.readIdentities(), record = this.request(ledger, scope, key);
+      const ledger = await this.read(), record = this.request(ledger, scope, key);
       if (!record) throw new CoreError('not_found', 'Publication reservation not found');
       if (record.intentId && record.intentId !== intentId) throw new CoreError('conflict', 'Publication intent changed');
       record.intentId = intentId;
@@ -69,7 +122,7 @@ export class LandingIdentityStore {
 
   async approved(scope, key) {
     return this.state.lock(ledgerName, async () => {
-      const record = this.request(await this.state.readIdentities(), scope, key);
+      const record = this.request(await this.read(), scope, key);
       if (!record) throw new CoreError('not_found', 'Publication reservation not found');
       return record;
     });

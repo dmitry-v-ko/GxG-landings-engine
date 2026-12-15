@@ -186,3 +186,43 @@ test('[A6.4] normalized idempotency keys persist their Hub association', async t
   assert.equal(Object.values(JSON.parse(await readFile(join(h.directory, 'landing-identities.json'), 'utf8')).requests)[0].intentId, result.intent_id);
   assert.deepEqual(await h.proposeInput({ ...input, idempotency_key: input.idempotency_key.normalize('NFC') }), result);
 });
+
+test('[A6.3][A6.5][AC-3][AC-5] M1 inconsistent stored attribution fails before a new intent or execution', async t => {
+  const h = await setup(t), input = request();
+  const result = await h.proposeInput(input);
+  const path = join(h.directory, 'landing-identities.json');
+  const initial = JSON.parse(await readFile(path, 'utf8'));
+  const intent = h.intents.get(input.idempotency_key);
+  const claims = { ten: identity.tenant_id, req: identity.principal, con: binding.connectionId, res: binding.resourceId, idk: input.idempotency_key };
+  const mutations = [
+    landing => { landing.channel.source = 'synthetic-person@example.test'; landing.content.a = 'v-z'; },
+    landing => { landing.content.a = 'v-z'; },
+    landing => { landing.channel.source = 'changed-safe-source'; },
+    landing => { landing.channel.medium = '7-916-123-45-67'; },
+  ];
+  for (const mutate of mutations) {
+    const damaged = structuredClone(initial);
+    mutate(damaged.landings[result.landing_id]);
+    await writeFile(path, JSON.stringify(damaged), { mode: 0o600 });
+    const calls = h.calls.length;
+    await assert.rejects(h.proposeInput({ ...input, operation: 'republish', landing_id: result.landing_id, idempotency_key: 'corrupted-republish' }), { code: 'temporarily_unavailable' });
+    await assert.rejects(execute({ args: intent.canonical_args, intent_id: result.intent_id }, claims, { resolve: async () => binding }, h.ports), { code: 'temporarily_unavailable' });
+    assert.equal(h.calls.length, calls);
+    assert.equal(h.intents.size, 1);
+    assert.equal(h.ports.publisher.provider.deployments.length, 0);
+  }
+});
+
+test('[A6.4][AC-4] M1 a corrupt stored UTM URL is never returned as receipt-verified live', async t => {
+  const h = await setup(t), input = request('receipt-link-probe');
+  const { result } = await h.run(input);
+  assert.deepEqual((await h.proposeInput(input)).live_utm_urls, result.planned_utm_urls);
+  const path = join(h.directory, 'landing-identities.json');
+  const damaged = JSON.parse(await readFile(path, 'utf8'));
+  Object.values(damaged.requests)[0].plan.planned_utm_urls.a = 'https://unrelated.example.test/unverified';
+  await writeFile(path, JSON.stringify(damaged), { mode: 0o600 });
+  const calls = h.calls.length;
+  await assert.rejects(h.proposeInput(input), { code: 'temporarily_unavailable' });
+  assert.equal(h.calls.length, calls);
+  assert.equal(h.ports.publisher.provider.deployments.length, 1);
+});

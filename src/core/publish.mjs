@@ -118,29 +118,34 @@ export function preparePublication(input, context) {
   const { profile, profileChecksum, catalogue, identity, connectionId } = context;
   if (!/^[a-f0-9]{64}$/.test(profileChecksum ?? "")) invalidInput("profile_checksum", "expected a verified SHA-256 checksum");
   if (typeof catalogue.catalogue_version !== "string" || !catalogue.catalogue_version || catalogue.catalogue_version.length > 100) manifestError("catalogue.catalogue_version");
-  if (!identity?.tenant_id || !identity.principal || !/^[a-z0-9][a-z0-9_-]*$/.test(connectionId ?? "")) throw new CoreError("internal_error", "verified identity and connection are required");
   const { idempotency_key, business_task_id, ...pageArgs } = args;
   if (args.operation && !context.publication) throw new CoreError("internal_error", "A durable publication reservation is required");
   const canonical_args = normalize({ ...pageArgs, ...(args.operation ? context.publication : {}), profile_version: profile.version, profile_checksum: profileChecksum, catalogue_version: catalogue.catalogue_version });
-  const planned_urls = planUrls(canonical_args, context.binding);
-  const planned_utm_urls = args.operation && Object.fromEntries(Object.entries(planned_urls).map(([key, url]) => {
+  return publicationPlan(canonical_args, { idempotency_key, business_task_id }, { identity, connectionId, binding: context.binding });
+}
+
+// Reconstruct the response and envelope from validated canonical inputs, including stored pins.
+export function publicationPlan(canonical_args, { idempotency_key, business_task_id }, { identity, connectionId, binding }) {
+  if (!identity?.tenant_id || !identity.principal || !/^[a-z0-9][a-z0-9_-]*$/.test(connectionId ?? "")) throw new CoreError("internal_error", "verified identity and connection are required");
+  const planned_urls = planUrls(canonical_args, binding);
+  const planned_utm_urls = canonical_args.operation && Object.fromEntries(Object.entries(planned_urls).map(([key, url]) => {
     const query = new URLSearchParams({ utm_campaign: canonical_args.utm_campaign, utm_content: canonical_args.variant_content[key] });
     for (const name of ["source", "medium"]) if (canonical_args.channel_context[name] !== undefined) query.set(`utm_${name}`, canonical_args.channel_context[name]);
     return [key, `${url}?${query}`];
   }));
-  const resource_id = `landing:${connectionId}/client/${args.client_ref}`;
+  const resource_id = `landing:${connectionId}/client/${canonical_args.client_ref}`;
   const envelope = { tool_key: "landing.page.propose_publish", tool_version: "1.0.0", tenant_id: identity.tenant_id, connection_id: connectionId, resource_id, args: canonical_args };
   const preview = {
     schema_version: 1, title: "Publish landing pages",
-    target: { label: args.client_ref, rid: resource_id },
+    target: { label: canonical_args.client_ref, rid: resource_id },
     fields: [
       { label: "Hypothesis", value: canonical_args.hypothesis.statement, kind: "multiline" },
       ...canonical_args.variants.map(page => ({ label: `Variant ${page.key}`, value: canonicalize(page), kind: "multiline" })),
     ],
   };
   return {
-    landing_id: args.operation ? canonical_args.landing_id : `${args.client_ref}/${args.hypothesis.key}`, planned_urls, preview,
-    ...(args.operation ? { revision_id: canonical_args.revision_id, planned_utm_urls } : {}),
+    landing_id: canonical_args.operation ? canonical_args.landing_id : `${canonical_args.client_ref}/${canonical_args.hypothesis.key}`, planned_urls, preview,
+    ...(canonical_args.operation ? { revision_id: canonical_args.revision_id, planned_utm_urls } : {}),
     intent: {
       tool_key: envelope.tool_key, tool_version: envelope.tool_version, connection_id: connectionId, resource_id,
       canonical_args, canonical_args_hash: canonicalHash(envelope), preview, requester: { ...identity }, idempotency_key,

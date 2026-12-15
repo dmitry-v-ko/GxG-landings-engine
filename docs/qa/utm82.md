@@ -1,5 +1,54 @@
 # UTM implementation evidence
 
+## Review fix round (1/1)
+
+The final exact-head full-check result and commit are recorded in PR36 and
+`/tmp/utm82-fix-evidence/report.md`; raw commands, exit codes, logs and JUnit are
+in `/tmp/utm82-fix-evidence/`. This round uses the existing installed
+`/opt/homebrew/bin/node` v26.3.0 / npm 11.16.0, meeting the pinned Astro minimum.
+No dependency, lockfile or reviewer-evidence files were changed.
+
+Security M1 is addressed by validating stored input/channel values and reservation
+relationships, then reconstructing and comparing the entire plan, including the
+canonical envelope hash, pinned inputs and both URL maps. The exact corrupt-channel/
+content and unrelated-live-URL regressions first failed (2/2), then passed. The
+first test also independently checks content-only, safe-but-changed source and
+unsafe medium mutations, and rejects corrupted state on execution before builds,
+dispatch or provider effects. Corrupt records return `temporarily_unavailable`.
+
+Focused evidence before final commit: **43/43** identity/core tests; **23/23**
+UTM plus state tests; **19/19** UTM tests with JUnit; both adapted M1 security
+probes plus binding/revocation/file-permission probes pass. `fleet-trace --lint`
+and focused JUnit trace both exit 0 for AC-1..7, explicitly mapped to A6.1..7.
+The criteria now use the supported Given/when/then list syntax. The trace covers
+UTM only; preservation keeps the separate P1–P4 crosswalk below, avoiding unrelated
+legacy AC-number collisions. No home-repository build or trace-tool change was made.
+`compatibility.mjs` compares legacy plans/hashes against the verified original
+source and reads a reservation actually written by that source; both pass.
+
+QA's stale-owner failure was investigated before changing the harness. The lock
+and recovery functions are byte-for-byte identical to the pinned base, as is the
+original state test. A controlled 150 ms scheduling delay reproduces the 100 ms
+admission failure on both base and current implementations: one owner, two timed-out
+contenders, maximum concurrency one. With the production 5000 ms budget, all three
+finish with maximum concurrency one on both implementations. Exact timings and
+the executable probe are retained in `lock-investigation.log` / `lock-probe.mjs`.
+This establishes inherited deadline sensitivity; it does not retroactively measure
+the scheduler delay in QA's original run. Recovery tests now use the production
+default admission budget; the live-owner/too-young-dead-owner rejection test still
+uses 100 ms. No production lock, fence, stale-age or exclusion logic changed.
+
+Original independent code PASS and QA's 23 passing cases apply to the original
+head, not this fix. Security/code/QA must re-review the final head. Original QA's
+failed full-suite runs and archive-only `git check-ignore` limitation remain in
+its report. This round's full check runs in the authorized Git worktree.
+
+## Original implementation evidence
+
+The remainder of this report, including browser screenshots and manual observations,
+belongs to **37d56185dd3aa85606ca5d7e1f33271ec8c64b25**. It is retained unchanged
+as original evidence, not relabeled as a new browser run.
+
 Builder run: 2026-12-15, macOS arm64, Node v22.23.1, npm 10.9.8. Workspace:
 `/Users/dk1/orca/workspaces/GxG-landings-engine/UTM-лендингов`.
 Base `9b787970385363a572bf69f72eb2fd9272040de3`; exact submitted/tested head is

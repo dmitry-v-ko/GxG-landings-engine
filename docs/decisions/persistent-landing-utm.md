@@ -41,6 +41,19 @@ receipt, current baseline and route verification. No new status API or changes
 to Hub effect schemas are needed. The original no-operation/caller-campaign
 contract retains its canonical args/routes, and is not claimed as D1 allocation.
 
+On each identity-ledger read, validate public inputs with the existing rules,
+including inherited channels, and compare scope, fingerprints, landing/revision
+identities and stable content against the immutable reservations. Every landing
+must retain its creation reservation and exactly the variant mappings represented
+by its revisions. Reconstruct the plan, preview, canonical envelope hash and both
+URL maps from validated canonical inputs and stored pins; reject any inconsistency
+before Hub creation or execution. Live-link verification therefore uses the same
+paths and attribution as the returned UTM links. This needs no latest-profile or
+catalogue lookup on retry and preserves the version-1 format and legacy hashes.
+Detectable corruption fails closed; this is not authentication against a fully
+compromised engine account rewriting all trusted records consistently. No repair
+or silent attribution migration is attempted.
+
 Limits: single-host durable local filesystem/PID locking, growing private ledger
 and retained revision/live-set cost, immutable channel context and no cross-owner
 sharing/migration. MCP preserves existing bytes with retained canonical metadata;

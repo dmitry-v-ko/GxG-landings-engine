@@ -7,10 +7,11 @@ import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { PrivateState } from "../../src/adapters/vercel/state.mjs";
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), "gxg-lock-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  return { directory, state: new PrivateState(directory, { buildTimeoutMs: 1000, staleMarginMs: 100, lockWaitMs: 100 }) };
+  // Recovery uses the production admission budget; only rejection tests need an abbreviated wait.
+  return { directory, state: new PrivateState(directory, { buildTimeoutMs: 1000, staleMarginMs: 100, ...options }) };
 }
 async function abandoned(directory, { pid, age = 2000, empty = false }) {
   const path = join(directory, "reverse.lock");
@@ -57,7 +58,7 @@ test("[AC-14] stale locks from exited owners are recovered without admitting con
 });
 
 test("[AC-14] a live owner is never stolen and a dead owner's lock waits for timeout plus margin", async t => {
-  const { state, directory } = await fixture(t);
+  const { state, directory } = await fixture(t, { lockWaitMs: 100 });
   for (const owner of [{ pid: process.pid, age: 2000 }, { pid: exitedPid(), age: 0 }]) {
     const path = await abandoned(directory, owner);
     await assert.rejects(state.lock("reverse", () => assert.fail("Lock was stolen")), { code: "rate_limited" });

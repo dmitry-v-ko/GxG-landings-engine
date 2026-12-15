@@ -112,3 +112,9 @@ hashes its UTF-8 bytes. The intent hash includes tool/version, tenant, connectio
 resource and canonical args, as Hub EFF-05 requires. `helpers.mjs` holds unchanged
 legacy escaping, asset validation, byte hashing and the PostHog EU constant;
 `engine.mjs` re-exports them for existing callers.
+
+`publicationPlan` reconstructs the preview, envelope and URL maps from already
+validated canonical arguments and request metadata. Both initial preparation and
+durable identity validation use it, so returned UTM links cannot diverge from the
+canonical attribution and receipt-verified paths. It is an internal helper, not
+an alternative public-input validation entry point.
