@@ -36,6 +36,19 @@ export class Publisher {
     return true;
   }
 
+  async confirmedPublication({ clientId, intentId, inputs, plannedUrls }) {
+    const binding = this.binding(clientId);
+    const state = await this.state.read(clientId);
+    const attempt = state.attempts.find(a => a.intentId === intentId);
+    const landing = state.live.landings.find(p => p.intentId === intentId);
+    if (!attempt?.result || !landing || canonicalHash(landing.inputs) !== canonicalHash(inputs)
+      || canonicalHash([...attempt.result.urls].sort()) !== canonicalHash(Object.values(plannedUrls).sort())) return false;
+    const production = await this.provider.production(clientId, binding);
+    if (production?.id !== state.live.deploymentId || production?.meta?.gxg_build_id !== state.live.buildId) return false;
+    await this.verify(attempt.result.urls);
+    return true;
+  }
+
   async deploy({ clientId, files, intentId, inputs = null, plannedUrls, catalogue }) {
     const binding = this.binding(clientId);
     if (typeof intentId !== "string" || !intentId || intentId.length > 256) throw new PublisherError("invalid_input", "Invalid intent ID");

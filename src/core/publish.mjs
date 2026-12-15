@@ -37,10 +37,27 @@ function validateMedia(value, field, profile, manifest) {
   }
 }
 
-export function validatePublishInput(input, { profile, catalogue }) {
+export function normalizePublishInput(input) {
   const args = typeof input === "string" ? parseCanonicalJSON(input) : normalize(input);
   rejectControlCharacters(args);
   validateSchema(args, inputSchema);
+  if (args.operation === undefined) {
+    if (args.utm_campaign === undefined) invalidInput("utm_campaign", "supply a legacy campaign or operation:new for engine-generated UTM");
+    if (args.landing_id !== undefined || args.channel_context !== undefined) invalidInput("operation", "identity and channel context require an explicit operation");
+  } else {
+    if (args.utm_campaign !== undefined) invalidInput("utm_campaign", "the engine generates the campaign in identity mode");
+    if ((args.operation === "republish") !== (args.landing_id !== undefined)) invalidInput("landing_id", "only republish requires an existing landing ID");
+    for (const [key, value] of Object.entries(args.channel_context ?? {})) {
+      // Same phone/date rule as the visitor sanitizer; unsafe channel data never enters a link.
+      const groups = value.replace(/\p{N}{16,}/gu, "x").match(/\p{N}(?:[ _.|:-]*\p{N})*/gu) ?? [];
+      if (groups.some(group => group.replace(/[ _.|:-]/g, "").length >= 7 && !/^20\d\d([ _.-]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])$/.test(group))) invalidInput(`channel_context.${key}`, "phone-like channel values are forbidden");
+    }
+  }
+  return args;
+}
+
+export function validatePublishInput(input, { profile, catalogue }) {
+  const args = normalizePublishInput(input);
   if (profile?.client_id !== args.client_ref) invalidInput("client_ref", "resolved profile does not match client");
   if (!Number.isSafeInteger(profile.version) || profile.version < 1) invalidInput("profile_version", "resolved profile has no valid version");
   if (args.profile_version !== undefined && args.profile_version !== profile.version) throw new CoreError("conflict", "resolved profile does not match requested version", "profile_version");
@@ -81,6 +98,7 @@ export function planUrls(input, binding) {
   if (!binding || binding.clientId !== input.client_ref) invalidInput("binding.clientId", "engine binding must match the requested client");
   const { baseUrl } = binding;
   validateSchema(input.hypothesis?.key, inputSchema.$defs.slug, "hypothesis.key");
+  if (input.route_key !== undefined && !/^l-[a-p]{32}-r-[a-p]{32}$/.test(input.route_key)) invalidInput("route_key", "invalid publication route");
   validateSchema(input.variants, { type: "array", minItems: 1, maxItems: 4 }, "variants");
   if (typeof baseUrl !== "string" || !/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9._/-]*)?$/u.test(baseUrl) || /\s/u.test(baseUrl)) invalidInput("binding.baseUrl", "expected a clean HTTPS base URL");
   let url;
@@ -88,7 +106,7 @@ export function planUrls(input, binding) {
   if (baseUrl.split("/").some(part => part === "." || part === "..") || url.username || url.password || url.search || url.hash) invalidInput("binding.baseUrl", "unsafe base URL");
   const entries = input.variants.map((page, i) => {
     validateSchema(page.key, inputSchema.$defs.slug, `variants[${i}].key`);
-    return [page.key, `${baseUrl.replace(/\/+$/, "")}/h/${input.hypothesis.key}/${page.key}/`];
+    return [page.key, `${baseUrl.replace(/\/+$/, "")}/h/${input.route_key ?? input.hypothesis.key}/${page.key}/`];
   });
   if (new Set(entries.map(([key]) => key)).size !== entries.length) invalidInput("variants", "duplicate variant key");
   return Object.fromEntries(entries);
@@ -102,8 +120,14 @@ export function preparePublication(input, context) {
   if (typeof catalogue.catalogue_version !== "string" || !catalogue.catalogue_version || catalogue.catalogue_version.length > 100) manifestError("catalogue.catalogue_version");
   if (!identity?.tenant_id || !identity.principal || !/^[a-z0-9][a-z0-9_-]*$/.test(connectionId ?? "")) throw new CoreError("internal_error", "verified identity and connection are required");
   const { idempotency_key, business_task_id, ...pageArgs } = args;
-  const canonical_args = normalize({ ...pageArgs, profile_version: profile.version, profile_checksum: profileChecksum, catalogue_version: catalogue.catalogue_version });
+  if (args.operation && !context.publication) throw new CoreError("internal_error", "A durable publication reservation is required");
+  const canonical_args = normalize({ ...pageArgs, ...(args.operation ? context.publication : {}), profile_version: profile.version, profile_checksum: profileChecksum, catalogue_version: catalogue.catalogue_version });
   const planned_urls = planUrls(canonical_args, context.binding);
+  const planned_utm_urls = args.operation && Object.fromEntries(Object.entries(planned_urls).map(([key, url]) => {
+    const query = new URLSearchParams({ utm_campaign: canonical_args.utm_campaign, utm_content: canonical_args.variant_content[key] });
+    for (const name of ["source", "medium"]) if (canonical_args.channel_context[name] !== undefined) query.set(`utm_${name}`, canonical_args.channel_context[name]);
+    return [key, `${url}?${query}`];
+  }));
   const resource_id = `landing:${connectionId}/client/${args.client_ref}`;
   const envelope = { tool_key: "landing.page.propose_publish", tool_version: "1.0.0", tenant_id: identity.tenant_id, connection_id: connectionId, resource_id, args: canonical_args };
   const preview = {
@@ -115,7 +139,8 @@ export function preparePublication(input, context) {
     ],
   };
   return {
-    landing_id: `${args.client_ref}/${args.hypothesis.key}`, planned_urls, preview,
+    landing_id: args.operation ? canonical_args.landing_id : `${args.client_ref}/${args.hypothesis.key}`, planned_urls, preview,
+    ...(args.operation ? { revision_id: canonical_args.revision_id, planned_utm_urls } : {}),
     intent: {
       tool_key: envelope.tool_key, tool_version: envelope.tool_version, connection_id: connectionId, resource_id,
       canonical_args, canonical_args_hash: canonicalHash(envelope), preview, requester: { ...identity }, idempotency_key,

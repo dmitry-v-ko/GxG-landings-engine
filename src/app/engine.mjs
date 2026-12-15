@@ -14,6 +14,7 @@ import { HubStorageProfileSource } from '../adapters/profile/hub-storage-profile
 import { VercelPublisher } from '../adapters/vercel/http.mjs';
 import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
+import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -79,7 +80,8 @@ export async function createEngine({ config, env = process.env, storageTransport
       baseUrl: c.baseUrl, projectId: c.projectId, orgId: c.orgId, tokenName: c.vercelTokenName,
     }])), token: binding => namedValue(env, binding.tokenName), request,
   });
-  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher,
+  const identities = new LandingIdentityStore(join(config.stateDirectory, 'publisher', 'identities'));
+  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities,
     readiness: { backend: storageTransport.ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
       catch { return false; }

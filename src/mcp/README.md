@@ -107,3 +107,30 @@ that field. Registering it unchanged under `landing-engine` therefore will not
 attach its tools. T9 must reconcile the Hub manifest identifier rule with the
 approved audience before registration; this PR does not silently change the
 design's audience or Hub's schema copies.
+# Persistent UTM requests
+
+`landing.page.propose_publish@1.0.0` adds opt-in `operation: new|republish`,
+`landing_id` (republish only) and optional `channel_context: {source?, medium?}`.
+It still accepts the existing JSON hypothesis/variants/analytics contract.
+No product field or new access policy is introduced. See the
+[core contract](../core/README.md#persistent-landing-identity).
+
+Composition supplies a `LandingIdentityStore` under the private publisher
+directory's `identities/` subdirectory. Embedded servers without that port
+continue to support legacy calls; identity-mode calls fail closed. Grants are
+checked before lookup; records bind tenant, client, connection, requester and
+configured base URL. A landing ID alone grants no access. Execution checks
+the stored canonical args against the approved args before reading pins or
+building, then retains the existing grant recheck, dispatch CAS and publisher
+fence. Stored plans contain no identity assertion; each retry supplies the
+fresh verified assertion to Hub. If Hub accepted a request but its response
+was lost, the same key and exact stored args recover the same intent.
+
+Identity-mode proposals add `revision_id` and `planned_utm_urls`; query-free
+`planned_urls` remain the exact publisher path contract. These are plans.
+Repeating the proposal after success additionally returns `live_utm_urls`
+only when the publisher has a matching durable successful receipt, matching
+retained inputs, the current production baseline and verified routes. Pending,
+unknown, drifted or unverifiable publications have no live URLs. Hub's existing
+execute/reconcile schemas are unchanged; poll effects status as before and
+repeat the original proposal with the same key to retrieve confirmed links.
