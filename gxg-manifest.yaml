@@ -68,6 +68,15 @@
       "input_schema": "schemas/bundle-run-add.input.json", "output_schema": "schemas/bundle-run-add.output.json",
       "limits": { "timeout_s": 20, "max_bytes": 131072 },
       "preview": { "title": "Record an ad run", "fields": { "pair_id": "Pair", "results": "Results", "report_ref": "Report" } }
+    },
+    {
+      "name": "bundle.metrics.record", "version": "1.0.0", "title": "Record PostHog metrics of a pair",
+      "effect_class": "write_reversible", "action": "propose",
+      "resource": { "type": "client", "from_arg": "client_ref", "resolve": "backend" },
+      "executes_via": "bundle.metrics.execute", "dispatch_timeout_s": 60,
+      "input_schema": "schemas/bundle-metrics-record.input.json", "output_schema": "schemas/bundle-metrics-record.output.json",
+      "limits": { "timeout_s": 20, "max_bytes": 131072 },
+      "preview": { "title": "Record PostHog metrics of a pair", "fields": { "pair_id": "Pair", "from": "From", "to": "To", "run": "Run" } }
     }
   ]
 }

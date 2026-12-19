@@ -123,6 +123,7 @@ file shape a pair accepts (below).
 | `bundle.pairs.list` | `read` | Pairs of the client with the latest row of each run, newest first (`limit` ≤ 100, response ≤ 120 kB, `truncated` flag) | — |
 | `bundle.pair.create` | `write_reversible` | Validates one landing version and one creative version for a hypothesis recorded for the same client (otherwise `not_found` on `hypothesis`, at propose and before dispatch), returns `pair_id` and the ad `link` with `utm_source=meta`, `utm_medium=paid`, `utm_campaign=<hypothesis>`, `utm_content=<pair_id>`. The landing must be on the client's configured site | `bundle.pair.execute` → `createPair` |
 | `bundle.run.add` | `write_reversible` | Records one ad launch of a pair, or corrects one (`run`), with free-form `results`, `report_ref` and period; returns `run_id`, derived from the idempotency key | `bundle.run.execute` → `addRun` |
+| `bundle.metrics.record` | `write_reversible` | Records landing views, CTA clicks and saved leads of one pair over `from`..`to` (whole UTC days, `to` not after today, at most 92 days), optionally for one existing `run` of that pair. Only the pair, period and run come from the agent; the engine reads the numbers from PostHog itself at execution | `bundle.metrics.execute` → `planMetrics` |
 | `bundle.hypotheses.list` | `read` | Hypotheses journal of the client: current record of each hypothesis (status, statement, target metric, expected change), who created it and when, and the `pair_ids` that test it, newest first (`status` filter, `limit` ≤ 100, `truncated` flag) | — |
 | `bundle.hypothesis.create` | `write_reversible` | Records a new hypothesis as `draft`: `hypothesis` (the key pairs use as `utm_campaign`), `statement`, `target_metric`, `expected_change`; `recorded_by` is the requesting principal. An existing key is a `conflict` | `bundle.hypothesis.execute` → `createHypothesis` |
 | `bundle.hypothesis.update_status` | `write_reversible` | Moves a hypothesis forward: `draft` → `running` or `rejected`, `running` → `confirmed` or `rejected`; `confirmed` and `rejected` are final. Any other move is a `conflict`, at propose and again before dispatch | `bundle.hypothesis_status.execute` → `updateHypothesisStatus` |
@@ -168,44 +169,94 @@ applied, `bundle.hypothesis.create` fails at the store, and `bundle.pair.create`
 refuses every hypothesis, because none is recorded. Apply the migration before
 deploying this engine version.
 
-## Metrics entry (proposal, not decided)
+## Metrics entries
 
-The owner has not decided this yet; no code writes metrics. Proposed shape:
+Owner decision 2026-12-19: an agent may record ad metrics into the journal,
+taken from PostHog with a source link; an agent never types numbers.
+`bundle.run.add` (agent-supplied results) stays denied for the marketer by Hub
+policy.
 
-- An agent records the PostHog result of a run with `bundle.run.add` correcting
-  that run (`run` = its id), so metrics stay on the run they measure and the
-  latest row wins as for any correction.
-- `results.posthog` holds the numbers the agent read, for the run window
-  (`from`..`to`) and the pair (`utm_content=<pair_id>`): `visitors`,
-  `cta_clicks`, `leads`, plus `query` (the `stats pairs` query name and window)
-  and `read_at`. Decimals are strings, as for any `results`.
-- `report_ref` is the source link: a saved PostHog insight or a shared
-  dashboard URL filtered to the pair and window, so a person can open the same
-  numbers. An entry without a link would be refused.
-- The hypothesis verdict stays a separate step: after reading the runs of its
-  pairs, an agent proposes `bundle.hypothesis.update_status` to `confirmed` or
-  `rejected`; a person approves it. Whether the verdict should also carry a
-  summary of the target metric against `expected_change` is open.
+- A metrics entry is a row of kind `metrics` in `landing_creative_bundles`:
+  `pair_id`, optional `run_id` (an existing run of the pair), `platform`
+  `posthog`, `period_from`/`period_to`, `recorded_by` (the requesting
+  principal), `idempotency_key` (the operation key below), `report_ref` (the
+  PostHog link) and `results`: `landing_views`, `cta_clicks`, `leads_saved`,
+  `by_version` (at most 20 rows), `by_version_truncated`, `posthog_project`,
+  `query` (the exact totals HogQL), `breakdown_query` and `read_at`.
+- The input schema has no field for numbers, a query or a link. At propose the
+  engine checks the pair, the run and the period and shows the query and the
+  PostHog project in the preview; it reads nothing. At execution, after the
+  grant and target recheck, it validates every value the table constrains, then
+  queries PostHog (`https://eu.posthog.com/api/projects/<id>/query/`, HogQL),
+  and only then dispatches and inserts. A PostHog failure refuses the execution
+  with `internal_error` (401/403), `rate_limited` (429) or
+  `temporarily_unavailable` (others, network, wrong columns, a totals answer
+  that is not exactly one row, negative or non-integer counts); no response
+  text or key reaches the caller, and nothing partial is stored.
+- **Client isolation.** Each client has its own PostHog project: a
+  configuration where two clients share `posthogProjectId` refuses to start.
+  The queries also drop events whose `client_id` names another client; pages
+  built before `client_id` existed send none, and in a project of one client
+  those events are that client's.
+- **Exact totals.** Two queries: the totals query counts every matching event
+  without grouping or a limit (exactly one row, plus the number of versions);
+  the breakdown query returns at most 20 versions by views and is display only.
+  `by_version_truncated` is true when more versions exist.
+- The totals query counts `landing_view`, `cta_click` and `lead_saved` events
+  with `properties.pair_id = <pair_id>` (the page copies it from
+  `utm_content`), `environment = production`, excluding `utm_source=qa`, from
+  `from` 00:00 UTC up to the day after `to`; versions are `version`
+  (catalogue pages: `landing_id`). Every inlined value matches a closed pattern
+  first. Version values come from page events anyone can send, so a value
+  outside `[A-Za-z0-9@._:/-]{1,120}` is reported as `other`.
+- **Replay and idempotency.** Hub keeps idempotency keys per requester, so the
+  stored key is `metrics:` + SHA-256 of tool, tenant, requester, client,
+  company and the agent's key. It always fits the table format (any agent key
+  of 8-256 characters is accepted). An entry under that key is returned as a
+  replay only if requester, pair, period and run match; otherwise the
+  execution is a `conflict` before any read or dispatch. Another requester's
+  entry never matches.
+- The hypothesis tools use the same scheme: `bundle.hypothesis.create` stores
+  `hypothesis:<sha256>` and `bundle.hypothesis.update_status` stores
+  `hypothesis_status:<sha256>` (tool, tenant, requester, client, company and
+  the agent's key). A row under that key is a replay only for the same
+  requester and content (create: key, statement, target metric, expected
+  change; status: hypothesis and status); anything else is a `conflict` before
+  dispatch. The same agent key from different requesters never collides. The
+  unique key index spans every row kind, so the check before dispatch looks at
+  rows of every kind: a derived key held by a row of another kind is a
+  `conflict` too. Raw keys (`bundle.run.add` and the CLI) may not start with
+  the engine prefixes `hypothesis:`, `hypothesis_status:` or `metrics:`; they
+  are refused before an intent.
+- Every execute path refuses a requester id longer than the table's 120
+  characters before dispatch. `bundle.run.add` still stores the agent's key as
+  is, so the run and hypothesis input schemas accept only the table format
+  (`[A-Za-z0-9:_-]{8,120}`).
+- The source link is `https://eu.posthog.com/project/<id>/sql?open_query=<query>`,
+  so a person opens the same totals query in PostHog.
+- `bundle.pairs.list` shows the latest metrics entry of each pair (by
+  `recorded_at`, then `id`) as `metrics`.
+- The hypothesis verdict stays a separate step (`bundle.hypothesis.update_status`).
 
-Open questions for the owner: one entry per run or per day; whether metrics get
-their own row kind instead of `results.posthog`; whether an agent may write them
-without approval (today runs come only from a person, by Hub policy).
+Configuration: `config.bundles.metrics.readKeyFile` is the path of a PostHog
+personal API key with `query:read` only (regular file, not a symlink, no group
+or other permission bits; the engine refuses to start otherwise), and each
+client's `posthogProjectId` is its PostHog project. A client without a project,
+or an engine without `bundles.metrics`, answers `effect_disabled`.
+
+The table needs
+`supabase/migrations/20261219230000_landing_creative_bundles_metrics.sql` in
+dmitry-v-ko/gxg_agents_v2 ([PR #404](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/404), not applied) before the first entry can be written.
 
 ## Copying the manifest to the Hub
 
 The Hub keeps a copy of this connector's manifest and schemas in GxG-hub at
-`deploy/railway/manifests/landing/`. After this change is merged, copy
+`deploy/railway/manifests/landing/`. After a change is merged, copy
 `gxg-manifest.yaml` there unchanged and copy every file it names into
-`deploy/railway/manifests/landing/schemas/`; for this change that adds
-`bundle-hypotheses-list.*`, `bundle-hypothesis-create.*` and
-`bundle-hypothesis-update-status.*` (input and output). Copy the files byte for
-byte; `test/mcp/contracts.test.mjs` validates this manifest against the Hub
-schema.
-
-Grants and approval policy for the three new tools (`unified_pdp.rules.json`,
-the approval policy of `bundle.hypothesis.execute` and
-`bundle.hypothesis_status.execute`) are a later step that needs the owner's
-approval; until then the Hub does not offer these tools to any agent.
+`deploy/railway/manifests/landing/schemas/` byte for byte;
+`test/mcp/contracts.test.mjs` validates this manifest against the Hub schema.
+Grants and the approval policy of each new execute path are part of the same
+Hub change and need the owner's approval (`widening-approved`).
 
 Supabase table requests that carry the key refuse redirects.
 
@@ -213,7 +264,8 @@ Inputs: `client_ref` selects the client; the table's `company` is
 `bundleCompany` from the client registry, or the client id. Integers only in
 `results` (the transport rejects floats, EFF-05): pass decimals as strings.
 
-Ports: the store (`list`, `findPair`, `findHypothesis`, `insert`) is `supabaseBundleStore` (`src/adapters/bundles/supabase.mjs`)
+Ports: the optional PostHog reader (`project`, `read`) is `posthogPairMetrics`
+(`src/adapters/posthog/pair-metrics.mjs`); the store (`list`, `findPair`, `findHypothesis`, `insert`) is `supabaseBundleStore` (`src/adapters/bundles/supabase.mjs`)
 or `MemoryBundleStore`. In `createEngine` set
 `config.bundles = {supabaseUrl, serviceKeyName}`; the service key is read by
 name and added to the redacted secret values.

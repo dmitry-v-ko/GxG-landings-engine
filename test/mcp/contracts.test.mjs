@@ -41,6 +41,7 @@ test('[AC-17] successful tool results validate against the advertised output sch
     'bundle.hypotheses.list': { client_ref: 'reverse' },
     'bundle.hypothesis.create': { client_ref: 'reverse', hypothesis: 'goals', statement: 'Goal framing lifts signups', target_metric: 'signup conversion', expected_change: '+20%', idempotency_key: 'hyp-key-0001' },
     'bundle.hypothesis.update_status': { client_ref: 'reverse', hypothesis: 'budget', status: 'running', idempotency_key: 'hyp-key-0002' },
+    'bundle.metrics.record': { client_ref: 'reverse', pair_id: 'paaaaaaaaaaaaaaaa', from: '2026-01-01', to: '2026-01-31', idempotency_key: 'metrics-key-0001' },
   };
   for (const tool of listed) {
     const result = await h.call(tool.name, args[tool.name]);

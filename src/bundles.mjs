@@ -5,6 +5,7 @@ import { latestHypothesis, requireHypothesis } from "./hypotheses.mjs";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const RESERVED_KEY = /^(hypothesis|hypothesis_status|metrics):/;
 
 // Letters only: the landing page drops UTM values that look like a phone number.
 const letters = (hex, n) =>
@@ -96,6 +97,8 @@ export function planRun({ client, company, pair_id, run, platform = "meta", ad_r
   if (results === null || (results !== undefined && JSON.stringify(results) === undefined))
     fail("bundle: результаты должны быть значением JSON");
   if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) fail("bundle: ссылка на отчёт должна быть https");
+  // Prefixes of the engine's derived operation keys; a raw key never takes one, so it can never equal a derived key.
+  if (idempotency_key !== undefined && RESERVED_KEY.test(idempotency_key)) fail("bundle: ключ идемпотентности не может начинаться с hypothesis:, hypothesis_status: или metrics:");
   // A new run gets a random suffix, so parallel writers never share a run id.
   let run_id = run;
   if (run_id === undefined)
@@ -117,17 +120,56 @@ export async function addRun(store, input) {
   return store.insert(row);
 }
 
+// A metrics entry holds funnel numbers the engine itself read from PostHog for one pair and period (owner decision
+// 2026-12-19): the agent names the pair and the period, never the numbers. The period is whole UTC days, ends no
+// later than today and spans at most METRICS_MAX_DAYS days.
+export const METRICS_MAX_DAYS = 92;
+const realDate = (d) => DATE.test(d ?? "") && !Number.isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
+export function checkMetricsPeriod({ from, to, today }) {
+  if (!realDate(from) || !realDate(to)) fail("bundle: даты в формате ГГГГ-ММ-ДД");
+  if (to < from) fail("bundle: конец периода раньше начала");
+  if (to > today) fail("bundle: период не может заканчиваться в будущем");
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > METRICS_MAX_DAYS) fail(`bundle: период длиннее ${METRICS_MAX_DAYS} дней`);
+}
+
+const METRIC_COUNTS = ["landing_views", "cta_clicks", "leads_saved"];
+// The values of a metrics row the table constrains, checked before PostHog is read.
+export function checkMetricsRow({ client, company, pair_id, run, idempotency_key, recorded_by }) {
+  const where = scope({ client, company });
+  if (!/^p[a-p]{16}$/.test(pair_id ?? "")) fail("bundle: пара не найдена", "not_found");
+  if (run !== undefined && (!/^[A-Za-z0-9_-]{1,80}$/.test(run) || !run.startsWith(pair_id + "-"))) fail("bundle: номер прогона должен начинаться с номера пары");
+  if (typeof recorded_by !== "string" || recorded_by.length < 1 || recorded_by.length > 120) fail("bundle: неверный инициатор");
+  if (!/^[A-Za-z0-9:_-]{1,120}$/.test(idempotency_key ?? "")) fail("bundle: неверный ключ операции");
+  return where;
+}
+
+export function planMetrics({ client, company, pair_id, run, from, to, reading, idempotency_key, recorded_by }) {
+  const where = checkMetricsRow({ client, company, pair_id, run, idempotency_key, recorded_by });
+  if (!METRIC_COUNTS.every((k) => Number.isSafeInteger(reading?.[k]) && reading[k] >= 0) || typeof reading.query !== "string" || !reading.query
+    || !/^https:\/\/eu\.posthog\.com\/project\/\d+\//.test(reading.source ?? ""))
+    fail("bundle: нет данных PostHog");
+  const results = { ...Object.fromEntries(METRIC_COUNTS.map((k) => [k, reading[k]])), by_version: reading.by_version,
+    by_version_truncated: reading.by_version_truncated, posthog_project: reading.posthog_project, query: reading.query,
+    breakdown_query: reading.breakdown_query, read_at: reading.read_at };
+  return { ...where, kind: "metrics", pair_id, ...(run === undefined ? {} : { run_id: run }), platform: "posthog",
+    period_from: from, period_to: to, results, report_ref: reading.source, idempotency_key, recorded_by };
+}
+
 // The latest row of a run, by (recorded_at, id), supersedes earlier ones; earlier rows stay in the table as history.
 // recorded_at is compared as the store returns it, so the database's microsecond precision is kept.
+// The latest metrics entry of a pair is chosen the same way.
 const later = (a, b) => a.recorded_at > b.recorded_at || (a.recorded_at === b.recorded_at && a.id > b.id);
 export function summarize(rows) {
   return rows
     .filter((r) => r.kind === "pair")
     .map((pair) => {
       const latest = new Map();
-      for (const run of rows.filter((r) => r.kind === "run" && r.pair_id === pair.pair_id))
-        if (!latest.has(run.run_id) || later(run, latest.get(run.run_id))) latest.set(run.run_id, run);
-      return { ...pair, runs: [...latest.values()] };
+      let metrics = null;
+      for (const row of rows.filter((r) => r.pair_id === pair.pair_id)) {
+        if (row.kind === "run" && (!latest.has(row.run_id) || later(row, latest.get(row.run_id)))) latest.set(row.run_id, row);
+        if (row.kind === "metrics" && (!metrics || later(row, metrics))) metrics = row;
+      }
+      return { ...pair, runs: [...latest.values()], metrics };
     });
 }
 
@@ -164,6 +206,13 @@ export class MemoryBundleStore {
     return this.rows.filter((r) => r.client === where.client && r.company === where.company);
   }
   async insert(row) {
+    // As the unique index landing_creative_bundles_idempotency and supabaseBundleStore do: one key per client and
+    // company; the same operation again returns the stored row, another operation under the key is a conflict.
+    const same = row.idempotency_key !== undefined && this.rows.find((r) => r.client === row.client && r.company === row.company && r.idempotency_key === row.idempotency_key);
+    if (same) {
+      if (Object.keys(row).some((k) => JSON.stringify(sorted(row[k])) !== JSON.stringify(sorted(same[k])))) fail("bundle: ключ идемпотентности уже использован", "conflict");
+      return { ...same, existing: true };
+    }
     const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
     // As the database trigger does: the version of a hypothesis row is the previous one plus one.
     if (row.kind === "hypothesis") stored.hypothesis_seq = ((await this.findHypothesis(row, row.hypothesis))?.hypothesis_seq ?? 0) + 1;

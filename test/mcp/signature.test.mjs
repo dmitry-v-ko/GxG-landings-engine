@@ -174,6 +174,6 @@ test('[AC-17] official SDK client initializes and lists the stateless Streamable
   t.after(() => client.close());
   await client.connect(transport);
   assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish', 'bundle.pairs.list',
-    'bundle.hypotheses.list', 'bundle.hypothesis.create', 'bundle.hypothesis.update_status', 'bundle.pair.create', 'bundle.run.add']);
+    'bundle.hypotheses.list', 'bundle.hypothesis.create', 'bundle.hypothesis.update_status', 'bundle.pair.create', 'bundle.run.add', 'bundle.metrics.record']);
   assert.deepEqual(h.calls, []);
 });
