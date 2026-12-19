@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { trackingPath } from '../../src/adapters/posthog/tracking.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +33,7 @@ async function setup(t) {
       list: async () => { const c = fixture('catalogue'); return { version: c.catalogue_version, layouts: c.layouts, blocks: c.types }; },
       build: async ({ page, tracking }) => {
         calls.push({ tracking });
-        return { 'index.html': Buffer.from(`<body data-posthog-key="phc_public" data-posthog-host="https://eu.i.posthog.com"><script src="/landing.js"></script><div class="analytics-consent"></div>${page.seo.title}</body>`), 'landing.js': Buffer.from('// tracking') };
+        return { 'index.html': Buffer.from(`<body data-posthog-key="phc_public" data-posthog-host="https://eu.i.posthog.com"><script src="${trackingPath}"></script><div class="analytics-consent"></div>${page.seo.title}</body>`), [trackingPath.slice(1)]: Buffer.from('// tracking') };
       },
     },
     analytics: { trackingConfig: async () => ({ host: 'https://eu.i.posthog.com', projectKey: 'phc_public' }) },

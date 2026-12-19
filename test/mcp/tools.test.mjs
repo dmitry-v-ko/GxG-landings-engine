@@ -97,6 +97,32 @@ test('[AC-18] execute rechecks grants, pinned profile and dispatch before one de
   assert.ok(!revoked.calls.some(c => c[0] === 'profile.get' || c[0] === 'publisher.deploy'));
 });
 
+test('execute never publishes platform files a build returns at the project root', async t => {
+  for (const path of ['vercel.json', 'api/subscribe.js', 'package.json', '.vercel/project.json']) {
+    const h = await harness(t, { buildOutput: { 'index.html': Buffer.from('safe'), [path]: Buffer.from('{}') } });
+    const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
+    assert.notEqual(result.body.status, 'succeeded', path);
+    assert.ok(h.calls.some(c => c[0] === 'catalogue.build'));
+    assert.ok(!h.calls.some(c => c[0] === 'publisher.deploy'), path);
+  }
+});
+
+test('all builds of one publication share one deadline', async t => {
+  const deadlines = [];
+  const h = await harness(t, { budgetMs: 60000, buildDeadlines: deadlines });
+  const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
+  assert.equal(result.body.status, 'succeeded');
+  assert.ok(deadlines.length >= 1 && deadlines.every(d => d === deadlines[0] && d > Date.now()));
+});
+
+test('a publication whose last build returns after its deadline is never deployed', async t => {
+  const h = await harness(t, { budgetMs: 50, buildDelayMs: 120 });
+  const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
+  assert.notEqual(result.body.status, 'succeeded');
+  assert.ok(h.calls.some(c => c[0] === 'catalogue.build'));
+  assert.ok(!h.calls.some(c => c[0] === 'publisher.deploy'));
+});
+
 test('[AC-18] post-dispatch failures are unknown and never redeploy automatically', async t => {
   const h = await harness(t);
   h.fixtures.deployError = new Error('secret-provider-response');

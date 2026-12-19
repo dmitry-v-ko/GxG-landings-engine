@@ -83,3 +83,91 @@ requests. Dependencies are installed once, not during each publication.
 
 T2 owns the real root `package-lock.json`; T11 owns the deploy runbook/script
 calling this installer. This task does not edit either owner's paths.
+
+## Container builder (no privileges)
+
+For an engine that runs in a container (the Hub rollout), `config.build.runner:
+"container"` replaces the Linux sandbox. The engine never runs catalogue code and
+needs no capability: it prepares the page tree as before, then
+`ContainerBuilder` (`container.mjs`) hands it to a separate builder container.
+
+```json
+"build": { "runner": "container", "jobsDirectory": "/var/lib/landing-build/jobs",
+           "resultsDirectory": "/var/lib/landing-build/results", "timeoutMs": 120000 }
+```
+
+Protocol, one job at a time (the engine queues its builds):
+
+1. **Earlier jobs gone, also across engine restarts.** Before issuing, the engine
+   renames every claimable `jobs/<uuid>` to `jobs/.done-<uuid>` (the builder
+   claims only uuid names), then opens each job's `alive` FIFO and waits until
+   none has a writer. Nothing is kept in memory, so a restarted engine finds a
+   job its predecessor left running. Only then does it clear both directories.
+2. **Job.** The engine copies the tree without `node_modules` into
+   `jobs/.<uuid>` (regular files only, at most 2000 entries and 64 MiB), adds
+   the FIFO `alive` (mode 0620) and opens its read end, creates the job's own
+   answer directory `results/<uuid>/` (2770; the results root is 2710, so the
+   builder can neither create, list nor replace entries there), and renames the
+   job to `jobs/<uuid>`.
+3. **Build.** The builder (`builder.mjs`, the container's command) claims the job
+   with an exclusive `results/<uuid>/taken` marker, opens the FIFO's write end
+   and keeps it until it exits, then copies the job into its tmpfs work
+   directory and runs the Astro worker with an empty environment, the network
+   tripwire and Node's permission model (writes only inside the work directory,
+   no subprocesses or workers; Astro 7 needs native addons only). It kills the
+   build's process group at `timeoutMs`, writes `results/<uuid>/result.json`
+   (`{id, ok: true, files: {path: base64}}` or `{id, ok: false}`) and **exits**.
+4. **Stop confirmed.** PID 1's exit ends the container's PID namespace, so
+   every process of the job is gone, and the FIFO has no writer left. The
+   engine accepts nothing before that: it then retires the job, checks once more
+   that no writer appeared, and only then reads the result. A build can open the
+   FIFO too, which only keeps the job "alive": the job fails at its deadline and
+   the next one waits. The container restarts with a fresh tmpfs.
+5. **Result.** The engine opens `result.json` once (no symlink, no FIFO), reads
+   that one descriptor up to its limit and accepts only an exact answer: the same
+   id, `ok: true`, 1 to 2000 files, safe relative paths, canonical base64, 64 MiB
+   at most. Anything else is `build_failed` and writes nothing. Accepted files
+   become `dist/`.
+
+One deadline covers the whole publication: `AstroCatalogue` gets `budgetMs`
+(`waitMs` 30 s + `timeoutMs`) from the engine, starts it when a publication's
+first build begins and passes it through every step: the catalogue snapshot
+(at most 500 files, 16 MiB, sizes checked before reading, each file read through
+one descriptor), preparing the tree,
+the queue, waiting for earlier jobs, copying the job (sizes checked before
+reading, through one descriptor each), `mkfifo` (killed at the remaining
+budget), pickup, the build, reading the result and writing `dist/`. Each poll
+reads at most 64 bytes from a FIFO. A request whose budget ends while it waits
+in the queue leaves at its deadline and is never issued. The deadline is checked
+last, right before the catalogue and then publication accept a result; anything
+that finishes later is refused. When the budget runs out the job fails;
+cleanup then runs on its own, and a job not seen to stop stays retired with its
+FIFO for the next drain.
+
+The catalogue then accepts from any build (Linux sandbox or container) only
+`index.html` and Astro's hashed `_astro/*.css`; every other file must be one the
+engine itself placed in `public/` (profile assets, theme, tracking script),
+byte for byte. Publication accepts only `index.html` and `_astro/`, `_assets/`
+or `_tracking/` paths from a build, so platform files at the project root
+(`vercel.json`, `api/`) are the engine's alone.
+
+The container is the OS boundary: `network_mode: none`, its own uid with no
+passwd entry needed, read-only root, a tmpfs work directory, `cap_drop: ALL`,
+`no-new-privileges`, CPU/memory/pid limits, the jobs directory read-only, no
+engine secret mounted, and both shared directories on tmpfs volumes with byte
+and inode quotas. Native addons run outside Node's permission model, so a
+hostile build could still write into its own `results/<uuid>/`; it cannot reach
+another job's location, and the engine validates its answer like any other.
+
+Catalogue authors supply Astro templates under `catalogue/src/`, its
+`astro.config.mjs` and data (`tokens/`, `themes/`); that code runs only inside
+the isolated build. The checks that judge it (`src/adapters/catalogue/checks/`,
+`media.mjs`) are engine code; the production scan fails if any engine module
+imports from `catalogue/`.
+
+`deploy/builder/rehearse.sh` rehearses this with local Docker: one real
+catalogue build, a builder that answers but keeps a process alive (refused, the
+next job waits, then succeeds after it is stopped), the engine killed during a
+build and restarted (the new process issues nothing until the old builder is
+stopped), and probes of the confinement. Keep `init: false` on the builder so
+the builder is the container's PID 1.

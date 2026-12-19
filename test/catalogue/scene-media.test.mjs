@@ -7,7 +7,7 @@ import { galleryThemes } from '../../catalogue/gallery/samples.mjs';
 const example = async () => JSON.parse(await readFile(new URL('../../catalogue/examples/reverse.json', import.meta.url)));
 
 test('[AC-40] scene media resolves only validated IDs to emitted local assets', async () => {
-  const { resolveSectionMedia } = await import('../../catalogue/media.mjs');
+  const { resolveSectionMedia } = await import('../../src/adapters/catalogue/media.mjs');
   const { assets } = galleryThemes();
   const page = await example();
   page.sections[0].variant = 'center';

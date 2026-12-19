@@ -112,6 +112,11 @@ do not mount engine secrets or private state into Caddy.
    build UID before running catalogue code. The current synchronous
    `LinuxSandbox.wrap` process interface needs an integration design; merely
    putting a broker name in JSON does not supply one.
+   For the containerised Hub rollout the proposed answer needs no privilege
+   at all: build runner `"container"` hands each build to a separate builder
+   container with no network, its own uid and a read-only root
+   ([build boundary, "Container builder"](../../src/build-runner/README.md)).
+   It still needs review and a host rehearsal before publication is enabled.
 3. **T9/Hub:** resolve the manifest `landing` versus JWT audience
    `landing-engine` mismatch; install the signed bundle, service registration,
    gateway bearer, trust pins, connection `landing-pilot`, client grants and

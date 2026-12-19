@@ -17,7 +17,7 @@ function rejectControlCharacters(value, field = "$") {
   }
 }
 
-// Section content schemas define which of these a section may carry; the kinds match catalogue/checks/page.mjs.
+// Section content schemas define which of these a section may carry; the kinds match src/adapters/catalogue/checks/page.mjs.
 const EXTRA_MEDIA_KINDS = { poster: ["wide", "square"], companion: ["screen"], scene: ["wide"], security: ["screen"] };
 
 function validateMedia(value, field, profile, manifest) {

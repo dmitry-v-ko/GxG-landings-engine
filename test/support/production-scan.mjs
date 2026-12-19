@@ -35,6 +35,8 @@ export async function scanProduction(root) {
     modules.set(file, dependencies);
     const report = (node, reason) => violations.push(`${file}:${node.loc.start.line}: ${reason}`);
     if (legacy.has(file) || file.startsWith('test/')) violations.push(`${file}: non-production module is reachable`);
+    // Catalogue authors supply templates and data; their code runs only inside the isolated build, never in the engine.
+    if (file.startsWith('catalogue/')) violations.push(`${file}: catalogue module is reachable from the engine`);
     walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true }), node => {
       const value = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : undefined;
       if ((node.type === 'Identifier' && node.name === 'CLIENT_PROFILES_DIR') || (typeof value === 'string' && value.includes('CLIENT_PROFILES_DIR')))
