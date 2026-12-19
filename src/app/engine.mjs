@@ -34,6 +34,7 @@ function profileSources(config, env, storageTransport) {
       sources.set(tenant, source);
       return source;
     });
+    if (config.clients.some(client => !sources.has(client.tenant))) throw new Error('Every client needs its profile directory');
     return { sources, ready: async () => (await Promise.all(directories.map(d => d.ready()))).every(Boolean) };
   }
   if (config.profileSource !== 'hub') throw new Error('profileSource must be "directory" or "hub"');

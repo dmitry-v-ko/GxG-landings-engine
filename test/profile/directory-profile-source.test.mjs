@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm, symlink, rename } from 'node:fs/promises';
+import fs, { cp, mkdtemp, rm, symlink, rename, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DirectoryProfileSource } from '../../src/adapters/profile/directory-profile-source.mjs';
@@ -41,11 +42,6 @@ test('a client that is not configured, or not in the directory, is not found', a
 
 test('symlinks anywhere and paths leaving the directory are refused', async t => {
   const f = await fixture(t), root = join(f.root, 'clients');
-  const linkedRoot = join(f.root, 'linked');
-  await symlink(root, linkedRoot);
-  await assert.rejects(source(linkedRoot).latest(request), code('invalid_input'));
-  assert.equal(await source(linkedRoot).ready(), false);
-
   const elsewhere = await outside(t, f);
   await rename(join(root, 'reverse'), join(f.root, 'moved'));
   await symlink(join(elsewhere, 'reverse'), join(root, 'reverse'));
@@ -62,4 +58,38 @@ test('symlinks anywhere and paths leaving the directory are refused', async t =>
   await assert.rejects(snapshot.files('../latest.json'), code('invalid_input'));
   assert.throws(() => new DirectoryProfileSource({ root: 'relative/profiles', tenant: 't-pilot', clients: ['reverse'] }), code('invalid_input'));
   assert.throws(() => new DirectoryProfileSource({ root: '/srv/profiles', tenant: 't-pilot', clients: ['../x'] }), code('invalid_input'));
+});
+
+test('the configured root is resolved once with realpath; later changes to its parent links do not move it', async t => {
+  const f = await fixture(t), elsewhere = await outside(t, f);
+  const link = join(f.root, 'mount');
+  await symlink(f.root, link);
+  const store = source(join(link, 'clients'));
+  assert.equal(await store.ready(), true);
+  assert.equal((await store.get(request)).profile.client_id, 'reverse');
+  await rm(link);
+  await symlink(elsewhere, link);
+  assert.equal(await store.latest(request), 1);
+  await rm(join(f.root, 'clients/reverse/latest.json'));
+  await assert.rejects(store.latest(request), code('not_found'), 'still the original trusted root');
+  const missing = source(join(f.root, 'absent'));
+  assert.equal(await missing.ready(), false);
+  await assert.rejects(missing.latest(request), code('temporarily_unavailable'));
+});
+
+test('a file swapped between its check and its open is refused by the descriptor identity', async t => {
+  const f = await fixture(t), store = source(join(f.root, 'clients'));
+  const original = fs.open;
+  t.after(() => { fs.open = original; syncBuiltinESMExports(); });
+  fs.open = async (path, ...rest) => {
+    if (String(path).endsWith('latest.json')) {
+      await writeFile(`${path}.new`, '{"version":1}\n');
+      await rename(`${path}.new`, path);
+    }
+    return original(path, ...rest);
+  };
+  syncBuiltinESMExports();
+  await assert.rejects(store.latest(request), code('invalid_input'));
+  fs.open = original; syncBuiltinESMExports();
+  assert.equal(await store.latest(request), 1);
 });

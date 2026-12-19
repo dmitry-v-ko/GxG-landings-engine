@@ -82,3 +82,7 @@ test('with profileSource directory the agent proposes from the mounted profile a
   assert.ok(result.intent_id, JSON.stringify(result));
   assert.deepEqual(s.storage.calls, []);
 });
+
+test('with profileSource directory the engine refuses to start when a configured client has no directory', async t => {
+  await assert.rejects(stand(t, { profileSource: 'directory', profileDirectories: [] }), /profile directory/);
+});

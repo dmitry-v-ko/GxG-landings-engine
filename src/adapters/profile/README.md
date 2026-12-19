@@ -13,8 +13,10 @@ storage service) uses `DirectoryProfileSource`: a read-only mounted directory
 per tenant (`profileDirectories: [{tenant, root}]`, absolute `root`) with one
 subdirectory per client, `<root>/<client>/latest.json` and
 `<root>/<client>/v<n>/`, validated by the same `profile-bundle.mjs`. It serves
-only the configured clients of that tenant and refuses symlinks, special files
-and paths leaving the directory; mount only the clients the engine needs, so
+only the configured clients of that tenant, resolves the configured root once
+with realpath at startup, refuses symlinks, special files and paths leaving the
+directory below it, and requires each opened file descriptor to match the
+checked path (dev, ino); startup fails if a configured client has no directory; mount only the clients the engine needs, so
 isolation comes from the mount. `"hub"` keeps `HubStorageProfileSource` for
 later, with `storage` entries and `storageTransportModule`.
 

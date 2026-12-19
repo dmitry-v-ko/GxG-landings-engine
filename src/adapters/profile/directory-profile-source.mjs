@@ -1,5 +1,5 @@
-import { lstat, readdir, realpath, open } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { lstat, readdir, open } from 'node:fs/promises';
+import { constants, realpathSync, statSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 import { ProfileSourceError, reject, relativePath } from './profile-source.mjs';
 import { slug, profileClientId, profileVersion, latestVersion, readProfileBundle } from './profile-bundle.mjs';
@@ -8,7 +8,10 @@ import { slug, profileClientId, profileVersion, latestVersion, readProfileBundle
  * @implements {import('./profile-source.mjs').ProfileSource}
  * Read-only profiles from a mounted directory: `<root>/<client>/latest.json` and `<root>/<client>/v<n>/`, the same
  * bundle format and validation as Hub storage. Only the configured clients are served; the deployment mounts only
- * their directories, so isolation comes from the mount. Symlinks, special files and paths leaving the root are refused.
+ * their directories, so isolation comes from the mount. The configured root comes from the admin's deploy config and
+ * is resolved once with realpath at construction; that real path is the trusted root. Below it every component must
+ * be a real directory or regular file (no symlinks), and each file is opened with O_NOFOLLOW and its descriptor must
+ * be the same (dev, ino) as the lstat of its path inside the trusted root, so a swap after the check is refused.
  */
 export class DirectoryProfileSource {
   #root;
@@ -19,7 +22,10 @@ export class DirectoryProfileSource {
   constructor({ root, tenant, clients }) {
     if (typeof root !== 'string' || !isAbsolute(root) || !slug(tenant) || !Array.isArray(clients) || !clients.length || !clients.every(slug))
       reject('invalid_input', 'Profile directory configuration is invalid');
-    this.#root = resolve(root);
+    try {
+      this.#root = realpathSync(resolve(root));
+      if (!statSync(this.#root).isDirectory()) this.#root = null;
+    } catch { this.#root = null; }
     this.#tenant = tenant;
     this.#clients = new Set(clients);
   }
@@ -31,32 +37,31 @@ export class DirectoryProfileSource {
   }
 
   async #rootPath() {
+    if (!this.#root) reject('temporarily_unavailable', 'Profile storage is unavailable');
     try {
-      const info = await lstat(this.#root);
-      if (info.isSymbolicLink()) reject('invalid_input', 'Profile storage cannot be a symlink');
-      if (!info.isDirectory()) reject('temporarily_unavailable', 'Profile storage is unavailable');
-      return await realpath(this.#root);
+      if (!(await lstat(this.#root)).isDirectory()) reject('temporarily_unavailable', 'Profile storage is unavailable');
     } catch (error) {
       if (error instanceof ProfileSourceError) throw error;
       reject('temporarily_unavailable', 'Profile storage is unavailable');
     }
+    return this.#root;
   }
 
   async #inspect(root, path, directory, missingCode) {
     relativePath(path);
-    let current = root;
+    let current = root, info;
     const parts = path.split('/');
     for (let i = 0; i < parts.length; i++) {
       current = join(current, parts[i]);
       try {
-        const info = await lstat(current);
+        info = await lstat(current);
         if (info.isSymbolicLink()) reject('invalid_input', 'Profile symlinks are forbidden');
         if (i < parts.length - 1 || directory) {
           if (!info.isDirectory()) reject('invalid_input', 'Expected a profile directory');
         } else if (!info.isFile()) reject('invalid_input', 'Only regular profile files are allowed');
       } catch (error) { this.#ioError(error, missingCode); }
     }
-    return current;
+    return { absolute: current, info };
   }
 
   #ioError(error, missingCode) {
@@ -67,13 +72,13 @@ export class DirectoryProfileSource {
   }
 
   async #read(root, path, missingCode = 'conflict') {
-    const absolute = await this.#inspect(root, path, false, missingCode);
+    const { absolute, info } = await this.#inspect(root, path, false, missingCode);
     let handle;
     try {
       handle = await open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      if (!(await handle.stat()).isFile()) reject('invalid_input', 'Only regular profile files are allowed');
-      const actual = await realpath(absolute);
-      if (!actual.startsWith(root + '/')) reject('invalid_input', 'Profile file escapes storage');
+      const opened = await handle.stat();
+      if (!opened.isFile()) reject('invalid_input', 'Only regular profile files are allowed');
+      if (opened.dev !== info.dev || opened.ino !== info.ino) reject('invalid_input', 'Profile file changed during its read');
       return await handle.readFile();
     } catch (error) { this.#ioError(error, missingCode); }
     finally { await handle?.close(); }
