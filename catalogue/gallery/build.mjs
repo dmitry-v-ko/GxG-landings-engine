@@ -32,6 +32,13 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const entries = await scanIntake({ root: sourceRoot });
   const productionBlocks = new AstroCatalogue({ root: join(sourceRoot, 'catalogue') }).list().blocks;
+  // Astro imports every variant file it finds, so nothing outside the admitted set may reach a build.
+  const admitted = new Set(entries.filter(e => e.production).map(e => e.key));
+  for (const type of await readdir(join(sourceRoot, 'catalogue/src/sections'))) {
+    const variants = join(sourceRoot, 'catalogue/src/sections', type, 'variants');
+    if (!(await lstat(join(sourceRoot, 'catalogue/src/sections', type))).isDirectory()) continue;
+    for (const id of await readdir(variants).catch(() => [])) if (!admitted.has(`${type}/${id}`)) throw new Error(`Variant ${type}/${id} has no admitted intake entry`);
+  }
   const blocks = structuredClone(productionBlocks);
   // Admission to this separate review build never changes a candidate's licence status.
   for (const entry of entries.filter(e => !e.production)) blocks.find(b => b.type === entry.manifest.type).variants.push(entry.manifest);
@@ -58,12 +65,13 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
       const root = join(temporary, composed ? 'production' : 'review');
       await cp(join(sourceRoot, 'catalogue/src'), join(root, 'src'), { recursive: true });
       await rm(join(root, 'src/pages'), { recursive: true });
+      for (const type of await readdir(join(root, 'src/sections'))) await rm(join(root, 'src/sections', type, 'variants'), { recursive: true, force: true });
       for (const path of await readdir(join(root, 'src/primitives'))) {
         if (!path.endsWith('.astro')) throw new Error(`Unexpected primitive ${path}`);
         await checkVariant({ source: await readFile(join(root, 'src/primitives', path), 'utf8'), id: path, primitive: true });
       }
       for (const path of await readdir(join(root, 'src/styles'))) checkStylesheet(await readFile(join(root, 'src/styles', path), 'utf8'), `src/styles/${path}`);
-      for (const entry of entries.filter(e => !composed && !e.production)) {
+      for (const entry of entries.filter(e => e.production || !composed)) {
         await write(root, `src/sections/${entry.manifest.type}/variants/${entry.manifest.id}/index.astro`, await readFile(entry.component));
       }
       await write(root, 'src/pages/[sample].astro', await readFile(new URL('./preview.astro', import.meta.url)));

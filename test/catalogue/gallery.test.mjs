@@ -91,3 +91,16 @@ test('gallery refuses to overwrite a nonempty directory it does not own', async 
     assert.equal(await readFile(join(output, 'keep.txt'), 'utf8'), 'Keep this file');
   } finally { await rm(output, { recursive: true, force: true }); }
 });
+
+test('gallery refuses a variant file that has no admitted intake entry before any Astro build', async () => {
+  const { cp, mkdir } = await import('node:fs/promises');
+  const { buildGallery } = await import('../../catalogue/gallery/build.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'orphan-gallery-'));
+  try {
+    for (const directory of ['catalogue', 'intake']) await cp(new URL(`../../${directory}/`, import.meta.url), join(root, directory), { recursive: true });
+    const orphan = join(root, 'catalogue/src/sections/hero/variants/unlisted');
+    await mkdir(orphan, { recursive: true });
+    await writeFile(join(orphan, 'index.astro'), `---\nthrow new Error('orphan variant was imported');\n---\n<p>orphan</p>`);
+    await assert.rejects(buildGallery({ output: join(root, 'out'), root }), /hero\/unlisted has no admitted intake entry/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
