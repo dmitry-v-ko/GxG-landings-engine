@@ -7,7 +7,21 @@ profiles. `HubStorageProfileSource` reads through an injected Hub MCP client and
 ticket-byte reader. Both adapters use `profile-bundle.mjs` for selectors, latest,
 manifest, schema, checksum, SVG, snapshot and immutability validation.
 
-Production uses only `HubStorageProfileSource`. Its `clients/<id>` keys name
+Production chooses the source by `profileSource` in the engine config, with no
+fallback. `"directory"` (the deployed default while the live Hub has no file
+storage service) uses `DirectoryProfileSource`: a read-only mounted directory
+per tenant (`profileDirectories: [{tenant, root}]`, absolute `root`) with one
+subdirectory per client, `<root>/<client>/latest.json` and
+`<root>/<client>/v<n>/`, validated by the same `profile-bundle.mjs`. It serves
+only the configured clients of that tenant, resolves the configured root once
+with realpath at startup, refuses symlinks, special files and paths leaving the
+directory below it, and requires each opened file descriptor to match the
+checked path (dev, ino); startup fails unless every configured client has its directory with a valid
+`latest.json` under the trusted root; mount only the clients the engine needs, so
+isolation comes from the mount. `"hub"` keeps `HubStorageProfileSource` for
+later, with `storage` entries and `storageTransportModule`.
+
+`HubStorageProfileSource`'s `clients/<id>` keys name
 objects in the Hub storage space, never paths in the repository's legacy
 `clients/` directory. The shared bundle validator returns a validated client ID;
 each adapter owns its path construction. The local adapter lives under `test/`

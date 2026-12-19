@@ -3,6 +3,8 @@
   "listen": { "host": "127.0.0.1", "port": 9080 },
   "publicOrigin": "https://landing-engine.example.invalid",
   "stateDirectory": "/var/lib/landing-engine",
+  "profileSource": "directory",
+  "profileDirectories": [{ "tenant": "t-pilot", "root": "/srv/landing-engine/profiles/t-pilot" }],
   "hub": {
     "audience": "landing-engine",
     "principal": "agent:t-pilot:landing-engine",

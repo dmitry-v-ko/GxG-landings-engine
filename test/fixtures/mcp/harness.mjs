@@ -7,7 +7,6 @@ import { HubAccess } from '../../../src/adapters/hub/access.mjs';
 import { createLandingServer } from '../../../src/mcp/server.mjs';
 import { canonicalHash } from '../../../src/core/canonical.mjs';
 import { MemoryBundleStore } from '../../../src/bundles.mjs';
-import { MemoryCreativeStorage } from '../../../src/creatives.mjs';
 
 export const request = () => JSON.parse(readFileSync(new URL('../core/request.json', import.meta.url)));
 export const catalogueData = () => JSON.parse(readFileSync(new URL('../core/catalogue.json', import.meta.url)));
@@ -72,19 +71,11 @@ export async function harness(t, options = {}) {
       findByIntent: async id => { calls.push(['publisher.find', id]); if (fixtures.findError) throw fixtures.findError; return fixtures.finding; },
     },
   };
-  // A fake renderer: a PNG signature followed by a hash of the page, so different text gives different bytes.
   const store = new MemoryBundleStore();
-  const storage = new MemoryCreativeStorage();
   ports.bundles = options.bundles === false ? undefined : {
     store: { findPair: (...a) => { calls.push('store.findPair'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.findPair(...a); },
       list: (...a) => { calls.push('store.list'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.list(...a); },
       insert: row => { calls.push(['store.insert', row]); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.insert(row); } },
-    storage: { put: async (path, bytes) => { calls.push(['storage.put', path]); if (fixtures.storageError) throw fixtures.storageError; return storage.put(path, bytes); } },
-    renderer: { render: async ({ html, width, height }) => {
-      calls.push(['renderer.render', width, height]);
-      const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), createHash('sha256').update(html + (fixtures.renderDrift ?? '')).digest()]);
-      return { png, overflow: fixtures.overflow ?? [] };
-    } },
   };
   if (options.waitlist) ports.waitlist = options.waitlist;
   if (options.analytics) ports.analytics = options.analytics;
@@ -120,11 +111,11 @@ export async function harness(t, options = {}) {
       ahs: canonicalHash({ tool_key: 'landing.page.propose_publish', tool_version: '1.0.0', tenant_id: identity.tenant_id, connection_id: 'landing-pilot', resource_id: rid, args }), ...changes };
     return { intent_id: intentId, execution_id: executionId, args, execution_token: await sign('execution', claims) };
   }
-  // Execution of an approved bundle or creative intent, as Hub's Executor would send it.
+  // Execution of an approved bundle intent, as Hub's Executor would send it.
   async function effectExecution(toolKey, args, idk = 'agent-key-0001', changes = {}) {
     const claims = { sub: intentId, jti: executionId, ten: identity.tenant_id, req: identity.principal, tool: `${toolKey}@1.0.0`, con: 'landing-pilot', res: rid, idk,
       ahs: canonicalHash({ tool_key: toolKey, tool_version: '1.0.0', tenant_id: identity.tenant_id, connection_id: 'landing-pilot', resource_id: rid, args }), ...changes };
     return { intent_id: intentId, execution_id: claims.jti, args, execution_token: await sign('execution', claims) };
   }
-  return { base, http, call, sign, execution, effectExecution, gateway, key, wrong, jwk, calls, jwksCalls, fixtures, ports, credentials, store, storage, created: () => created };
+  return { base, http, call, sign, execution, effectExecution, gateway, key, wrong, jwk, calls, jwksCalls, fixtures, ports, credentials, store, created: () => created };
 }

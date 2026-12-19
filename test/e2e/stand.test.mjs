@@ -73,3 +73,29 @@ test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends
   assert.equal(view.properties.intent_id, result.intent_id);
   assert.deepEqual(external, []);
 });
+
+test('with profileSource directory the agent proposes from the mounted profile and Hub storage is never called', async t => {
+  const s = await stand(t, { profileSource: 'directory' });
+  const { status, body } = await s.call(s.input);
+  assert.equal(status, 200, JSON.stringify(body));
+  const result = body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+  assert.ok(result.intent_id, JSON.stringify(result));
+  assert.deepEqual(s.storage.calls, []);
+});
+
+test('with profileSource directory the engine refuses to start when a configured client has no directory', async t => {
+  await assert.rejects(stand(t, { profileSource: 'directory', profileDirectories: [] }), /profile directory/);
+});
+
+test('with profileSource directory the engine refuses to start when an existing root lacks a client or its latest.json', async t => {
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'landing-profiles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const start = () => stand(t, { profileSource: 'directory', profileDirectories: [{ tenant: 't-pilot', root }] });
+  await assert.rejects(start(), /valid latest\.json/);
+  await mkdir(join(root, 'reverse'));
+  await writeFile(join(root, 'reverse/latest.json'), '{"version":0}');
+  await assert.rejects(start(), /valid latest\.json/);
+});

@@ -173,6 +173,6 @@ test('[AC-17] official SDK client initializes and lists the stateless Streamable
   const transport = new StreamableHTTPClientTransport(new URL(h.base + '/mcp'), { requestInit: { headers: h.gateway } });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish', 'bundle.pairs.list', 'bundle.pair.create', 'bundle.run.add', 'creative.image.render']);
+  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish', 'bundle.pairs.list', 'bundle.pair.create', 'bundle.run.add']);
   assert.deepEqual(h.calls, []);
 });
