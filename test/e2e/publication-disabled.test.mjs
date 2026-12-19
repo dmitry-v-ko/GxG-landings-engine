@@ -34,8 +34,9 @@ test('with publication disabled an execute refuses before any dispatch and a rec
   assert.deepEqual(await reconcile({ intent_id: id, execution_id: id }, publisher), { intent_id: id, execution_id: id, finding: 'not_executed' });
 });
 
-test('the engine refuses to start when publication.enabled is not a JSON boolean', async () => {
+test('the engine refuses to start when publication or its flag is missing or not a JSON boolean', async () => {
   const clients = [{ tenant: 't-pilot', clientId: 'reverse' }];
+  await assert.rejects(createEngine({ config: { clients }, env: {} }), /publication\.enabled must be true or false/, 'no section');
   for (const publication of [{ enabled: 0 }, { enabled: 1 }, { enabled: 'false' }, { enabled: null }, {}, null])
     await assert.rejects(createEngine({ config: { clients, publication }, env: {} }), /publication\.enabled must be true or false/,
       JSON.stringify(publication));

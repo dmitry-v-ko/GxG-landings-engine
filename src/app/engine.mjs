@@ -56,9 +56,9 @@ function profileSources(config, env, storageTransport) {
 export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
-  // Only a JSON boolean switches publication: 0, "false" or null must not open it (or look closed to an operator check).
-  if (config.publication !== undefined && typeof config.publication?.enabled !== 'boolean')
-    throw new Error('publication.enabled must be true or false');
+  // Publication must be switched explicitly with a JSON boolean: a missing section or flag, 0, "false" or null must
+  // not open it (or look closed to an operator check).
+  if (typeof config.publication?.enabled !== 'boolean') throw new Error('publication.enabled must be true or false');
   const clientIds = new Set();
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.
@@ -90,9 +90,9 @@ export async function createEngine({ config, env = process.env, storageTransport
     return value;
   };
   const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
-  // config.publication.enabled === false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
+  // config.publication.enabled false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
   // and its execute refuse with effect_disabled before any intent, build or Vercel call. Pairs and the catalogue work.
-  const publication = config.publication?.enabled !== false;
+  const publication = config.publication.enabled;
   const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
     ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...(publication ? config.clients.map(c => c.vercelTokenName) : []),
     ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));

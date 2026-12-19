@@ -202,9 +202,9 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
     storage: [{ tenant, space: 'profiles', mcpUrl: 'https://hub.example.test/servers/storage/mcp', agentTokenName: 'HUB_AGENT_TOKEN' }],
     clients: [{ tenant, clientId: 'reverse', connectionId: 'landing-pilot', baseUrl: site, projectId: 'prj_Stand', orgId: 'team_Stand',
       vercelTokenName: 'VERCEL_TOKEN', posthogProjectKeyName: 'POSTHOG_PROJECT_KEY' }],
+    publication: { enabled: publication },
   };
   if (!publication) {  // no Vercel or PostHog credential or id anywhere: the engine must start without them
-    config.publication = { enabled: false };
     for (const name of ['projectId', 'orgId', 'vercelTokenName', 'posthogProjectKeyName']) delete config.clients[0][name];
     delete env.VERCEL_TOKEN;
     delete env.POSTHOG_PROJECT_KEY;
