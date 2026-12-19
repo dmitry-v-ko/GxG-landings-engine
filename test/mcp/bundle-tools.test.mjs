@@ -271,10 +271,13 @@ test('metrics: propose shows the query and PostHog link and reads nothing; execu
   // Totals come from the totals query, never from the breakdown rows (120 + 80 views happen to match here).
   assert.deepEqual([row.results.landing_views, row.results.cta_clicks, row.results.leads_saved, row.results.query, row.results.by_version_truncated],
     [200, 40, 5, query, false]);
-  assert.deepEqual(row.results.by_version.map(v => v.version), ['budget', 'goals']);
+  assert.deepEqual(row.results.by_version.map(v => [v.version, v.landing_version]), [['budget', 'budget@1'], ['goals', 'budget@1']]);
+  // The row names the pair's hypothesis and landing version itself, not only through pair_id.
+  assert.deepEqual([row.results.hypothesis, row.results.landing_version], ['reverse_budget', 'budget@1']);
 
   const listed = structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' }));
-  assert.deepEqual(listed.pairs[0].metrics, { period_from: day(-7), period_to: day(-1), landing_views: 200, cta_clicks: 40, leads_saved: 5,
+  assert.deepEqual(listed.pairs[0].metrics, { period_from: day(-7), period_to: day(-1), hypothesis: 'reverse_budget', landing_version: 'budget@1',
+    landing_views: 200, cta_clicks: 40, leads_saved: 5,
     by_version: row.results.by_version, by_version_truncated: false, source: proposed.source, read_at: row.results.read_at, recorded_at: row.recorded_at, recorded_by: 'agent:t-pilot:test' });
 });
 

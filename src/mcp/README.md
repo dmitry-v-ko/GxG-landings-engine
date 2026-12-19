@@ -181,8 +181,12 @@ policy.
   `posthog`, `period_from`/`period_to`, `recorded_by` (the requesting
   principal), `idempotency_key` (the operation key below), `report_ref` (the
   PostHog link) and `results`: `landing_views`, `cta_clicks`, `leads_saved`,
-  `by_version` (at most 20 rows), `by_version_truncated`, `posthog_project`,
-  `query` (the exact totals HogQL), `breakdown_query` and `read_at`.
+  `hypothesis` and `landing_version` (copied from the pair row, so the entry
+  names what it measured without a join), `by_version` (at most 20 rows, each
+  with the page's `version` and the pair's `landing_version`),
+  `by_version_truncated`, `posthog_project`, `query` (the exact totals HogQL),
+  `breakdown_query` and `read_at`. The table's `hypothesis` column stays empty
+  for metrics rows (constraint `landing_creative_bundles_metrics_shape`).
 - The input schema has no field for numbers, a query or a link. At propose the
   engine checks the pair, the run and the period and shows the query and the
   PostHog project in the preview; it reads nothing. At execution, after the
