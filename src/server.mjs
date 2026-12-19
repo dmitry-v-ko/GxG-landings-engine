@@ -84,6 +84,9 @@ export async function startServer({
   quiet = false,
   env = process.env,
 } = {}) {
+  // One client per stand, fixed at start: later changes to the environment cannot switch it.
+  env = Object.freeze({ ...env });
+  await loadProfile(root, env);
   const token = randomBytes(32).toString("hex"),
     jobs = new Map();
   let busy = false;
@@ -144,9 +147,9 @@ export async function startServer({
             .map((r) => [r.code, r.utm_campaign]),
         );
         const lead = validateLead(await readBody(req), versions);
-        // LOCAL_LEAD_CLIENT names a client whose Loops config receives local stand leads (first live test).
+        // With LOCAL_LEAD_CLIENT set, leads go to that client's Loops; the page and versions come from the same profile.
         if (env.LOCAL_LEAD_CLIENT) {
-          const delivery = (await loadProfile(root, env, env.LOCAL_LEAD_CLIENT)).profile.leadDelivery;
+          const delivery = (await loadProfile(root, env)).profile.leadDelivery;
           if (delivery?.kind !== "loops") return send(res, 503, { error: "receiver_not_configured" });
           try {
             await deliverToLoops(lead, delivery, { env, host: req.headers.host });

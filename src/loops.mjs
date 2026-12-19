@@ -27,13 +27,15 @@ export function validateLeadDelivery(delivery, clientId) {
   if (delivery?.kind === "webhook") return;
   if (delivery?.kind !== "loops") throw Error(`${where}: kind must be "loops" or "webhook"`);
   if (delivery.client !== clientId) throw Error(`${where}: client must equal the profile id`);
-  if (!KEY_ENV.test(delivery.apiKeyEnv ?? ""))
-    throw Error(`${where}: apiKeyEnv must be a client-specific LOOPS_API_KEY_<CLIENT> name`);
+  // Names are derived from the client id, so two clients cannot swap each other's variables.
+  const suffix = clientId.toUpperCase().replace(/-/g, "_");
+  if (delivery.apiKeyEnv !== "LOOPS_API_KEY_" + suffix)
+    throw Error(`${where}: apiKeyEnv must be LOOPS_API_KEY_${suffix}`);
   for (const k of ["userGroup", "consentTextVersion"])
     if (typeof delivery[k] !== "string") throw Error(`${where}: ${k} must be a string`);
   const byEnv = delivery.mailingListIdEnv !== undefined;
-  if (byEnv ? !LIST_ENV.test(delivery.mailingListIdEnv) || delivery.mailingListId !== undefined : typeof delivery.mailingListId !== "string")
-    throw Error(`${where}: set either mailingListId or a LOOPS_LIST_<CLIENT> mailingListIdEnv`);
+  if (byEnv ? delivery.mailingListIdEnv !== "LOOPS_LIST_" + suffix || delivery.mailingListId !== undefined : typeof delivery.mailingListId !== "string")
+    throw Error(`${where}: set either mailingListId or mailingListIdEnv LOOPS_LIST_${suffix}`);
   if (!delivery.userGroup) throw Error(`${where}: userGroup is required`);
 }
 

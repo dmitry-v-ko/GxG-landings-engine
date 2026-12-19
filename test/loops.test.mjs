@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import {
   validateLeadDelivery,
   assertSeparateLoopsKeys,
 } from "../src/loops.mjs";
-import { checkProfiles } from "../src/profiles.mjs";
+import { checkProfiles, loadProfile } from "../src/profiles.mjs";
 import { build } from "../src/build.mjs";
 import { startServer } from "../src/server.mjs";
 import { fixtureRoot } from "./support/fixture.mjs";
@@ -158,6 +158,8 @@ test("profile config: client-specific key name, own client id, no shared key bet
     { ...delivery, client: "gxg" },
     { ...delivery, userGroup: "" },
     { ...delivery, kind: "smtp" },
+    { ...delivery, apiKeyEnv: "LOOPS_API_KEY_GXG_TEST" },
+    { ...delivery, apiKeyEnv: "LOOPS_API_KEY_REVERSE_2" },
   ])
     assert.throws(() => validateLeadDelivery(bad, "reverse"), /leadDelivery/);
   assert.throws(
@@ -170,20 +172,34 @@ test("profile config: client-specific key name, own client id, no shared key bet
   );
 });
 
-test("npm run check fails when two client profiles share one Loops key variable", async () => {
+test("npm run check fails when a client profile names another client's Loops variables", async () => {
   const root = await fixtureRoot();
   await checkProfiles(root);
   const path = join(root, "clients/_template/profile.json");
   const p = JSON.parse(await readFile(path, "utf8"));
   p.leadDelivery = { ...delivery, client: "_template" };
   await writeFile(path, JSON.stringify(p));
-  await assert.rejects(checkProfiles(root), /shared by/);
+  await assert.rejects(checkProfiles(root), /apiKeyEnv must be LOOPS_API_KEY__TEMPLATE/);
+});
+
+test("swapping two clients' key or list variable names fails at profile load", async () => {
+  const root = await fixtureRoot();
+  const reversePath = join(root, "clients/reverse/profile.json");
+  const gxgPath = join(root, "clients/gxg-test/profile.json");
+  const reverse = JSON.parse(await readFile(reversePath, "utf8"));
+  const gxg = JSON.parse(await readFile(gxgPath, "utf8"));
+  await writeFile(gxgPath, JSON.stringify({ ...gxg, leadDelivery: { ...gxg.leadDelivery, apiKeyEnv: "LOOPS_API_KEY_REVERSE" } }));
+  await writeFile(reversePath, JSON.stringify({ ...reverse, leadDelivery: { ...reverse.leadDelivery, apiKeyEnv: "LOOPS_API_KEY_GXG_TEST" } }));
+  await assert.rejects(checkProfiles(root), /apiKeyEnv must be/);
+  await assert.rejects(loadProfile(root, { LOCAL_LEAD_CLIENT: "gxg-test" }), /gxg-test leadDelivery: apiKeyEnv must be LOOPS_API_KEY_GXG_TEST/);
+  await writeFile(gxgPath, JSON.stringify({ ...gxg, leadDelivery: { ...gxg.leadDelivery, mailingListIdEnv: "LOOPS_LIST_REVERSE" } }));
+  await assert.rejects(loadProfile(root, {}, "gxg-test"), /mailingListIdEnv LOOPS_LIST_GXG_TEST/);
 });
 
 async function packagedHandler({ demoMode }) {
   const root = await fixtureRoot();
   const b = await build({ root, codes: ["budget"], outputRoot: await mkdtemp(join(tmpdir(), "loops-api-")) });
-  const runtimePath = join(b.directory, "lib/runtime.json");
+  const runtimePath = join(b.directory, "api/_lib/runtime.json");
   const runtime = JSON.parse(await readFile(runtimePath, "utf8"));
   assert.equal(runtime.leadDelivery.apiKeyEnv, "LOOPS_API_KEY_REVERSE");
   runtime.demoMode = demoMode;
@@ -286,14 +302,8 @@ test("repository profiles: reVerse stays unconfigured, gxg-test uses its own var
   assert.deepEqual(gxg, gxgTest);
 });
 
-test("local stand: LOCAL_LEAD_CLIENT=gxg-test writes to Loops only after demo mode is off", async (t) => {
+async function stand(t, env) {
   const root = await fixtureRoot();
-  const env = {
-    LOCAL_LEAD_CLIENT: "gxg-test",
-    LOOPS_API_KEY_GXG_TEST: "gxg",
-    LOOPS_LIST_GXG_TEST: "gxg_list",
-    LOOPS_API_KEY_REVERSE: KEY,
-  };
   const server = await startServer({ root, port: 0, quiet: true, env });
   t.after(() => server.close());
   const realFetch = globalThis.fetch;
@@ -307,19 +317,68 @@ test("local stand: LOCAL_LEAD_CLIENT=gxg-test writes to Loops only after demo mo
   };
   t.after(() => (globalThis.fetch = realFetch));
   const base = "http://127.0.0.1:" + server.address().port;
-  const submit = () =>
+  const submit = (version) =>
     fetch(base + "/api/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "owner@example.com", version: "budget", source: "hero", consent: true }),
+      body: JSON.stringify({ email: "owner@example.com", version, source: "closing", consent: true }),
     });
-  let r = await submit();
+  const live = () => writeFile(join(root, "data/settings.json"), JSON.stringify({ baseUrl: "", analyticsId: "", demoMode: false }));
+  return { root, base, loops, submit, live };
+}
+
+const bothClients = {
+  LOOPS_API_KEY_GXG_TEST: "gxg",
+  LOOPS_LIST_GXG_TEST: "gxg_list",
+  LOOPS_API_KEY_REVERSE: KEY,
+};
+
+test("local stand for gxg-test: its own page and consent, leads only into its own list, after demo mode is off", async (t) => {
+  const env = { LOCAL_LEAD_CLIENT: "gxg-test", ...bothClients };
+  const s = await stand(t, env);
+  let r = await s.submit("live-test");
   assert.equal(r.status, 503);
-  assert.equal(loops.length, 0);
-  await writeFile(join(root, "data/settings.json"), JSON.stringify({ baseUrl: "", analyticsId: "", demoMode: false }));
-  r = await submit();
+  assert.equal(s.loops.length, 0);
+  await s.live();
+  r = await s.submit("budget");
+  assert.equal(r.status, 400, "a reVerse version is not part of the gxg-test stand");
+  assert.equal(s.loops.length, 0);
+  r = await s.submit("live-test");
   assert.deepEqual(await r.json(), { ok: true, saved: "loops" });
-  assert.equal(loops.length, 1);
-  assert.equal(loops[0].headers.Authorization, "Bearer gxg");
-  assert.deepEqual(JSON.parse(loops[0].body).mailingLists, { gxg_list: true });
+  assert.equal(s.loops.length, 1);
+  assert.equal(s.loops[0].headers.Authorization, "Bearer gxg");
+  const contact = JSON.parse(s.loops[0].body);
+  assert.deepEqual(contact.mailingLists, { gxg_list: true });
+  assert.equal(contact.userGroup, "gxg-test");
+  assert.equal(contact.waitlistConsentVersion, "gxg-test-1");
+  const css = await (await fetch(s.base + "/landing.css")).text();
+  assert.equal(css, await readFile(join(s.root, "clients/gxg-test/landings/styles/plain-1/landing.css"), "utf8"));
+  const b = await build({ root: s.root, env, codes: ["live-test"], outputRoot: await mkdtemp(join(tmpdir(), "gxg-stand-")) });
+  const html = await readFile(join(b.directory, "public/v/live-test/index.html"), "utf8");
+  assert.match(html, /Согласен получать письма GxG test/);
+  assert.doesNotMatch(html, /Знайте свой остаток/);
+  assert.equal(JSON.parse(await readFile(join(b.directory, "api/_lib/runtime.json"), "utf8")).leadDelivery.client, "gxg-test");
+  await assert.rejects(build({ root: s.root, env, codes: ["budget"], outputRoot: await mkdtemp(join(tmpdir(), "gxg-stand-")) }));
+});
+
+test("local stand for reVerse never writes into the gxg-test audience, even with its variables set", async (t) => {
+  const s = await stand(t, bothClients);
+  await s.live();
+  const r = await s.submit("budget");
+  assert.deepEqual(await r.json(), { ok: true, local: true });
+  assert.equal((await s.submit("live-test")).status, 400);
+  assert.equal(s.loops.length, 0);
+  const lines = (await readFile(join(s.root, "state/leads.jsonl"), "utf8")).trim().split("\n");
+  assert.equal(lines.length, 1);
+  assert.equal(JSON.parse(lines[0]).version, "budget");
+});
+
+test("the stand keeps the client chosen at start when the environment changes later", async (t) => {
+  const env = { LOCAL_LEAD_CLIENT: "gxg-test", ...bothClients };
+  const s = await stand(t, env);
+  await s.live();
+  env.LOCAL_LEAD_CLIENT = "reverse";
+  assert.equal((await s.submit("budget")).status, 400);
+  assert.equal((await s.submit("live-test")).status, 200);
+  assert.equal(s.loops[0].headers.Authorization, "Bearer gxg");
 });

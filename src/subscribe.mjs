@@ -1,7 +1,15 @@
-import { validateLead, deliverLead } from "../lib/leads.mjs";
-import versions from "../lib/versions.json" with { type: "json" };
-import { deliverToLoops } from "../lib/loops.mjs";
-import runtime from "../lib/runtime.json" with {type: "json"};
+import { validateLead, deliverLead } from "./_lib/leads.mjs";
+import { deliverToLoops } from "./_lib/loops.mjs";
+import runtime from "./_lib/runtime.json" with { type: "json" };
+
+// Hub publications have no fixed version list: the page's own version and campaign are accepted when well-formed.
+function versionsFor(body) {
+  if (runtime.versions) return runtime.versions;
+  const { version, campaign } = body ?? {};
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(version ?? "") && version.length <= 120 && /^[A-Za-z0-9_.-]{1,150}$/.test(campaign ?? "")
+    ? { [version]: campaign }
+    : {};
+}
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
@@ -26,7 +34,7 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     if (JSON.stringify(body || {}).length > 8192)
       return res.status(413).json({ error: "too_large" });
-    lead = validateLead(body, versions);
+    lead = validateLead(body, versionsFor(body));
   } catch {
     return res.status(400).json({ error: "invalid_request" });
   }

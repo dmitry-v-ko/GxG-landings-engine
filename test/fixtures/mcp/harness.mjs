@@ -86,6 +86,7 @@ export async function harness(t, options = {}) {
       return { png, overflow: fixtures.overflow ?? [] };
     } },
   };
+  if (options.waitlist) ports.waitlist = options.waitlist;
   const server = createLandingServer({ credentials, access, ...ports, readiness: {
     backend: async () => { calls.push('backend.ready'); return fixtures.backend; },
     approval: async () => { calls.push('approval.ready'); return fixtures.approval; },

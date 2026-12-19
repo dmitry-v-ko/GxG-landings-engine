@@ -270,6 +270,25 @@ test("phone numbers in UTM values never reach analytics; ad ids and dates do", (
   ])
     assert.equal(sent(value), value);
 });
+test("free text from the URL never reaches PostHog, while the lead form keeps the full UTM", async () => {
+  const p = open({
+    query: "?utm_term=Example%20Surname&utm_source=meta&utm_medium=Paid&utm_campaign=" + "a".repeat(65),
+    stored: { "reverse-analytics": "yes" },
+    subscribe: async () => Response.json({ ok: true, saved: "loops" }),
+  });
+  await p.form.fire("submit");
+  await tick();
+  const events = p.events();
+  assert.deepEqual(events.map((e) => e.event), ["landing_view", "lead_submitted", "lead_saved"]);
+  for (const e of events) {
+    assert.equal(e.properties.utm_source, "meta");
+    for (const k of ["utm_term", "utm_medium", "utm_campaign"]) assert.equal(e.properties[k], undefined, k);
+  }
+  assert.ok(!JSON.stringify(events).includes("Surname"));
+  const lead = p.requests.find((r) => r.url === "/api/subscribe").body;
+  assert.equal(lead.utm.utm_term, "Example Surname");
+  assert.equal(lead.utm.utm_medium, "Paid");
+});
 test("demo pages measure visits but never call the lead endpoint", async () => {
   const p = open({ data: { demo: "true" }, stored: { "reverse-analytics": "yes" } });
   await p.form.fire("submit");

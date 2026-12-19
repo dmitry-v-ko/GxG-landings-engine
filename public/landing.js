@@ -41,9 +41,10 @@
   ])
     if (params.has(k)) {
       utm[k] = params.get(k).slice(0, 150);
-      // Links can carry an email, a phone or other personal text: such values never reach analytics.
+      // Links can carry an email, a phone, a name or other free text: analytics gets only short
+      // lowercase campaign codes. The lead form still sends the full UTM to the lead receiver.
       if (
-        /^[\p{L}\p{N} _.|:-]{1,100}$/u.test(params.get(k)) &&
+        /^[a-z0-9_.-]{1,64}$/.test(params.get(k)) &&
         !hasPhone(params.get(k))
       )
         safeUtm[k] = params.get(k);

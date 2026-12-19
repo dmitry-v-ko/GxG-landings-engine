@@ -11,6 +11,7 @@ import {
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { waitlistFiles } from "./waitlist.mjs";
 export async function readProject(root, env = process.env) {
   const profile = await loadProfile(root, env);
   const [csv, template, settingsText] = await Promise.all(
@@ -82,7 +83,7 @@ export async function build({
   const directory = join(outputRoot, id);
   await mkdir(directory, { recursive: true });
   await Promise.all(
-    ["public/assets", "public/v", "api", "lib"].map((d) =>
+    ["public/assets", "public/v"].map((d) =>
       mkdir(join(directory, d), { recursive: true }),
     ),
   );
@@ -107,19 +108,15 @@ export async function build({
       { flag: "wx" },
     );
   }
-  await cp(
-    join(root, "src/subscribe.mjs"),
-    join(directory, "api/subscribe.mjs"),
-  );
-  await cp(join(root, "src/leads.mjs"), join(directory, "lib/leads.mjs"));
-  await cp(join(root, "src/loops.mjs"), join(directory, "lib/loops.mjs"));
-  await writeFile(
-    join(directory, "lib/versions.json"),
-    JSON.stringify(
-      Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
-    ),
-  );
-  await writeFile(join(directory, "lib/runtime.json"), JSON.stringify({demoMode: settings.demoMode === true, leadDelivery: profile.profile.leadDelivery}));
+  const waitlist = await waitlistFiles({
+    leadDelivery: profile.profile.leadDelivery,
+    demoMode: settings.demoMode === true,
+    versions: Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
+  });
+  for (const [path, bytes] of Object.entries(waitlist)) {
+    await mkdir(join(directory, path, ".."), { recursive: true });
+    await writeFile(join(directory, path), bytes);
+  }
   const manifest = {
     id,
     createdAt: new Date().toISOString(),

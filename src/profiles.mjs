@@ -7,7 +7,8 @@ export function profilesDirectory(root, env = process.env) {
   return resolve(root, env.CLIENT_PROFILES_DIR || "clients");
 }
 
-export async function loadProfile(root, env = process.env, id = "reverse") {
+// The local stand serves one client: LOCAL_LEAD_CLIENT picks it for the page, consent and lead delivery alike.
+export async function loadProfile(root, env = process.env, id = env.LOCAL_LEAD_CLIENT || "reverse") {
   if (id !== "_template" && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
     throw Error("Invalid profile id: " + id);
   const directory = join(profilesDirectory(root, env), id);

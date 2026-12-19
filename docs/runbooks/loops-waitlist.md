@@ -3,7 +3,7 @@
 Owner decision, 2026-12-19: landing forms write waitlist leads to Loops. Each client has its own Loops
 team (audience). reVerse leads go only to the separate "reVerse" Loops team, never to the GxG audience.
 Nothing is sent and no email is sent until the owner says yes separately: the forms stay in demo mode
-(`data/settings.json` → `demoMode: true`, packaged as `lib/runtime.json`), and the reVerse config below is
+(`data/settings.json` → `demoMode: true`, packaged as `api/_lib/runtime.json`), and the reVerse config below is
 left empty on purpose.
 
 ## How it works
@@ -22,16 +22,27 @@ left empty on purpose.
   - The baseline Loops rate limit is 10 requests/second per team; a 429 shows the visitor an error
     instead of retrying.
 - On success the API answers `{ ok: true, saved: "loops" }` and the page sends a separate PostHog/GA
-  event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). It is sent only
+  event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). Safe UTM means
+  values of 1–64 characters from `[a-z0-9_.-]` without a phone number; anything else is dropped from
+  analytics. Loops still receives the full UTM. It is sent only
   after the visitor accepted analytics, like every other event.
 
 ## Audience separation (enforced in code)
 
-- `leadDelivery.apiKeyEnv` must be a client-specific `LOOPS_API_KEY_<CLIENT>` name. A shared
-  `LOOPS_API_KEY` is rejected, and the adapter reads only the client's own variable — there is no fallback.
+- `leadDelivery.apiKeyEnv` must be exactly `LOOPS_API_KEY_<CLIENT>` and `mailingListIdEnv` exactly
+  `LOOPS_LIST_<CLIENT>`, where `<CLIENT>` is the profile id in upper case with `-` → `_` (`gxg-test` →
+  `GXG_TEST`). Swapping two clients' names fails at profile load. A shared `LOOPS_API_KEY` is rejected,
+  and the adapter reads only the client's own variable — there is no fallback.
 - `leadDelivery.client` must equal the profile id.
 - `npm run check` fails when two client profiles name the same key variable or list variable.
-- A build packages only its own client's `leadDelivery` into `lib/runtime.json`.
+- A build packages only its own client's `leadDelivery` into `api/_lib/runtime.json`.
+- The local stand serves one client, chosen at start: `LOCAL_LEAD_CLIENT` (default `reverse`) picks the
+  page, its consent text, its versions and its lead delivery together. A gxg-test stand has only the
+  gxg-test page, and a reVerse version submitted there is refused.
+- A page published through Hub (`landing.page.execute`) carries the same `/api/subscribe` function. Its
+  client config is the optional `leadDelivery` of that client in the engine config (`clients[]`), validated
+  the same way at engine start. Without it the function answers `503 receiver_not_configured`. The newest
+  publication replaces the client's `api/` files; pages stay immutable.
 
 ## Contact fields written
 
@@ -48,7 +59,7 @@ otherwise Loops rejects the request:
 | `landingVersion` | string | landing version code |
 | `landingCampaign` | string | campaign of that version |
 | `landingForm` | string | `hero` or `closing` |
-| `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm` | string | safe UTM, when present |
+| `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm` | string | UTM as sent (up to 150 chars), when present |
 | `pairId` | string | bundle pair id, when `utm_content` is one |
 
 ## First live test: GxG test client on the local stand
@@ -62,10 +73,54 @@ LOOPS_API_KEY_GXG_TEST=<GxG test key>
 LOOPS_LIST_GXG_TEST=<GxG test list id>
 ```
 
-Then `npm start`, turn off demo mode locally in the studio settings (do not commit that change), open a
-built page from the studio and submit your own email. The local server answers `{ ok: true, saved: "loops" }`
-and the contact appears in the GxG test list. Without `LOCAL_LEAD_CLIENT` the local stand keeps writing to
-`state/leads.jsonl`.
+With `LOCAL_LEAD_CLIENT=gxg-test` the stand serves the neutral gxg-test page (`clients/gxg-test/landings`,
+version `live-test`), never the reVerse landing. Without `LOCAL_LEAD_CLIENT` the stand serves reVerse and
+keeps writing to `state/leads.jsonl`.
+
+### Live test (repeatable)
+
+Use only the owner-approved test address. Never print the key; the commands below read it from the env.
+
+1. Start the stand with the test client: put the three lines above in `.env`, run `npm start`. In the
+   studio turn demo mode off (do not commit `data/settings.json`) and build the `live-test` version.
+2. Open the page under an HTTPS test host. The page needs a secure context (`crypto.randomUUID`), and the
+   stand accepts only its own host and origin, so the proxy rewrites both. Example with Caddy:
+
+   ```
+   # Caddyfile
+   gxg-test.localhost {
+     reverse_proxy 127.0.0.1:4317 {
+       header_up Host 127.0.0.1:4317
+       header_up Origin http://127.0.0.1:4317
+     }
+   }
+   ```
+
+   `caddy run --config Caddyfile`, then open `https://gxg-test.localhost/builds/<build id>/v/live-test/`.
+   Analytics stays off: the build has `environment=local` and the stand runs on a local host, so no
+   PostHog or GA event is sent.
+3. Submit the test address with consent. Expect «Вы в списке…» and `{ ok: true, saved: "loops" }` in the
+   network tab.
+4. Check the contact:
+
+   ```
+   curl -s -G -H "Authorization: Bearer $LOOPS_API_KEY_GXG_TEST" \
+     --data-urlencode "email=<test address>" https://app.loops.so/api/v1/contacts/find
+   ```
+
+   Expect one contact with `userGroup: "gxg-test"`, `waitlistConsentVersion: "gxg-test-1"`,
+   `landingVersion: "live-test"` and `mailingLists` containing `$LOOPS_LIST_GXG_TEST: true`.
+5. Check that exactly one email arrived at the test address (sent by the GxG test team's own Loops flow;
+   the engine sends none). No email or more than one means that flow is not what you expect: stop.
+6. Unsubscribe from the test list only (the contact stays, other lists are untouched):
+
+   ```
+   curl -s -X PUT -H "Authorization: Bearer $LOOPS_API_KEY_GXG_TEST" -H "Content-Type: application/json" \
+     -d "{\"email\":\"<test address>\",\"mailingLists\":{\"$LOOPS_LIST_GXG_TEST\":false}}" \
+     https://app.loops.so/api/v1/contacts/update
+   ```
+
+7. Repeat step 4 and confirm `mailingLists` is `{}`. Turn demo mode back on.
 
 ## What the owner provides for reVerse
 

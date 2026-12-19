@@ -2,6 +2,7 @@ import { CoreError } from '../core/errors.mjs';
 import { preparePublication, proposePublish } from '../core/publish.mjs';
 import { canonicalHash } from '../core/canonical.mjs';
 import { reserveLanding, approvedLanding, landingScope } from '../app/landing-identity.mjs';
+import { waitlistFiles } from '../waitlist.mjs';
 
 export async function catalogueMetadata(catalogue) {
   const { version, layouts, blocks } = await catalogue.list();
@@ -87,7 +88,9 @@ export async function execute(body, claims, access, ports) {
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
     ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };
-  const files = await buildFiles(body.args, snapshot, ports.catalogue, tracking);
+  // The page form posts to /api/subscribe on its own origin, so every publication carries the client's handler.
+  const files = { ...await buildFiles(body.args, snapshot, ports.catalogue, tracking),
+    ...await waitlistFiles({ leadDelivery: await ports.waitlist?.delivery(binding.clientId) }) };
   await access.resolve(identity, body.args.client_ref, 'propose');
   await ports.intentStore.dispatch(body.execution_id, body.execution_token);
   try {

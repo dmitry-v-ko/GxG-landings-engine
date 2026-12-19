@@ -18,6 +18,7 @@ import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
 import { supabaseCreativeStorage } from '../adapters/creatives/supabase-storage.mjs';
 import { playwrightRenderer } from '../adapters/creatives/playwright.mjs';
+import { validateLeadDelivery } from '../loops.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -35,6 +36,7 @@ export async function createEngine({ config, env = process.env, storageTransport
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.
     if (clientIds.has(client.clientId)) throw new Error('Client IDs must be unique across tenants');
+    validateLeadDelivery(client.leadDelivery, client.clientId);
     clientIds.add(client.clientId);
   }
   await mkdir(config.stateDirectory, { recursive: true, mode: 0o700 });
@@ -91,7 +93,9 @@ export async function createEngine({ config, env = process.env, storageTransport
     storage: supabaseCreativeStorage({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), bucket: config.bundles.bucket, fetch: request }),
     renderer: renderer ?? playwrightRenderer(),
   };
-  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles,
+  // Waitlist delivery for published pages: the client's own optional leadDelivery in engine config.
+  const waitlist = { delivery: async clientId => config.clients.find(c => c.clientId === clientId)?.leadDelivery };
+  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist,
     readiness: { backend: storageTransport.ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
       catch { return false; }

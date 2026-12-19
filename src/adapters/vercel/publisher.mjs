@@ -2,6 +2,10 @@ import { canonicalHash } from "../../core/canonical.mjs";
 import { PrivateState } from "./state.mjs";
 import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./validation.mjs";
 
+// The waitlist function under api/ serves every landing of the client: the newest publication replaces it.
+// Pages and assets stay immutable.
+const shared = path => path.startsWith("api/");
+
 // Authentication, dispatch CAS, grants and build gates are the inbound adapter's responsibility.
 export class Publisher {
   constructor({ stateDirectory, bindings, provider, buildTimeoutMs = 120000 }) {
@@ -73,7 +77,7 @@ export class Publisher {
             rebuilt[path] = bytes;
           }
         }
-        if (canonicalHash(rebuilt) !== canonicalHash(state.live.files)) throw new PublisherError("conflict", "Pinned catalogue rebuild omitted a live file");
+        if (canonicalHash(rebuilt) !== canonicalHash(Object.fromEntries(Object.entries(state.live.files).filter(([path]) => !shared(path))))) throw new PublisherError("conflict", "Pinned catalogue rebuild omitted a live file");
         files = await catalogue.build(inputs);
       }
       const encoded = encodeFiles(files);
@@ -92,7 +96,7 @@ export class Publisher {
         throw new PublisherError("conflict", "Production changed outside the engine; operator reconciliation is required");
       }
       for (const [path, bytes] of Object.entries(encoded)) {
-        if (Object.hasOwn(state.live.files, path) && state.live.files[path] !== bytes) throw new PublisherError("conflict", "A live file cannot be overwritten by another intent");
+        if (!shared(path) && Object.hasOwn(state.live.files, path) && state.live.files[path] !== bytes) throw new PublisherError("conflict", "A live file cannot be overwritten by another intent");
       }
       const buildId = canonicalHash({ intentId, fingerprint, previousBuild: state.live.buildId });
       const candidate = {

@@ -48,3 +48,9 @@ test('[AC-30] engine grants the build group private read/write access before lau
   assert.ok(inspected, 'permission checks ran at the sandbox boundary');
   assert.match(files['index.html'].toString(), /<h1[ >]/);
 });
+
+test('engine refuses a client whose waitlist config names another client\'s Loops variables', async () => {
+  const transport = { createMcpClient() {}, readTicket() {}, ready() {} };
+  const client = { tenant: 't', clientId: 'reverse', leadDelivery: { kind: 'loops', client: 'reverse', apiKeyEnv: 'LOOPS_API_KEY_GXG_TEST', mailingListId: 'l', userGroup: 'g', consentTextVersion: 'v' } };
+  await assert.rejects(createEngine({ config: { clients: [client] }, env: {}, storageTransport: transport }), /apiKeyEnv must be LOOPS_API_KEY_REVERSE/);
+});
