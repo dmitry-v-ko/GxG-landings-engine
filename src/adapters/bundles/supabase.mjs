@@ -17,7 +17,7 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
   async function call(query, options = {}) {
     let response;
     try {
-      response = await http(`${base}?${new URLSearchParams(query)}`, { ...options, headers: { ...headers, ...options.headers }, signal: AbortSignal.timeout(20000) });
+      response = await http(`${base}?${new URLSearchParams(query)}`, { ...options, redirect: "error", headers: { ...headers, ...options.headers }, signal: AbortSignal.timeout(20000) });
     } catch {
       throw Error("bundle: база недоступна");
     }

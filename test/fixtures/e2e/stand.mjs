@@ -107,7 +107,7 @@ export async function stand(t) {
         return res.writeHead(200).end(Buffer.concat(parts));
       }
       if (url.pathname === '/v1/intents' || url.pathname.startsWith('/v1/executions/')) {
-        await jwtVerify(req.headers.authorization?.slice(7), keys.engine.publicKey, { issuer: 'landing-engine', audience: 'approval-api', typ: 'gxg-svc+jwt', algorithms: ['EdDSA'] });
+        await jwtVerify(req.headers.authorization?.slice(7), keys.engine.publicKey, { issuer: 'landing', audience: 'approval-api', typ: 'gxg-svc+jwt', algorithms: ['EdDSA'] });
         const input = JSON.parse(await bytes(req));
         if (url.pathname === '/v1/intents') {
           const identity = (await jwtVerify(input.requester.assertion, keys.identity.publicKey, { issuer: 'gxg-identity-adapter', audience: 'landing' })).payload;

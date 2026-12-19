@@ -35,7 +35,7 @@ test('[AC-17] successful tool results validate against the advertised output sch
     'landing.page.propose_publish': request(),
     'bundle.pairs.list': { client_ref: 'reverse' },
     'bundle.pair.create': { client_ref: 'reverse', hypothesis: 'budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@1' },
-      creative: { id: 'cr-1', files: [{ path: 'reverse/cr-1/x.png', sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001' },
+      creative: { id: 'cr-1', files: [{ path: `reverse/cr-1/${'b'.repeat(64)}.png`, sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001' },
     'bundle.run.add': { client_ref: 'reverse', pair_id: 'paaaaaaaaaaaaaaaa', results: { spend: '12.50' }, idempotency_key: 'run-key-0001' },
     'creative.image.render': { client_ref: 'reverse', style: 'glow-violet-square-1', headline: 'Знайте свой остаток', idempotency_key: 'render-key-01' },
   };

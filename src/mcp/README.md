@@ -100,10 +100,10 @@ need the ContextForge stand check (gateway bearer on every upstream request),
 effect tools initially disabled, public-URL exception, production port wiring,
 and real readiness probes. No production service was contacted by these tests.
 
-The Hub registration mismatch noted for T9 is resolved: the connector id and
-the JWT audience are both `landing` (2026-12-19). The principal
-`agent:t-pilot:landing-engine` and the issuer the engine uses towards the
-Approval Service are unchanged.
+The Hub registration mismatch noted for T9 is resolved: the connector id, the
+JWT audience and the issuer of the engine's service JWTs to the Approval
+Service (intent create and dispatch) are all `landing`, the Hub registry id
+(2026-12-19). The principal `agent:t-pilot:landing-engine` is unchanged.
 
 # Bundle and creative tools
 
@@ -133,6 +133,16 @@ with `conflict` and nothing is uploaded. Any failure after dispatch is
 `outcome_unknown`. Rows carry no intent id, so reconcile answers `unknown` and
 a human resolves it; all three writes are idempotent (pair by content, run by
 key, file by hash), so repeating the proposal with the same key is safe.
+
+The pair id covers the landing and creative only. If that pair is already
+stored, `bundle.pair.create` returns the stored link when hypothesis, landing,
+creative and link match, and `conflict` otherwise, both at propose and before
+dispatch. Creative file paths must be `<client>/<creative_id>/<sha256>.png` of
+the same client and creative, as `creative.image.render` returns them.
+
+Chromium is launched with an allowlisted environment (`PATH`, `HOME`, temp,
+locale and fontconfig variables), never the engine's secrets. Supabase table
+and storage requests that carry the key refuse redirects.
 
 Inputs: `client_ref` selects the client; the table's `company` is
 `bundleCompany` from the client registry, or the client id. Integers only in

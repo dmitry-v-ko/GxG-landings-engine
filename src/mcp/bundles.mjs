@@ -3,7 +3,7 @@
 import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
-import { addRun, createPair, planPair, planRun, summarize } from '../bundles.mjs';
+import { addRun, createPair, planPair, planRun, samePair, summarize } from '../bundles.mjs';
 import { creativeBrand, creativeId, creativeInput, creativePath, renderCreative } from '../creatives.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
 import pairInput from '../../schemas/bundle-pair-create.input.json' with { type: 'json' };
@@ -59,13 +59,25 @@ export async function listPairs(args, binding, { store: bundleStore }) {
 
 function pairPlan(canonical, binding, principal) {
   if (new URL(canonical.landing.url).origin !== new URL(binding.baseUrl).origin) invalidInput('landing.url', 'landing must be on the client site');
+  canonical.creative.files.forEach((file, i) => {
+    if (file.path !== creativePath(binding.clientId, canonical.creative.id, file.sha256)) invalidInput(`creative.files[${i}].path`, 'expected <client>/<creative_id>/<sha256>.png');
+  });
   return planPair({ ...where(binding), hypothesis: canonical.hypothesis, landing: canonical.landing, creative: canonical.creative, recorded_by: principal });
+}
+
+// The stored pair is the truth: same content returns its link, different content under the same id is a conflict.
+async function storedPair(bundleStore, binding, row) {
+  const existing = await store(() => bundleStore.findPair(where(binding), row.pair_id));
+  if (existing && !samePair(existing, row)) throw new CoreError('conflict', 'Pair already stored with different content', 'hypothesis');
+  return existing;
 }
 
 export async function proposePair(args, identity, binding, ports, signal) {
   validateSchema(args, pairInput);
   const canonical = normalize(omit(args, ['idempotency_key', 'business_task_id']));
   const row = pairPlan(canonical, binding, identity.principal);
+  const existing = await storedPair(ports.bundles.store, binding, row);
+  if (existing) row.link = existing.link;
   const fields = [
     { label: 'Hypothesis', value: canonical.hypothesis, kind: 'identifier' },
     { label: 'Landing', value: `${canonical.landing.url}\n${canonical.landing.version}`, kind: 'multiline' },
@@ -78,7 +90,8 @@ export async function proposePair(args, identity, binding, ports, signal) {
 
 export async function preparePair(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, pairInput);
-  const row = pairPlan(args, binding, claims.req);
+  const row = pairPlan(structuredClone(args), binding, claims.req);
+  await storedPair(ports.bundles.store, binding, row);
   return async () => (await createPair(ports.bundles.store, row)).pair_id;
 }
 

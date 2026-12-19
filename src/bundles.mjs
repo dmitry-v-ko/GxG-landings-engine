@@ -66,9 +66,17 @@ export function planPair({ client, company, hypothesis, landing, creative, recor
   return { ...where, kind: "pair", pair_id, hypothesis, landing, creative, link, recorded_by };
 }
 
+// The pair id covers the landing and creative only, so an existing pair must also match the hypothesis and link;
+// jsonb does not keep key order, so values are compared with sorted keys.
+const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+export function samePair(stored, row) {
+  return ["hypothesis", "landing", "creative", "link"].every((k) => JSON.stringify(sorted(stored[k] ?? null)) === JSON.stringify(sorted(row[k] ?? null)));
+}
+
 export async function createPair(store, input) {
   const row = planPair(input);
   const existing = await store.findPair(row, row.pair_id);
+  if (existing && !samePair(existing, row)) fail("bundle: пара с этим лендингом и креативом уже сохранена с другими данными", "conflict");
   if (existing) return { ...existing, existing: true };
   return store.insert(row);
 }

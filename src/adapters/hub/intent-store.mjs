@@ -22,7 +22,7 @@ export class ApprovalServiceClient {
       const jwk = await exportJWK(this.privateKey);
       if (jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519') throw new Error('Invalid signing key');
       const now = Math.floor(Date.now() / 1000);
-      const token = await new SignJWT({ iss: 'landing-engine', aud: this.audience, iat: now, exp: now + 60, jti: randomUUID() })
+      const token = await new SignJWT({ iss: 'landing', aud: this.audience, iat: now, exp: now + 60, jti: randomUUID() })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'gxg-svc+jwt', kid: await calculateJwkThumbprint(jwk) }).sign(this.privateKey);
       const response = await this.fetch(this.baseUrl + path, {
         method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
