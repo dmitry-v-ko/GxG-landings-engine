@@ -143,12 +143,16 @@ export function checkMetricsRow({ client, company, pair_id, run, idempotency_key
   return where;
 }
 
-export function planMetrics({ client, company, pair_id, run, from, to, reading, idempotency_key, recorded_by }) {
+// The pair's hypothesis key and landing version are stored with the numbers, so a metrics row names what it measured
+// without a join; every PostHog event of the pair belongs to that one landing version.
+export function planMetrics({ client, company, pair_id, run, from, to, reading, idempotency_key, recorded_by, hypothesis, landing_version }) {
   const where = checkMetricsRow({ client, company, pair_id, run, idempotency_key, recorded_by });
+  if (!SLUG.test(hypothesis ?? "") || typeof landing_version !== "string" || !landing_version) fail("bundle: у пары нет гипотезы или версии лендинга");
   if (!METRIC_COUNTS.every((k) => Number.isSafeInteger(reading?.[k]) && reading[k] >= 0) || typeof reading.query !== "string" || !reading.query
     || !/^https:\/\/eu\.posthog\.com\/project\/\d+\//.test(reading.source ?? ""))
     fail("bundle: нет данных PostHog");
-  const results = { ...Object.fromEntries(METRIC_COUNTS.map((k) => [k, reading[k]])), by_version: reading.by_version,
+  const results = { ...Object.fromEntries(METRIC_COUNTS.map((k) => [k, reading[k]])), hypothesis, landing_version,
+    by_version: reading.by_version?.map((v) => ({ ...v, landing_version })),
     by_version_truncated: reading.by_version_truncated, posthog_project: reading.posthog_project, query: reading.query,
     breakdown_query: reading.breakdown_query, read_at: reading.read_at };
   return { ...where, kind: "metrics", pair_id, ...(run === undefined ? {} : { run_id: run }), platform: "posthog",

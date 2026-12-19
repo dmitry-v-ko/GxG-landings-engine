@@ -63,6 +63,7 @@ export async function listPairs(args, binding, { store: bundleStore }) {
 }
 
 const latestMetrics = row => defined({ period_from: row.period_from, period_to: row.period_to, run_id: row.run_id,
+  hypothesis: row.results?.hypothesis, landing_version: row.results?.landing_version,
   landing_views: row.results?.landing_views, cta_clicks: row.results?.cta_clicks, leads_saved: row.results?.leads_saved,
   by_version: row.results?.by_version, by_version_truncated: row.results?.by_version_truncated, source: row.report_ref, read_at: row.results?.read_at, recorded_at: row.recorded_at, recorded_by: row.recorded_by });
 
@@ -229,7 +230,9 @@ export async function prepareMetrics(args, binding, claims, ports) {
   // Every value the table constrains is checked here, before the PostHog read and before dispatch.
   checkMetricsRow({ ...where(binding), pair_id: args.pair_id, run: args.run, idempotency_key: key, recorded_by: claims.req });
   const reading = await ports.bundles.metrics.read({ clientId: binding.clientId, pair_id: args.pair_id, from: args.from, to: args.to });
-  const row = planMetrics({ ...where(binding), pair_id: args.pair_id, run: args.run, from: args.from, to: args.to, reading, idempotency_key: key, recorded_by: claims.req });
+  const pair = rows.find(r => r.kind === 'pair' && r.pair_id === args.pair_id);
+  const row = planMetrics({ ...where(binding), pair_id: args.pair_id, run: args.run, from: args.from, to: args.to, reading, idempotency_key: key, recorded_by: claims.req,
+    hypothesis: pair.hypothesis, landing_version: pair.landing?.version });
   return async () => ref(await ports.bundles.store.insert(row));
 }
 
