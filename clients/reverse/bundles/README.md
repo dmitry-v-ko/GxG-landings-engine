@@ -1,20 +1,20 @@
 # Bundles
 
-A bundle pair is one landing version plus one creative version. Runs are launches of a pair in an ad
-account, with their results. `ledger.jsonl` is append-only: a corrected run is a new line, nothing is
-rewritten, so git keeps the full history.
+Bundle records live in one append-only table on the platform Postgres, `public.landing_creative_bundles`
+(migration in `dmitry-v-ko/gxg_agents_v2`). This folder keeps only the creative files of each version;
+the table stores their sha256 and is the single source of truth for pairs and runs.
 
 ```sh
-node src/cli.mjs bundle pair --client reverse --hypothesis reverse_budget \
+# needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment
+node src/cli.mjs bundle pair --client reverse --company reverse --hypothesis reverse_budget \
   --landing-url <https url> --landing-version <code@commit/deployment> \
   --creative-id budget-glow-v1 --creative-file <png> [--creative-file <png> ...]
-node src/cli.mjs bundle run --client reverse --pair <pair_id> --csv <Ads Manager export> --ad-id <ad id>
-node src/cli.mjs bundle run --client reverse --pair <pair_id> --ad-id <id> --from 2026-12-20 [--to ...] [--spend 12.5 ...]
-node src/cli.mjs bundle show --client reverse
+node src/cli.mjs bundle run --client reverse --company reverse --pair <pair_id> \
+  [--run <run_id>] [--ad <ad id>] [--from 2026-12-20] [--to ...] [--results '<json>'] [--report <https url>]
+node src/cli.mjs bundle show --client reverse --company reverse
 npm run -s stats -- pairs --env staging
 ```
 
-The pair link carries `utm_content=<pair_id>`, so PostHog visits, clicks and leads group by pair
-(`stats pairs`). Ad-account numbers come from an Ads Manager export (English column names) until a
-read-only Marketing API key is approved. Creatives are rendered from `dmitry-v-ko/ReVerse`
-`scripts/render_ad.py`; `creatives/<id>/render-jobs.json` records the exact job.
+A run can be created before any report exists. Results are free-form JSON and `--report` links the
+original report; parsing rules will follow the first real report. Repeating `--run <run_id>` adds a
+corrected row; the latest row wins and earlier rows stay as history.

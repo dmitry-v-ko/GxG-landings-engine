@@ -7,6 +7,7 @@ import { assertTracking } from "./analytics.mjs";
 import { stats, parseStatsArgs } from "./stats.mjs";
 import { deploy, vercelIds } from "./deploy.mjs";
 import { bundleCommand } from "./bundle-cli.mjs";
+import { supabaseBundleStore } from "./adapters/bundles/supabase.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const args = process.argv.slice(2),
   command = args.shift() || "help";
@@ -25,7 +26,7 @@ try {
   if (args.includes("--prod") && args.includes("--preview"))
     throw Error("--prod и --preview нельзя указывать вместе");
   if (command === "bundle") {
-    console.log(JSON.stringify(await bundleCommand(root, args), null, 2));
+    console.log(JSON.stringify(await bundleCommand(supabaseBundleStore(), args), null, 2));
   } else if (command === "validate") {
     await checkProfiles(root);
     const p = await readProject(root);
@@ -80,7 +81,7 @@ try {
       );
   } else if (command === "help")
     console.log(
-      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod | --preview]\nnpm run -s stats -- versions|traffic|pairs|designs|buttons|health [--days 14] [--env production|staging]\nnpm run -s stats -- proof --marker proof-123\nnode src/cli.mjs bundle pair|run|show --client reverse ...\nБез --versions собираются все строки enabled=true.",
+      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod | --preview]\nnpm run -s stats -- versions|traffic|pairs|designs|buttons|health [--days 14] [--env production|staging]\nnpm run -s stats -- proof --marker proof-123\nnode src/cli.mjs bundle pair|run|show --client reverse --company reverse ...\nБез --versions собираются все строки enabled=true.",
     );
   else throw Error("Неизвестная команда " + command);
 } catch (e) {
