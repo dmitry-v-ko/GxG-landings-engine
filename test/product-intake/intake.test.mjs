@@ -206,6 +206,18 @@ test('[AC-19] identical keys are isolated by principal, client and tenant', asyn
   assert.equal(results[3].snapshot.card.name, 'Other tenant planner');
 });
 
+test('distinct Unicode spellings of a principal stay distinct through authorization and request scope', async () => {
+  const h = harness(), composed = 'agent-\u00e9', decomposed = 'agent-e\u0301';
+  h.ports.identity = { tenant_id: 'tenant-a', principal: composed };
+  const first = await h.prepare(request());
+  h.ports.identity = { tenant_id: 'tenant-a', principal: decomposed };
+  const second = await h.prepare(request());
+  assert.deepEqual(h.log.filter(c => c.method === 'authorize').map(c => c.identity.principal), [composed, decomposed]);
+  const scopes = h.log.filter(c => c.method === 'reserve').map(c => c.scope);
+  assert.notEqual(scopes[0], scopes[1]);
+  assert.notEqual(first.request_id, second.request_id);
+});
+
 test('[AC-20] revocation denies a cached retry before touching request state', async () => {
   const h = harness(); await h.prepare(request()); h.policy.code = 'not_found'; h.log.length = 0;
   await rejected(h.prepare(request()), 'not_found'); assert.deepEqual(h.log.map(c => c.method), ['authorize']);

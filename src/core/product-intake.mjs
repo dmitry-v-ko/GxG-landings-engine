@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { canonicalHash, canonicalize, normalize } from './canonical.mjs';
 import { CoreError } from './errors.mjs';
 
@@ -34,7 +35,8 @@ export function freezeTree(value) {
 
 export function validateIntake(input, identity) {
   let request, caller;
-  try { request = normalize(input); caller = normalize(identity); }
+  // The authenticated identity is compared exactly by Hub grants, so it is copied, never Unicode-normalized.
+  try { request = normalize(input); caller = structuredClone(identity); }
   catch { throw intakeError('invalid_input'); }
   const requiredText = value => text(value, 2000, true) && value.trim().length > 0;
   if (!object(caller) || !text(caller.tenant_id, 2000) || !caller.tenant_id.trim()
@@ -60,7 +62,8 @@ export function requestBinding(request, identity) {
   const { idempotency_key, ...intent } = request;
   return {
     fingerprint: canonicalHash(intent),
-    scope: canonicalHash([identity.tenant_id, identity.principal, request.client_ref, idempotency_key]),
+    // JSON.stringify keeps the exact identity spelling; canonical hashing would merge Unicode variants.
+    scope: createHash('sha256').update(JSON.stringify([identity.tenant_id, identity.principal, request.client_ref, idempotency_key])).digest('hex'),
   };
 }
 
