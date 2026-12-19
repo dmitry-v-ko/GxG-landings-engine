@@ -73,6 +73,10 @@ client. Reconcile may finish a confirmed deployment, but does not clear an absen
 deployment's fence automatically: an operator must resolve that uncertainty.
 
 Different bytes cannot overwrite a live path. Use content-addressed asset names.
+The one exception is `api/`: the waitlist function (`/api/subscribe`) and its
+client config serve every landing of the client, so the newest publication
+replaces them. `api/_lib/pages.json` is merged instead: earlier entries are kept
+and an entry can never change.
 Unpublishing and overwriting an existing route are deliberately unsupported.
 Identity-mode republication uses a fresh immutable revision route while retaining
 the landing's UTM; every older route and byte remains in the live set.

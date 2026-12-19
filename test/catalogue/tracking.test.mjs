@@ -11,7 +11,7 @@ import { openPage } from '../analytics/browser.mjs';
 const tracking = {
   host: 'https://eu.i.posthog.com', projectKey: 'phc_publicTest',
   client_id: 'reverse', hypothesis_key: 'ex-spend', build_id: 'build-1', intent_id: 'intent-1',
-  ab: true, theme: 'reverse', environment: 'production',
+  ab: true, theme: 'reverse', environment: 'production', utm_known: ['tg'],
 };
 const input = () => ({ ...fixture(), page: { ...fixture().page, key: 'b' }, tracking });
 let built;
@@ -29,7 +29,7 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
       build_id: 'build-1', intent_id: 'intent-1', ab: true, theme: 'reverse',
       section_variants: ['hero/center', 'faq/accordion', 'lead/form'],
       environment: 'production', source: event.event === 'landing_view' ? '' : event.event === 'cta_click' ? 'lead' : 'closing',
-      utm_source: 'tg', utm_medium: 'paid', utm_campaign: 'ex-spend',
+      utm_source: 'tg', utm_medium: 'other', utm_campaign: 'ex-spend',
       referrer_host: 'news.example', device_type: 'mobile',
       $current_url: 'https://landing.example/h/ex-spend/b/', $lib: 'reverse-landing',
       $process_person_profile: false, $geoip_disable: true,
@@ -40,6 +40,16 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
   assert.ok(p.requests.filter(r => r.url !== '/api/subscribe').every(r => r.url === 'https://eu.i.posthog.com/i/v0/e/' && r.options.redirect === 'error'));
   assert.ok(!JSON.stringify(p.events()).includes('@'));
   assert.equal(p.requests.find(r => r.url === '/api/subscribe').body.email, 'person@example.com');
+});
+
+test('[AC-12] a channel source equal to the hypothesis key reaches analytics as other', async () => {
+  const files = await build();
+  const p = openPage(files, { query: '?utm_source=ex-spend&utm_medium=ex-spend&utm_campaign=ex-spend' });
+  p.choose('yes');
+  const [view] = p.events();
+  assert.equal(view.properties.utm_source, 'other');
+  assert.equal(view.properties.utm_medium, 'other');
+  assert.equal(view.properties.utm_campaign, 'ex-spend');
 });
 
 test('[AC-12] catalogue consent, withdrawal, blocked storage and failed leads preserve privacy', async () => {

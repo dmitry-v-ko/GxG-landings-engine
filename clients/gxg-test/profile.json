@@ -1,0 +1,20 @@
+{
+  "id": "gxg-test",
+  "displayName": "GxG test (Loops live test on the local stand)",
+  "locales": ["ru"],
+  "baseUrl": "",
+  "deployTarget": "gxg-test-local",
+  "analyticsProject": "gxg-test",
+  "defaultLandingStyle": "plain-1",
+  "defaultAdStyle": null,
+  "defaultAdLayout": null,
+  "status": "draft",
+  "leadDelivery": {
+    "kind": "loops",
+    "client": "gxg-test",
+    "apiKeyEnv": "LOOPS_API_KEY_GXG_TEST",
+    "mailingListIdEnv": "LOOPS_LIST_GXG_TEST",
+    "userGroup": "gxg-test",
+    "consentTextVersion": "gxg-test-1"
+  }
+}

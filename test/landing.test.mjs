@@ -67,6 +67,8 @@ function open({
           analytics: "",
           posthogKey: "phc_test",
           posthogHost: "https://eu.i.posthog.com",
+          utmKnown: "tg meta paid",
+          utmCampaigns: "h1 reverse_budget",
           ...data,
         },
       },
@@ -252,23 +254,49 @@ test("a page without the Google Analytics notice still tracks and accepts forms"
   await p.form.fire("submit");
   assert.deepEqual(p.events().map((e) => e.event), ["landing_view", "cta_click", "lead_submitted"]);
 });
-test("phone numbers in UTM values never reach analytics; ad ids and dates do", () => {
-  const sent = (value) =>
-    open({
-      query: "?utm_content=" + encodeURIComponent(value),
-      stored: { "reverse-analytics": "yes" },
-    }).events()[0].properties.utm_content;
-  for (const phone of [
-    "79161234567", " 79161234567", "7 916 123-45-67", "8.916.123.45.67", "tel:79161234567",
-    "lead_5551234", "123456789012345", "٧٩١٦١٢٣٤٥٦٧", "20991399",
-    "79161234567_1202109876543210", "79161234567 20261204",
-  ])
-    assert.equal(sent(phone), undefined, phone);
-  for (const value of [
-    "123456", "1202109876543210", "1202109876543210_1202109876543211",
-    "20261204", "2026-12-04", "sale_2026-12-04_b", "proof-12345",
-  ])
-    assert.equal(sent(value), value);
+test("analytics gets only known UTM identifiers or other; never utm_term or utm_content", async () => {
+  const sent = (query) => open({ query, stored: { "reverse-analytics": "yes" } }).events()[0].properties;
+  for (const value of ["example.surname", "Example Surname", "79161234567", "person@example.com", "ivanov", "reverse_budget2"])
+    for (const k of ["utm_source", "utm_medium", "utm_campaign"])
+      assert.equal(sent(`?${k}=${encodeURIComponent(value)}`)[k], "other", `${k}=${value}`);
+  assert.deepEqual(
+    Object.entries(sent("?utm_source=meta&utm_medium=paid&utm_campaign=reverse_budget")).filter(([k]) => k.startsWith("utm_")),
+    [["utm_source", "meta"], ["utm_medium", "paid"], ["utm_campaign", "reverse_budget"]],
+  );
+  for (const value of ["example.surname", "meta", "pabcdefghijklmnop"]) {
+    const props = sent(`?utm_term=${value}&utm_content=${value}`);
+    assert.equal(props.utm_term, undefined);
+    assert.equal(props.utm_content, undefined);
+  }
+  // Campaign identifiers count only for utm_campaign: as a source or medium they are "other".
+  assert.equal(sent("?utm_source=reverse_budget").utm_source, "other");
+  assert.equal(sent("?utm_medium=h1").utm_medium, "other");
+  assert.equal(sent("?utm_campaign=meta").utm_campaign, "meta");
+  assert.equal(sent("?utm_content=pabcdefghijklmnop").pair_id, "pabcdefghijklmnop");
+  assert.equal(sent("?utm_content=example.surname").pair_id, undefined);
+  assert.equal(open({ data: { utmKnown: undefined }, query: "?utm_source=meta", stored: { "reverse-analytics": "yes" } }).events()[0].properties.utm_source, "other");
+});
+test("free text from the URL never reaches PostHog, while the lead form keeps the full UTM", async () => {
+  const p = open({
+    query: "?utm_term=example.surname&utm_source=meta&utm_medium=example.surname&utm_campaign=" + "a".repeat(65),
+    stored: { "reverse-analytics": "yes" },
+    subscribe: async () => Response.json({ ok: true, saved: "loops" }),
+  });
+  await p.form.fire("submit");
+  await tick();
+  const events = p.events();
+  assert.deepEqual(events.map((e) => e.event), ["landing_view", "lead_submitted", "lead_saved"]);
+  for (const e of events) {
+    assert.equal(e.properties.utm_source, "meta");
+    assert.equal(e.properties.utm_medium, "other");
+    assert.equal(e.properties.utm_campaign, "other");
+    assert.equal(e.properties.utm_term, undefined);
+  }
+  assert.ok(!JSON.stringify(events).includes("surname"));
+  const lead = p.requests.find((r) => r.url === "/api/subscribe").body;
+  assert.equal(lead.utm.utm_term, "example.surname");
+  assert.equal(lead.utm.utm_medium, "example.surname");
+  assert.equal(lead.build, "build-1");
 });
 test("demo pages measure visits but never call the lead endpoint", async () => {
   const p = open({ data: { demo: "true" }, stored: { "reverse-analytics": "yes" } });
@@ -293,6 +321,30 @@ test("lead events carry no email and only known failure reasons", async () => {
     assert.equal(last.properties.failure_reason, reason);
     assert.ok(!JSON.stringify(p.events()).includes("@"));
   }
+});
+test("lead_saved follows only a confirmed Loops write and carries no email", async () => {
+  const p = open({
+    query: "?utm_source=meta&utm_campaign=h1&utm_content=pabcdefghijklmnop",
+    stored: { "reverse-analytics": "yes" },
+    subscribe: async () => Response.json({ ok: true, saved: "loops" }),
+  });
+  await p.form.fire("submit");
+  await tick();
+  const events = p.events();
+  assert.deepEqual(events.map((e) => e.event), ["landing_view", "lead_submitted", "lead_saved"]);
+  const saved = events.at(-1).properties;
+  assert.equal(saved.version, "budget");
+  assert.equal(saved.campaign, "reverse_budget");
+  assert.equal(saved.variant_id, "budget.a");
+  assert.equal(saved.utm_source, "meta");
+  assert.equal(saved.utm_content, undefined);
+  assert.equal(saved.pair_id, "pabcdefghijklmnop");
+  assert.ok(!JSON.stringify(events).includes("@"));
+  assert.ok(!JSON.stringify(events).includes("person@example.com"));
+  const plain = open({ stored: { "reverse-analytics": "yes" } });
+  await plain.form.fire("submit");
+  await tick();
+  assert.ok(!plain.events().some((e) => e.event === "lead_saved"));
 });
 test("the second sentence of the promise becomes the accent and no text is lost", () => {
   for (const [text, accent] of [

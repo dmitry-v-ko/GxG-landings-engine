@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,8 @@ import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
 import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
+import { validateLeadDelivery } from '../loops.mjs';
+import { landingSettings } from '../waitlist.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -52,17 +54,18 @@ function profileSources(config, env, storageTransport) {
 export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
+  const clientIds = new Set();
+  for (const client of config.clients) {
+    // Publisher state is keyed by client ID; reject cross-tenant collisions.
+    if (clientIds.has(client.clientId)) throw new Error('Client IDs must be unique across tenants');
+    validateLeadDelivery(client.leadDelivery, client.clientId);
+    clientIds.add(client.clientId);
+  }
   const { sources, ready } = profileSources(config, env, storageTransport);
   // A mounted directory must already hold every configured client, or the engine would report ready and answer not_found.
   if (config.profileSource === 'directory') for (const { tenant, clientId } of config.clients) {
     try { await sources.get(tenant).latest({ tenant, clientId }); }
     catch { throw new Error('Every client needs its profile directory with a valid latest.json'); }
-  }
-  const clientIds = new Set();
-  for (const client of config.clients) {
-    // Publisher state is keyed by client ID; reject cross-tenant collisions.
-    if (clientIds.has(client.clientId)) throw new Error('Client IDs must be unique across tenants');
-    clientIds.add(client.clientId);
   }
   await mkdir(config.stateDirectory, { recursive: true, mode: 0o700 });
   const bundle = new SignedBundle({ ...config.bundle,
@@ -112,7 +115,11 @@ export async function createEngine({ config, env = process.env, storageTransport
   const bundles = config.bundles && {
     store: supabaseBundleStore({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), fetch: request }),
   };
-  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles,
+  // Waitlist delivery for published pages: the client's own optional leadDelivery in engine config.
+  // Demo mode and known UTM identifiers come from the landing settings, read at each publication.
+  const waitlist = { delivery: async clientId => config.clients.find(c => c.clientId === clientId)?.leadDelivery,
+    settings: async () => landingSettings(await readFile(new URL('../../data/settings.json', import.meta.url), 'utf8')) };
+  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist,
     readiness: { backend: ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
       catch { return false; }

@@ -11,6 +11,7 @@ import {
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { waitlistFiles, UTM_VALUE } from "./waitlist.mjs";
 export async function readProject(root, env = process.env) {
   const profile = await loadProfile(root, env);
   const [csv, template, settingsText] = await Promise.all(
@@ -62,6 +63,12 @@ export async function build({
       );
     return html;
   });
+  // Analytics repeats utm_source and utm_medium only from the settings list; utm_campaign also from the
+  // versions' campaigns.
+  const utmList = (values) => [...new Set(values)].filter((v) => UTM_VALUE.test(v ?? "")).join(" ");
+  const utmAttributes = `data-utm-known="${escapeHTML(utmList(settings.analyticsUtmValues ?? []))}" data-utm-campaigns="${escapeHTML(utmList(rows.map((r) => r.utm_campaign)))}"`;
+  for (let i = 0; i < rendered.length; i++)
+    rendered[i] = rendered[i].replace(/<body\b/, `<body ${utmAttributes}`);
   const warnings = assertTracking(
     selected.map((row, i) => ({ row, html: rendered[i] })),
     { settings: tracked, target },
@@ -82,7 +89,7 @@ export async function build({
   const directory = join(outputRoot, id);
   await mkdir(directory, { recursive: true });
   await Promise.all(
-    ["public/assets", "public/v", "api", "lib"].map((d) =>
+    ["public/assets", "public/v"].map((d) =>
       mkdir(join(directory, d), { recursive: true }),
     ),
   );
@@ -107,18 +114,15 @@ export async function build({
       { flag: "wx" },
     );
   }
-  await cp(
-    join(root, "src/subscribe.mjs"),
-    join(directory, "api/subscribe.mjs"),
-  );
-  await cp(join(root, "src/leads.mjs"), join(directory, "lib/leads.mjs"));
-  await writeFile(
-    join(directory, "lib/versions.json"),
-    JSON.stringify(
-      Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
-    ),
-  );
-  await writeFile(join(directory, "lib/runtime.json"), JSON.stringify({demoMode: settings.demoMode === true}));
+  const waitlist = await waitlistFiles({
+    leadDelivery: profile.profile.leadDelivery,
+    demoMode: settings.demoMode === true,
+    versions: Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
+  });
+  for (const [path, bytes] of Object.entries(waitlist)) {
+    await mkdir(join(directory, path, ".."), { recursive: true });
+    await writeFile(join(directory, path), bytes);
+  }
   const manifest = {
     id,
     createdAt: new Date().toISOString(),

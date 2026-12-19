@@ -34,6 +34,23 @@ test("[AC-14] publication retains previous pages, private inputs and verifies ev
   assert.match(await readFile(join(stateDirectory, "reverse.json"), "utf8"), /intent-budget/);
 });
 
+test("the waitlist function under api/ is replaced by the newest publication; pages stay immutable", async t => {
+  const { publisher } = await fixture(t);
+  const withApi = (key, handler) => { const p = publication(key); p.files["api/subscribe.mjs"] = handler; return p; };
+  await publisher.deploy(withApi("budget", "// v1"));
+  await publisher.deploy(withApi("ex-spend", "// v2"));
+  const live = await publisher.liveSet({ clientId: "reverse" });
+  assert.equal(live.files["api/subscribe.mjs"].toString(), "// v2");
+  assert.ok(live.files["h/budget/a/index.html"]);
+  const page = withApi("other", "// v3");
+  page.files["h/budget/a/index.html"] = html + "changed";
+  await assert.rejects(publisher.deploy(page), { code: "conflict" });
+  const rebuilt = await publisher.deploy({ clientId: "reverse", intentId: "intent-new", inputs: { hypothesis: "new" },
+    catalogue: { build: async inputs => ({ [`h/${inputs.hypothesis}/a/index.html`]: `${html}<!-- ${inputs.hypothesis} -->`, "landing.js": "// tracking" }) } });
+  assert.deepEqual(rebuilt.urls, ["https://example.test/h/new/a/"]);
+  assert.equal((await publisher.liveSet({ clientId: "reverse" })).files["api/subscribe.mjs"].toString(), "// v2");
+});
+
 test("[AC-14] production drift and unknown unmanaged production stop before any deployment", async t => {
   const { publisher } = await fixture(t);
   publisher.provider.productionByClient.set("reverse", { id: "outside", meta: {} });

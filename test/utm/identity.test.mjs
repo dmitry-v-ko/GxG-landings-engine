@@ -126,7 +126,11 @@ test('[A6.6][AC-6] republication retains UTM and prior live bytes with distinct 
   assert.notEqual(a.result.planned_urls.a, b.result.planned_urls.a);
   assert.equal(utm(a.result).toString(), utm(b.result).toString());
   const live = await h.ports.publisher.liveSet({ clientId: 'reverse' });
-  for (const [path, bytes] of Object.entries(first.files)) assert.deepEqual(live.files[path], bytes);
+  // The waitlist page registry grows; every earlier entry stays as it was.
+  for (const [path, bytes] of Object.entries(first.files)) if (path !== 'api/_lib/pages.json') assert.deepEqual(live.files[path], bytes);
+  const pages = file => JSON.parse(file['api/_lib/pages.json']);
+  assert.deepEqual({ ...pages(live.files), ...pages(first.files) }, pages(live.files));
+  assert.ok(Object.keys(pages(live.files)).length > Object.keys(pages(first.files)).length);
   assert.equal(live.landings.length, 2);
   assert.equal(live.landings[1].inputs.landing_id, a.result.landing_id);
   assert.equal(h.calls.find(c => c.tracking)?.tracking.landing_id, a.result.landing_id);

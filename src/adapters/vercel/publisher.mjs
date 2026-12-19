@@ -2,6 +2,23 @@ import { canonicalHash } from "../../core/canonical.mjs";
 import { PrivateState } from "./state.mjs";
 import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./validation.mjs";
 
+// The waitlist function under api/ serves every landing of the client: the newest publication replaces it.
+// Pages and assets stay immutable.
+const shared = path => path.startsWith("api/");
+// The waitlist page registry is the exception: entries of earlier pages are kept and can never change,
+// so an old page keeps the consent text version it was published with.
+const PAGES = "api/_lib/pages.json";
+function mergePages(live, next) {
+  let a, b;
+  try {
+    a = JSON.parse(Buffer.from(live, "base64").toString("utf8"));
+    b = JSON.parse(Buffer.from(next, "base64").toString("utf8"));
+  } catch { throw new PublisherError("conflict", "Unreadable waitlist page registry"); }
+  for (const [key, value] of Object.entries(b))
+    if (Object.hasOwn(a, key) && canonicalHash(a[key]) !== canonicalHash(value)) throw new PublisherError("conflict", "A published page cannot change its waitlist entry");
+  return Buffer.from(JSON.stringify({ ...a, ...b })).toString("base64");
+}
+
 // Authentication, dispatch CAS, grants and build gates are the inbound adapter's responsibility.
 export class Publisher {
   constructor({ stateDirectory, bindings, provider, buildTimeoutMs = 120000 }) {
@@ -73,7 +90,7 @@ export class Publisher {
             rebuilt[path] = bytes;
           }
         }
-        if (canonicalHash(rebuilt) !== canonicalHash(state.live.files)) throw new PublisherError("conflict", "Pinned catalogue rebuild omitted a live file");
+        if (canonicalHash(rebuilt) !== canonicalHash(Object.fromEntries(Object.entries(state.live.files).filter(([path]) => !shared(path))))) throw new PublisherError("conflict", "Pinned catalogue rebuild omitted a live file");
         files = await catalogue.build(inputs);
       }
       const encoded = encodeFiles(files);
@@ -92,12 +109,14 @@ export class Publisher {
         throw new PublisherError("conflict", "Production changed outside the engine; operator reconciliation is required");
       }
       for (const [path, bytes] of Object.entries(encoded)) {
-        if (Object.hasOwn(state.live.files, path) && state.live.files[path] !== bytes) throw new PublisherError("conflict", "A live file cannot be overwritten by another intent");
+        if (!shared(path) && Object.hasOwn(state.live.files, path) && state.live.files[path] !== bytes) throw new PublisherError("conflict", "A live file cannot be overwritten by another intent");
       }
+      const merged = { ...state.live.files, ...encoded };
+      if (Object.hasOwn(encoded, PAGES) && Object.hasOwn(state.live.files, PAGES)) merged[PAGES] = mergePages(state.live.files[PAGES], encoded[PAGES]);
       const buildId = canonicalHash({ intentId, fingerprint, previousBuild: state.live.buildId });
       const candidate = {
         buildId, deploymentId: null,
-        files: { ...state.live.files, ...encoded },
+        files: merged,
         landings: [...state.live.landings, { intentId, buildId, inputs, urls }],
       };
       const attempt = { intentId, fingerprint, inputsHash: canonicalHash(inputs), candidate };

@@ -64,10 +64,10 @@ function json(res, status, value) {
 }
 
 // bundles = {store} is optional; without it the bundle tools are not published.
-export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, readiness }) {
+export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist, readiness }) {
   if (!credentials || !access || !profileSource || !catalogue || !intentStore || !publisher || !readiness?.backend || !readiness?.approval) throw new Error('All engine ports and readiness probes are required');
   if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.insert)) throw new Error('Bundle store is required');
-  const ports = { profileSource, catalogue, analytics, intentStore, publisher, identities, bundles };
+  const ports = { profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist };
   const tools = bundles ? [...landingTools, ...bundleTools] : landingTools;
   const effects = {
     'landing.page.execute': { tool: 'landing.page.propose_publish', execute: (body, claims) => execute(body, claims, access, ports), reconcile: body => reconcile(body, publisher) },

@@ -50,9 +50,10 @@ test('[AC-25] rejects identity signature, time, audience, binding, principal, ty
   const args = request();
   const body = rpc('tools/call', { name: tool, arguments: args });
   const now = Math.floor(Date.now() / 1000);
+  // Lifetime cases pin iat: sign() would otherwise take a later second and turn exp: now + 61 into a valid 60 s token.
   for (const [changes, key, header] of [
     [{}, h.wrong.privateKey], [{ aud: 'other' }], [{ iss: 'other' }], [{ iat: now - 120, exp: now - 60 }],
-    [{ iat: now + 30, exp: now + 60 }], [{ exp: now + 61 }], [{ tool: 'landing.catalog.list' }], [{ ahs: '0'.repeat(64) }],
+    [{ iat: now + 30, exp: now + 60 }], [{ iat: now, exp: now + 61 }], [{ tool: 'landing.catalog.list' }], [{ ahs: '0'.repeat(64) }],
     [{ tenant_id: 'other' }], [{ sub: 'agent:t-pilot:' }], [{ jti: '' }], [{ exp: undefined }],
     [{}, undefined, { kid: 'unknown' }], [{}, undefined, { typ: 'gxg-svc+jwt' }],
     [{}, undefined, { jku: 'https://attacker.test/jwks' }], [{}, undefined, { jwk: h.jwk }],

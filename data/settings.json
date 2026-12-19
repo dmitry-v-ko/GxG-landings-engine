@@ -1,5 +1,20 @@
 {
   "baseUrl": "",
   "analyticsId": "",
-  "demoMode": true
+  "demoMode": true,
+  "analyticsUtmValues": [
+    "meta",
+    "facebook",
+    "instagram",
+    "google",
+    "yandex",
+    "vk",
+    "telegram",
+    "email",
+    "paid",
+    "cpc",
+    "social",
+    "organic",
+    "qa"
+  ]
 }

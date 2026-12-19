@@ -110,7 +110,9 @@ npm run deploy -- --versions budget,goals
 
 При выключенном демонстрационном режиме локальная собранная страница сохраняет тестовую заявку в **`state/leads.jsonl`**, явно сообщает о локальном сохранении и не отправляет письма. Каталог state недоступен по HTTP и исключён из Git. На реальных людях доставку не проверяли.
 
-На Vercel задайте в Environment Variables:
+Доставка в Loops (лист ожидания, отдельная аудитория на клиента): [`docs/runbooks/loops-waitlist.md`](docs/runbooks/loops-waitlist.md). Клиент с `leadDelivery.kind: "loops"` в `profile.json` не использует webhook.
+
+Для webhook-доставки задайте на Vercel в Environment Variables:
 
 - `LEAD_WEBHOOK_URL` — HTTPS-получатель заявок;
 - `LEAD_WEBHOOK_TOKEN` — необязательный bearer token.
@@ -144,7 +146,7 @@ npm run -s stats -- traffic                 # источники
 npm run -s stats -- designs                 # версии дизайна
 npm run -s stats -- buttons                 # кнопки
 npm run -s stats -- health                  # ошибки и версии без событий
-npm run -s stats -- proof --marker proof-12345  # дошло ли тестовое событие с utm_content=proof-12345
+npm run -s stats -- proof --marker proof-12345  # дошло ли тестовое событие с utm_campaign=proof-12345 (маркер добавьте в analyticsUtmValues в data/settings.json)
 ```
 
 По умолчанию — production; `--env staging` показывает тестовое окружение. Трафик `utm_source=qa` в отчёты не входит. Нужен `POSTHOG_READ_KEY` в локальном `.env`: персональный ключ PostHog только для этого проекта и только с правом `query:read`. HTTP 200 при отправке события не доказывает доставку, её проверяет `proof`.

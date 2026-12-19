@@ -173,7 +173,7 @@ test("Supabase store reads every page, keeps errors free of the key, and refuses
 });
 
 test("PostHog stats can group visits and leads by pair", () => {
-  assert.match(QUERIES.pairs, /properties\.utm_content AS pair/);
+  assert.match(QUERIES.pairs, /properties\.pair_id AS pair/);
   assert.equal(parseStatsArgs(["pairs"]).question, "pairs");
 });
 

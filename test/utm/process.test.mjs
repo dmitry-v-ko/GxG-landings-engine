@@ -162,7 +162,11 @@ test('[A6.6][AC-6] a new process republishes the same landing and preserves all 
   assert.equal(first.landing_id, second.landing_id);
   assert.equal(new URL(first.planned_utm_urls.a).search, new URL(second.planned_utm_urls.a).search);
   assert.notEqual(first.revision_id, second.revision_id);
-  for (const [path, bytes] of Object.entries(oldFiles)) assert.equal(h.state.deployments.at(-1).files[path], bytes);
+  const latest = h.state.deployments.at(-1).files;
+  // The waitlist page registry grows; every earlier entry stays as it was.
+  for (const [path, bytes] of Object.entries(oldFiles)) if (path !== 'api/_lib/pages.json') assert.equal(latest[path], bytes);
+  const pages = bytes => JSON.parse(Buffer.from(bytes, typeof bytes === 'string' ? 'base64' : undefined));
+  assert.deepEqual({ ...pages(latest['api/_lib/pages.json']), ...pages(oldFiles['api/_lib/pages.json']) }, pages(latest['api/_lib/pages.json']));
   assert.equal(Object.keys((await h.ledger()).requests).length, 2);
   assert.equal((await fetch(h.service + new URL(second.planned_utm_urls.a).pathname)).status, 200);
 });
