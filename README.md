@@ -108,7 +108,9 @@ npm run deploy -- --versions budget,goals
 
 При выключенном демонстрационном режиме локальная собранная страница сохраняет тестовую заявку в **`state/leads.jsonl`**, явно сообщает о локальном сохранении и не отправляет письма. Каталог state недоступен по HTTP и исключён из Git. На реальных людях доставку не проверяли.
 
-На Vercel задайте в Environment Variables:
+Доставка в Loops (лист ожидания, отдельная аудитория на клиента): [`docs/runbooks/loops-waitlist.md`](docs/runbooks/loops-waitlist.md). Клиент с `leadDelivery.kind: "loops"` в `profile.json` не использует webhook.
+
+Для webhook-доставки задайте на Vercel в Environment Variables:
 
 - `LEAD_WEBHOOK_URL` — HTTPS-получатель заявок;
 - `LEAD_WEBHOOK_TOKEN` — необязательный bearer token.

@@ -25,6 +25,7 @@ import { build, readProject } from "./build.mjs";
 import { assertTracking } from "./analytics.mjs";
 import { deploy, vercelIds } from "./deploy.mjs";
 import { validateLead } from "./leads.mjs";
+import { deliverToLoops } from "./loops.mjs";
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -143,6 +144,19 @@ export async function startServer({
             .map((r) => [r.code, r.utm_campaign]),
         );
         const lead = validateLead(await readBody(req), versions);
+        // LOCAL_LEAD_CLIENT names a client whose Loops config receives local stand leads (first live test).
+        if (env.LOCAL_LEAD_CLIENT) {
+          const delivery = (await loadProfile(root, env, env.LOCAL_LEAD_CLIENT)).profile.leadDelivery;
+          if (delivery?.kind !== "loops") return send(res, 503, { error: "receiver_not_configured" });
+          try {
+            await deliverToLoops(lead, delivery, { env, host: req.headers.host });
+          } catch (e) {
+            return send(res, e.code === "loops_not_configured" ? 503 : 502, {
+              error: e.code === "loops_not_configured" ? "receiver_not_configured" : "delivery_failed",
+            });
+          }
+          return send(res, 200, { ok: true, saved: "loops" });
+        }
         await appendFile(
           join(root, "state/leads.jsonl"),
           JSON.stringify({ ...lead, local: true }) + "\n",

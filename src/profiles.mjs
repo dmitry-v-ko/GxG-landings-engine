@@ -1,6 +1,7 @@
 import { readFile, readdir, lstat } from "node:fs/promises";
 import { join, resolve, extname } from "node:path";
 import { hash as sha256 } from "./engine.mjs";
+import { validateLeadDelivery, assertSeparateLoopsKeys } from "./loops.mjs";
 
 export function profilesDirectory(root, env = process.env) {
   return resolve(root, env.CLIENT_PROFILES_DIR || "clients");
@@ -13,6 +14,7 @@ export async function loadProfile(root, env = process.env, id = "reverse") {
   const profile = JSON.parse(await readFile(join(directory, "profile.json"), "utf8"));
   if (profile?.id !== id || !/^[a-z0-9]+(?:-[a-z0-9]+)*-[1-9][0-9]*$/.test(profile?.defaultLandingStyle))
     throw Error(`Invalid profile.json: ${id} requires its id and a numbered defaultLandingStyle`);
+  validateLeadDelivery(profile.leadDelivery, id);
   const style = join(directory, "landings/styles", profile.defaultLandingStyle);
   return {
     directory,
@@ -108,6 +110,11 @@ export async function checkProfiles(root, env = process.env) {
     if (!entries.some((entry) => entry.isFile() && /^(LICENSE|OFL)/i.test(entry.name)))
       throw Error(`public-safe: font folder requires a LICENSE* or OFL* licence file: ${folder}`);
   }
+  const profiles = [];
   for (const entry of await readdir(directory, { withFileTypes: true }))
-    if (entry.isDirectory()) await checkLocks(join(directory, entry.name));
+    if (entry.isDirectory()) {
+      await checkLocks(join(directory, entry.name));
+      profiles.push((await loadProfile(root, env, entry.name)).profile);
+    }
+  assertSeparateLoopsKeys(profiles);
 }

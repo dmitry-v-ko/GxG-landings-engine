@@ -284,6 +284,7 @@
         const consent = form.querySelector(".consent");
         if (consent) consent.hidden = true;
         track("lead_submitted", source);
+        if (result.saved === "loops") track("lead_saved", source);
       } catch (err) {
         track("lead_failed", source, {
           failure_reason: [

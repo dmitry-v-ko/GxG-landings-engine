@@ -8,5 +8,13 @@
   "defaultLandingStyle": "design-c-1",
   "defaultAdStyle": null,
   "defaultAdLayout": null,
-  "status": "active"
+  "status": "active",
+  "leadDelivery": {
+    "kind": "loops",
+    "client": "reverse",
+    "apiKeyEnv": "LOOPS_API_KEY_REVERSE",
+    "mailingListId": "",
+    "userGroup": "reverse-waitlist",
+    "consentTextVersion": ""
+  }
 }

@@ -294,6 +294,29 @@ test("lead events carry no email and only known failure reasons", async () => {
     assert.ok(!JSON.stringify(p.events()).includes("@"));
   }
 });
+test("lead_saved follows only a confirmed Loops write and carries no email", async () => {
+  const p = open({
+    query: "?utm_source=meta&utm_campaign=h1&utm_content=pabcdefghijklmnop",
+    stored: { "reverse-analytics": "yes" },
+    subscribe: async () => Response.json({ ok: true, saved: "loops" }),
+  });
+  await p.form.fire("submit");
+  await tick();
+  const events = p.events();
+  assert.deepEqual(events.map((e) => e.event), ["landing_view", "lead_submitted", "lead_saved"]);
+  const saved = events.at(-1).properties;
+  assert.equal(saved.version, "budget");
+  assert.equal(saved.campaign, "reverse_budget");
+  assert.equal(saved.variant_id, "budget.a");
+  assert.equal(saved.utm_source, "meta");
+  assert.equal(saved.utm_content, "pabcdefghijklmnop");
+  assert.ok(!JSON.stringify(events).includes("@"));
+  assert.ok(!JSON.stringify(events).includes("person@example.com"));
+  const plain = open({ stored: { "reverse-analytics": "yes" } });
+  await plain.form.fire("submit");
+  await tick();
+  assert.ok(!plain.events().some((e) => e.event === "lead_saved"));
+});
 test("the second sentence of the promise becomes the accent and no text is lost", () => {
   for (const [text, accent] of [
     ["Вы видите варианты. Вы решаете.", "Вы решаете."],

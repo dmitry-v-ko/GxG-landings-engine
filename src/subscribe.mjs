@@ -1,5 +1,6 @@
 import { validateLead, deliverLead } from "../lib/leads.mjs";
 import versions from "../lib/versions.json" with { type: "json" };
+import { deliverToLoops } from "../lib/loops.mjs";
 import runtime from "../lib/runtime.json" with {type: "json"};
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -30,6 +31,16 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "invalid_request" });
   }
   if (runtime.demoMode) return res.status(503).json({error: "demo_mode"});
+  if (runtime.leadDelivery?.kind === "loops") {
+    try {
+      await deliverToLoops(lead, runtime.leadDelivery, { host: req.headers.host });
+      return res.status(200).json({ ok: true, saved: "loops" });
+    } catch (e) {
+      if (e.code === "loops_not_configured")
+        return res.status(503).json({ error: "receiver_not_configured" });
+      return res.status(502).json({ error: "delivery_failed" });
+    }
+  }
   if (!process.env.LEAD_WEBHOOK_URL)
     return res.status(503).json({ error: "receiver_not_configured" });
   try {

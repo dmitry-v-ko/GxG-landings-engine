@@ -112,13 +112,14 @@ export async function build({
     join(directory, "api/subscribe.mjs"),
   );
   await cp(join(root, "src/leads.mjs"), join(directory, "lib/leads.mjs"));
+  await cp(join(root, "src/loops.mjs"), join(directory, "lib/loops.mjs"));
   await writeFile(
     join(directory, "lib/versions.json"),
     JSON.stringify(
       Object.fromEntries(selected.map((r) => [r.code, r.utm_campaign])),
     ),
   );
-  await writeFile(join(directory, "lib/runtime.json"), JSON.stringify({demoMode: settings.demoMode === true}));
+  await writeFile(join(directory, "lib/runtime.json"), JSON.stringify({demoMode: settings.demoMode === true, leadDelivery: profile.profile.leadDelivery}));
   const manifest = {
     id,
     createdAt: new Date().toISOString(),
