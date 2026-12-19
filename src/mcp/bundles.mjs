@@ -205,12 +205,14 @@ export const hypothesisOperationKey = operationKey('hypothesis', 'bundle.hypothe
 export const statusOperationKey = operationKey('hypothesis_status', 'bundle.hypothesis.update_status');
 const keyOf = (make, binding, claims) => make({ tenant: claims.ten, requester: claims.req, ...where(binding), idempotency_key: claims.idk });
 
-// The row this operation key already wrote, or null; a row of another operation under it is a conflict.
-async function replayed(bundleStore, binding, kind, key, same) {
-  const existing = (await store(() => bundleStore.list(where(binding)))).find(r => r.kind === kind && r.idempotency_key === key);
-  if (existing && !same(existing)) throw new CoreError('conflict', 'Idempotency key already used for another operation', 'idempotency_key');
+// The row this operation key already wrote, or null. The unique index spans every row kind of a client and company,
+// so a row of any other kind or operation under the key is a conflict before dispatch.
+function sameKey(rows, kind, key, same) {
+  const existing = rows.find(r => r.idempotency_key === key);
+  if (existing && (existing.kind !== kind || !same(existing))) throw new CoreError('conflict', 'Idempotency key already used for another operation', 'idempotency_key');
   return existing ?? null;
 }
+const replayed = async (bundleStore, binding, kind, key, same) => sameKey(await store(() => bundleStore.list(where(binding))), kind, key, same);
 
 export async function prepareMetrics(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, metricsInput);
@@ -221,13 +223,9 @@ export async function prepareMetrics(args, binding, claims, ports) {
   const key = keyOf(metricsOperationKey, binding, claims);
   // Only the same operation is a replay: same requester, client, pair, period and run. It returns the stored entry
   // without a new read; anything else under this key is a conflict, refused before dispatch.
-  const existing = rows.find(r => r.kind === 'metrics' && r.idempotency_key === key);
-  if (existing) {
-    if (existing.recorded_by !== claims.req || existing.pair_id !== args.pair_id || existing.period_from !== args.from
-      || existing.period_to !== args.to || (existing.run_id ?? undefined) !== args.run)
-      throw new CoreError('conflict', 'Idempotency key already used for another operation', 'idempotency_key');
-    return async () => ref(existing);
-  }
+  const existing = sameKey(rows, 'metrics', key, row => row.recorded_by === claims.req && row.pair_id === args.pair_id
+    && row.period_from === args.from && row.period_to === args.to && (row.run_id ?? undefined) === args.run);
+  if (existing) return async () => ref(existing);
   // Every value the table constrains is checked here, before the PostHog read and before dispatch.
   checkMetricsRow({ ...where(binding), pair_id: args.pair_id, run: args.run, idempotency_key: key, recorded_by: claims.req });
   const reading = await ports.bundles.metrics.read({ clientId: binding.clientId, pair_id: args.pair_id, from: args.from, to: args.to });

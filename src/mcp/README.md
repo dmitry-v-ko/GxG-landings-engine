@@ -222,7 +222,12 @@ policy.
   the agent's key). A row under that key is a replay only for the same
   requester and content (create: key, statement, target metric, expected
   change; status: hypothesis and status); anything else is a `conflict` before
-  dispatch. The same agent key from different requesters never collides.
+  dispatch. The same agent key from different requesters never collides. The
+  unique key index spans every row kind, so the check before dispatch looks at
+  rows of every kind: a derived key held by a row of another kind is a
+  `conflict` too. Raw keys (`bundle.run.add` and the CLI) may not start with
+  the engine prefixes `hypothesis:`, `hypothesis_status:` or `metrics:`; they
+  are refused before an intent.
 - Every execute path refuses a requester id longer than the table's 120
   characters before dispatch. `bundle.run.add` still stores the agent's key as
   is, so the run and hypothesis input schemas accept only the table format

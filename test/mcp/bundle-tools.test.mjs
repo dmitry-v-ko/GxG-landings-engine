@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { harness, intentId, executionId } from '../fixtures/mcp/harness.mjs';
 import { supabaseBundleStore } from '../../src/adapters/bundles/supabase.mjs';
+import { addRun } from '../../src/bundles.mjs';
 import { hypothesisOperationKey, metricsOperationKey, statusOperationKey } from '../../src/mcp/bundles.mjs';
 
 const schema = name => JSON.parse(readFileSync(new URL(`../fixtures/mcp/${name}.schema.json`, import.meta.url)));
@@ -452,4 +453,39 @@ test('hypotheses: the same agent key from other requesters never collides; a rep
   assert.equal((await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', changedStatus, await service(h))).status, 409);
   assert.equal(dispatches(), sent);
   assert.equal(inserts(), before);
+});
+
+test('a derived key already held by a row of another kind is a conflict before dispatch, for every journal write', async t => {
+  const keyFor = make => make({ tenant: 't-pilot', requester: 'agent:t-pilot:test', client: 'reverse', company: 'reverse', idempotency_key: 'request-00002' });
+  // A run row that holds exactly the key the engine derives for the operation (possible only before reserved prefixes).
+  const runWith = (h, idempotency_key) => h.store.insert({ client: 'reverse', company: 'reverse', kind: 'run', pair_id: PAIR, run_id: `${PAIR}-r${idempotency_key.length}`,
+    platform: 'meta', recorded_by: 'agent:t-pilot:pilot', idempotency_key });
+  const cases = [
+    ['bundle.hypothesis.create', 'bundle.hypothesis.execute', hypothesisOperationKey, h => normalizePair(hypothesisArgs({ idempotency_key: 'request-00002' })), () => {}],
+    ['bundle.hypothesis.update_status', 'bundle.hypothesis_status.execute', statusOperationKey, () => ({ client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running' }), recorded],
+    ['bundle.metrics.record', 'bundle.metrics.execute', metricsOperationKey, () => normalizeMetrics(metricsArgs()), () => {}],
+  ];
+  for (const [tool, path, make, args, setup] of cases) {
+    const h = await harness(t);
+    await storedPair(h);
+    await setup(h);
+    await runWith(h, keyFor(make));
+    const execution = await h.effectExecution(tool, args(h), 'request-00002');
+    const refused = await h.http(`/internal/v1/execute/${path}`, execution, await service(h));
+    assert.equal(refused.status, 409, `${tool}: ${refused.text}`);
+    assert.ok(!h.calls.some(c => ['intent.dispatch', 'store.insert', 'posthog.query'].includes(c[0])), tool);
+  }
+});
+
+test('raw run keys may not take the engine prefixes: refused before an intent and in the shared run path', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  for (const key of ['hypothesis:' + 'a'.repeat(64), 'hypothesis_status:' + 'a'.repeat(64), 'metrics:' + 'a'.repeat(64)]) {
+    const refused = structured(await h.call('bundle.run.add', { client_ref: 'reverse', pair_id: PAIR, idempotency_key: key }));
+    assert.equal(refused.code, 'invalid_input', key);
+    await assert.rejects(addRun(h.store, { client: 'reverse', company: 'reverse', pair_id: PAIR, idempotency_key: key, recorded_by: 'cli' }), /hypothesis:/, key);
+  }
+  assert.ok(!h.calls.includes('intent.create'));
+  const allowed = structured(await h.call('bundle.run.add', { client_ref: 'reverse', pair_id: PAIR, idempotency_key: 'metricsish:0001' }));
+  assert.ok(!allowed.code, JSON.stringify(allowed));
 });

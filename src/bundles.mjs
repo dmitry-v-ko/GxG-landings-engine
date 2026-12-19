@@ -5,6 +5,7 @@ import { latestHypothesis, requireHypothesis } from "./hypotheses.mjs";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const RESERVED_KEY = /^(hypothesis|hypothesis_status|metrics):/;
 
 // Letters only: the landing page drops UTM values that look like a phone number.
 const letters = (hex, n) =>
@@ -96,6 +97,8 @@ export function planRun({ client, company, pair_id, run, platform = "meta", ad_r
   if (results === null || (results !== undefined && JSON.stringify(results) === undefined))
     fail("bundle: результаты должны быть значением JSON");
   if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) fail("bundle: ссылка на отчёт должна быть https");
+  // Prefixes of the engine's derived operation keys; a raw key never takes one, so it can never equal a derived key.
+  if (idempotency_key !== undefined && RESERVED_KEY.test(idempotency_key)) fail("bundle: ключ идемпотентности не может начинаться с hypothesis:, hypothesis_status: или metrics:");
   // A new run gets a random suffix, so parallel writers never share a run id.
   let run_id = run;
   if (run_id === undefined)
