@@ -179,28 +179,49 @@ policy.
 - A metrics entry is a row of kind `metrics` in `landing_creative_bundles`:
   `pair_id`, optional `run_id` (an existing run of the pair), `platform`
   `posthog`, `period_from`/`period_to`, `recorded_by` (the requesting
-  principal), `idempotency_key`, `report_ref` (the PostHog link) and `results`:
-  `landing_views`, `cta_clicks`, `leads_saved`, `by_version` (at most 20 rows),
-  `posthog_project`, `query` (the exact HogQL text sent) and `read_at`.
+  principal), `idempotency_key` (the operation key below), `report_ref` (the
+  PostHog link) and `results`: `landing_views`, `cta_clicks`, `leads_saved`,
+  `by_version` (at most 20 rows), `by_version_truncated`, `posthog_project`,
+  `query` (the exact totals HogQL), `breakdown_query` and `read_at`.
 - The input schema has no field for numbers, a query or a link. At propose the
   engine checks the pair, the run and the period and shows the query and the
   PostHog project in the preview; it reads nothing. At execution, after the
-  grant and target recheck and **before dispatch**, it queries PostHog
-  (`https://eu.posthog.com/api/projects/<id>/query/`, HogQL) and only then
-  dispatches and inserts. A PostHog failure refuses the execution with
-  `internal_error` (401/403), `rate_limited` (429) or `temporarily_unavailable`
-  (others, network, malformed or negative counts); no response text or key
-  reaches the caller. A repeated execution with the same idempotency key
-  returns the stored entry without a new read.
-- The query counts `landing_view`, `cta_click` and `lead_saved` events with
-  `properties.pair_id = <pair_id>` (the page copies it from `utm_content`),
-  `environment = production`, excluding `utm_source=qa`, from `from` 00:00 UTC
-  up to the day after `to`, grouped by `version` (catalogue pages:
-  `landing_id`). Every inlined value matches a closed pattern first. Version
-  values come from page events anyone can send, so a value outside
-  `[A-Za-z0-9@._:/-]{1,120}` is reported as `other`.
+  grant and target recheck, it validates every value the table constrains, then
+  queries PostHog (`https://eu.posthog.com/api/projects/<id>/query/`, HogQL),
+  and only then dispatches and inserts. A PostHog failure refuses the execution
+  with `internal_error` (401/403), `rate_limited` (429) or
+  `temporarily_unavailable` (others, network, wrong columns, a totals answer
+  that is not exactly one row, negative or non-integer counts); no response
+  text or key reaches the caller, and nothing partial is stored.
+- **Client isolation.** Each client has its own PostHog project: a
+  configuration where two clients share `posthogProjectId` refuses to start.
+  The queries also drop events whose `client_id` names another client; pages
+  built before `client_id` existed send none, and in a project of one client
+  those events are that client's.
+- **Exact totals.** Two queries: the totals query counts every matching event
+  without grouping or a limit (exactly one row, plus the number of versions);
+  the breakdown query returns at most 20 versions by views and is display only.
+  `by_version_truncated` is true when more versions exist.
+- The totals query counts `landing_view`, `cta_click` and `lead_saved` events
+  with `properties.pair_id = <pair_id>` (the page copies it from
+  `utm_content`), `environment = production`, excluding `utm_source=qa`, from
+  `from` 00:00 UTC up to the day after `to`; versions are `version`
+  (catalogue pages: `landing_id`). Every inlined value matches a closed pattern
+  first. Version values come from page events anyone can send, so a value
+  outside `[A-Za-z0-9@._:/-]{1,120}` is reported as `other`.
+- **Replay and idempotency.** Hub keeps idempotency keys per requester, so the
+  stored key is `metrics:` + SHA-256 of tool, tenant, requester, client,
+  company and the agent's key. It always fits the table format (any agent key
+  of 8-256 characters is accepted). An entry under that key is returned as a
+  replay only if requester, pair, period and run match; otherwise the
+  execution is a `conflict` before any read or dispatch. Another requester's
+  entry never matches.
+- Every execute path refuses a requester id longer than the table's 120
+  characters before dispatch. The hypothesis and run tools store the agent's
+  key as is, so their input schemas accept only the table format
+  (`[A-Za-z0-9:_-]{8,120}`).
 - The source link is `https://eu.posthog.com/project/<id>/sql?open_query=<query>`,
-  so a person opens the same query in PostHog.
+  so a person opens the same totals query in PostHog.
 - `bundle.pairs.list` shows the latest metrics entry of each pair (by
   `recorded_at`, then `id`) as `metrics`.
 - The hypothesis verdict stays a separate step (`bundle.hypothesis.update_status`).

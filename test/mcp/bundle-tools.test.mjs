@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { harness, intentId, executionId } from '../fixtures/mcp/harness.mjs';
 import { supabaseBundleStore } from '../../src/adapters/bundles/supabase.mjs';
+import { metricsOperationKey } from '../../src/mcp/bundles.mjs';
 
 const schema = name => JSON.parse(readFileSync(new URL(`../fixtures/mcp/${name}.schema.json`, import.meta.url)));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -246,6 +247,7 @@ test('metrics: propose shows the query and PostHog link and reads nothing; execu
   assert.deepEqual(intent.canonical_args, normalizeMetrics(metricsArgs()));
   const query = intent.preview.fields.find(f => f.label === 'Query').value;
   assert.match(query, new RegExp(`properties\\.pair_id = '${PAIR}'`));
+  assert.match(query, /coalesce\(properties\.client_id, 'reverse'\) = 'reverse'/);
   assert.ok(!h.calls.some(c => c[0] === 'posthog.query' || c[0] === 'store.insert'), 'propose neither reads PostHog nor writes');
 
   const result = await h.http('/internal/v1/execute/bundle.metrics.execute', execution, await service(h));
@@ -254,18 +256,23 @@ test('metrics: propose shows the query and PostHog link and reads nothing; execu
   assert.equal(result.body.effect_ref, `${PAIR}:${day(-7)}..${day(-1)}`);
   const order = c => h.calls.findIndex(x => x[0] === c);
   assert.ok(order('posthog.query') < order('intent.dispatch') && order('intent.dispatch') < order('store.insert'));
-  const [, url, body] = h.calls.find(c => c[0] === 'posthog.query');
-  assert.equal(url, 'https://eu.posthog.com/api/projects/4242/query/');
-  assert.deepEqual(body, { query: { kind: 'HogQLQuery', query } });
+  const reads = h.calls.filter(c => c[0] === 'posthog.query');
+  assert.deepEqual(reads.map(c => c[1]), Array(2).fill('https://eu.posthog.com/api/projects/4242/query/'));
+  assert.deepEqual(reads[0][2], { query: { kind: 'HogQLQuery', query } });
   const row = h.store.rows.find(r => r.kind === 'metrics');
+  assert.equal(reads[1][2].query.query, row.results.breakdown_query);
+  const key = metricsOperationKey({ tenant: 't-pilot', requester: 'agent:t-pilot:test', client: 'reverse', company: 'reverse', idempotency_key: 'metrics-key-0001' });
+  assert.match(key, /^metrics:[a-f0-9]{64}$/);
   assert.deepEqual([row.pair_id, row.platform, row.period_from, row.period_to, row.recorded_by, row.idempotency_key, row.report_ref],
-    [PAIR, 'posthog', day(-7), day(-1), 'agent:t-pilot:test', 'metrics-key-0001', proposed.source]);
-  assert.deepEqual([row.results.landing_views, row.results.cta_clicks, row.results.leads_saved, row.results.query], [200, 40, 5, query]);
+    [PAIR, 'posthog', day(-7), day(-1), 'agent:t-pilot:test', key, proposed.source]);
+  // Totals come from the totals query, never from the breakdown rows (120 + 80 views happen to match here).
+  assert.deepEqual([row.results.landing_views, row.results.cta_clicks, row.results.leads_saved, row.results.query, row.results.by_version_truncated],
+    [200, 40, 5, query, false]);
   assert.deepEqual(row.results.by_version.map(v => v.version), ['budget', 'goals']);
 
   const listed = structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' }));
   assert.deepEqual(listed.pairs[0].metrics, { period_from: day(-7), period_to: day(-1), landing_views: 200, cta_clicks: 40, leads_saved: 5,
-    by_version: row.results.by_version, source: proposed.source, read_at: row.results.read_at, recorded_at: row.recorded_at, recorded_by: 'agent:t-pilot:test' });
+    by_version: row.results.by_version, by_version_truncated: false, source: proposed.source, read_at: row.results.read_at, recorded_at: row.recorded_at, recorded_by: 'agent:t-pilot:test' });
 });
 
 test('metrics: the agent cannot pass numbers, a query or a source', async t => {
@@ -307,8 +314,16 @@ test('metrics: PostHog failures refuse before dispatch and never leak the key or
     [() => new Response('busy', { status: 503 }), 503],
     [() => new Response('slow down', { status: 429 }), 429],
     [() => { throw new Error('connect failed phx_secret_read_key'); }, 503],
-    [() => Response.json({ columns: ['version', 'landing_views', 'cta_clicks', 'leads_saved'], results: [['x', -1, 0, 0]] }), 503],
+    [() => Response.json({ columns: ['landing_views', 'cta_clicks', 'leads_saved', 'versions'], results: [[-1, 0, 0, 1]] }), 503],
     [() => Response.json({ unexpected: true }), 503],
+    // An empty result with the wrong columns is not a zero result.
+    [() => Response.json({ columns: ['visitors'], results: [] }), 503],
+    // Totals must be exactly one row.
+    [() => Response.json({ columns: ['landing_views', 'cta_clicks', 'leads_saved', 'versions'], results: [] }), 503],
+    // The breakdown fails after good totals: nothing is stored either.
+    [body => / AS versions\n/.test(body.query.query)
+      ? Response.json({ columns: ['landing_views', 'cta_clicks', 'leads_saved', 'versions'], results: [[1, 0, 0, 1]] })
+      : Response.json({ columns: ['version', 'landing_views'], results: [] }), 503],
   ]) {
     const h = await harness(t);
     await storedPair(h);
@@ -331,6 +346,63 @@ test('metrics: a run must belong to the pair; a repeated execution returns the s
   const again = await h.effectExecution('bundle.metrics.record', normalizeMetrics(metricsArgs({ run: PAIR + '-r1' })), 'metrics-key-0001', { jti: '66666666-6666-4666-8666-666666666666' });
   const repeated = await h.http('/internal/v1/execute/bundle.metrics.execute', again, await service(h));
   assert.equal(repeated.body.status, 'succeeded', repeated.text);
-  assert.equal(h.calls.filter(c => c[0] === 'posthog.query').length, 1);
+  assert.equal(h.calls.filter(c => c[0] === 'posthog.query').length, 2, 'one read: totals and breakdown');
   assert.equal(h.store.rows.filter(r => r.kind === 'metrics').length, 1);
+});
+
+test('metrics: the same key from another requester, or for another pair, period or run, is never a replay of a stored entry', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'pbbbbbbbbbbbbbbbb' });
+  // Entries another requester stored with the same agent key: raw (as the old code stored it) and under its own operation key.
+  const foreign = { client: 'reverse', company: 'reverse', kind: 'metrics', pair_id: 'pbbbbbbbbbbbbbbbb', platform: 'posthog', period_from: day(-30),
+    period_to: day(-20), results: { landing_views: 1, cta_clicks: 0, leads_saved: 0, query: 'q' }, report_ref: 'https://eu.posthog.com/project/4242/sql', recorded_by: 'agent:t-pilot:other' };
+  await h.store.insert({ ...foreign, idempotency_key: 'metrics-key-0001' });
+  await h.store.insert({ ...foreign, idempotency_key: metricsOperationKey({ tenant: 't-pilot', requester: 'agent:t-pilot:other', client: 'reverse', company: 'reverse', idempotency_key: 'metrics-key-0001' }) });
+  const first = await approve(h, 'bundle.metrics.record', metricsArgs());
+  const result = await h.http('/internal/v1/execute/bundle.metrics.execute', first.execution, await service(h));
+  assert.equal(result.body.effect_ref, `${PAIR}:${day(-7)}..${day(-1)}`, result.text);
+  assert.equal(h.calls.filter(c => c[0] === 'posthog.query').length, 2, 'a fresh read, not a replay of the foreign entry');
+  const mine = h.store.rows.filter(r => r.kind === 'metrics' && r.recorded_by === 'agent:t-pilot:test');
+  assert.deepEqual(mine.map(r => [r.pair_id, r.period_from]), [[PAIR, day(-7)]]);
+  // The same requester and key for a different operation is a conflict before any read or dispatch.
+  const changed = await h.effectExecution('bundle.metrics.record', normalizeMetrics(metricsArgs({ from: day(-5) })), 'metrics-key-0001',
+    { jti: '88888888-8888-4888-8888-888888888888' });
+  const dispatches = h.calls.filter(c => c[0] === 'intent.dispatch').length;
+  const refused = await h.http('/internal/v1/execute/bundle.metrics.execute', changed, await service(h));
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal(h.calls.filter(c => c[0] === 'posthog.query').length, 2);
+  assert.equal(h.calls.filter(c => c[0] === 'intent.dispatch').length, dispatches);
+});
+
+test('metrics: agent keys of any allowed length are stored in the table format; an overlong requester is refused before any read or dispatch', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  const long = metricsArgs({ idempotency_key: 'k'.repeat(121) + ' é/' + 'x'.repeat(100) });
+  const { execution } = await approve(h, 'bundle.metrics.record', long);
+  const result = await h.http('/internal/v1/execute/bundle.metrics.execute', execution, await service(h));
+  assert.equal(result.body.status, 'succeeded', result.text);
+  assert.match(h.store.rows.find(r => r.kind === 'metrics').idempotency_key, /^metrics:[a-f0-9]{64}$/);
+  const g = await harness(t);
+  await storedPair(g);
+  const approved = await approve(g, 'bundle.metrics.record', metricsArgs());
+  const overlong = await g.effectExecution('bundle.metrics.record', approved.execution.args, 'metrics-key-0001',
+    { jti: '99999999-9999-4999-8999-999999999999', req: 'agent:t-pilot:' + 'x'.repeat(120) });
+  const refused = await g.http('/internal/v1/execute/bundle.metrics.execute', overlong, await service(g));
+  assert.equal(refused.status, 422, refused.text);
+  assert.ok(!g.calls.some(c => ['posthog.query', 'intent.dispatch', 'store.insert'].includes(c[0])));
+});
+
+test('journal keys of hypothesis and run tools must fit the table before an intent', async t => {
+  const h = await harness(t);
+  await recorded(h);
+  for (const [tool, args] of [
+    ['bundle.hypothesis.create', hypothesisArgs({ hypothesis: 'other', idempotency_key: 'k'.repeat(121) })],
+    ['bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running', idempotency_key: 'key with spaces' }],
+    ['bundle.run.add', { client_ref: 'reverse', pair_id: PAIR, idempotency_key: 'k'.repeat(121) }],
+  ]) {
+    const refused = structured(await h.call(tool, args));
+    assert.equal(refused.code, 'invalid_input', tool);
+  }
+  assert.ok(!h.calls.includes('intent.create'));
 });

@@ -1,9 +1,10 @@
 // MCP adapter for bundles: validates, builds intents and runs approved effects. Core logic lives in src/bundles.mjs;
 // the bundle store and approval are ports. Creatives are rendered by the separate creatives engine (connector creative).
+import { createHash } from 'node:crypto';
 import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
-import { addRun, checkMetricsPeriod, createPair, planMetrics, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { addRun, checkMetricsPeriod, checkMetricsRow, createPair, planMetrics, planPair, planRun, samePair, summarize } from '../bundles.mjs';
 import { pairMetricsLink, pairMetricsQuery } from '../adapters/posthog/pair-metrics.mjs';
 import { createHypothesis, planHypothesis, planStatus, summarizeHypotheses, updateHypothesisStatus } from '../hypotheses.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
@@ -63,7 +64,7 @@ export async function listPairs(args, binding, { store: bundleStore }) {
 
 const latestMetrics = row => defined({ period_from: row.period_from, period_to: row.period_to, run_id: row.run_id,
   landing_views: row.results?.landing_views, cta_clicks: row.results?.cta_clicks, leads_saved: row.results?.leads_saved,
-  by_version: row.results?.by_version, source: row.report_ref, read_at: row.results?.read_at, recorded_at: row.recorded_at, recorded_by: row.recorded_by });
+  by_version: row.results?.by_version, by_version_truncated: row.results?.by_version_truncated, source: row.report_ref, read_at: row.results?.read_at, recorded_at: row.recorded_at, recorded_by: row.recorded_by });
 
 // Pair -------------------------------------------------------------------------------------------------------------
 
@@ -180,7 +181,7 @@ export async function proposeMetrics(args, identity, binding, ports, signal) {
   const projectId = metricsSource(ports.bundles, binding);
   metricsPeriod(canonical);
   await metricsRows(ports.bundles.store, binding, canonical);
-  const query = pairMetricsQuery(canonical);
+  const query = pairMetricsQuery({ clientId: binding.clientId, ...canonical });
   const source = pairMetricsLink(projectId, query);
   const fields = [
     { label: 'Pair', value: canonical.pair_id, kind: 'identifier' },
@@ -193,17 +194,31 @@ export async function proposeMetrics(args, identity, binding, ports, signal) {
   return { intent_id, status, pair_id: canonical.pair_id, ...(canonical.run === undefined ? {} : { run: canonical.run }), from: canonical.from, to: canonical.to, source };
 }
 
+// Hub keeps idempotency keys per requester, so the stored key is derived from tenant, requester, client, tool and the
+// agent's key: another requester's operation never matches, and the stored value always fits the table's key format.
+export const metricsOperationKey = ({ tenant, requester, client, company, idempotency_key }) => 'metrics:'
+  + createHash('sha256').update(JSON.stringify(['bundle.metrics.record', tenant, requester, client, company, idempotency_key])).digest('hex');
+
 export async function prepareMetrics(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, metricsInput);
   metricsSource(ports.bundles, binding);
   metricsPeriod(args);
   const rows = await metricsRows(ports.bundles.store, binding, args);
   const ref = row => `${row.pair_id}:${row.period_from}..${row.period_to}`;
-  // A repeated execution of the same intent returns the stored entry instead of reading new numbers.
-  const existing = rows.find(r => r.kind === 'metrics' && r.idempotency_key === claims.idk);
-  if (existing) return async () => ref(existing);
+  const key = metricsOperationKey({ tenant: claims.ten, requester: claims.req, ...where(binding), idempotency_key: claims.idk });
+  // Only the same operation is a replay: same requester, client, pair, period and run. It returns the stored entry
+  // without a new read; anything else under this key is a conflict, refused before dispatch.
+  const existing = rows.find(r => r.kind === 'metrics' && r.idempotency_key === key);
+  if (existing) {
+    if (existing.recorded_by !== claims.req || existing.pair_id !== args.pair_id || existing.period_from !== args.from
+      || existing.period_to !== args.to || (existing.run_id ?? undefined) !== args.run)
+      throw new CoreError('conflict', 'Idempotency key already used for another metrics entry', 'idempotency_key');
+    return async () => ref(existing);
+  }
+  // Every value the table constrains is checked here, before the PostHog read and before dispatch.
+  checkMetricsRow({ ...where(binding), pair_id: args.pair_id, run: args.run, idempotency_key: key, recorded_by: claims.req });
   const reading = await ports.bundles.metrics.read({ clientId: binding.clientId, pair_id: args.pair_id, from: args.from, to: args.to });
-  const row = planMetrics({ ...where(binding), pair_id: args.pair_id, run: args.run, from: args.from, to: args.to, reading, idempotency_key: claims.idk, recorded_by: claims.req });
+  const row = planMetrics({ ...where(binding), pair_id: args.pair_id, run: args.run, from: args.from, to: args.to, reading, idempotency_key: key, recorded_by: claims.req });
   return async () => ref(await ports.bundles.store.insert(row));
 }
 
@@ -284,6 +299,8 @@ export async function prepareStatus(args, binding, claims, ports) {
 // and any failure after dispatch is reported as unknown without retry.
 export async function executeEffect(body, claims, access, ports, prepare) {
   const identity = { tenant_id: claims.ten, principal: claims.req };
+  // recorded_by is the requester; the table holds 1-120 characters, so a longer principal is refused before dispatch.
+  if (typeof claims.req !== 'string' || claims.req.length < 1 || claims.req.length > 120) throw new CoreError('invalid_input', 'Requester id too long for the journal');
   const binding = await access.resolve(identity, body.args.client_ref, 'propose');
   if (binding.connectionId !== claims.con || binding.resourceId !== claims.res) throw new CoreError('permission_denied', 'Target mismatch');
   const effect = await prepare(body.args, binding, claims, ports);

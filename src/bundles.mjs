@@ -130,15 +130,24 @@ export function checkMetricsPeriod({ from, to, today }) {
 }
 
 const METRIC_COUNTS = ["landing_views", "cta_clicks", "leads_saved"];
-export function planMetrics({ client, company, pair_id, run, from, to, reading, idempotency_key, recorded_by }) {
+// The values of a metrics row the table constrains, checked before PostHog is read.
+export function checkMetricsRow({ client, company, pair_id, run, idempotency_key, recorded_by }) {
   const where = scope({ client, company });
   if (!/^p[a-p]{16}$/.test(pair_id ?? "")) fail("bundle: пара не найдена", "not_found");
   if (run !== undefined && (!/^[A-Za-z0-9_-]{1,80}$/.test(run) || !run.startsWith(pair_id + "-"))) fail("bundle: номер прогона должен начинаться с номера пары");
-  if (!METRIC_COUNTS.every((k) => Number.isSafeInteger(reading?.[k]) && reading[k] >= 0) || typeof reading.query !== "string"
+  if (typeof recorded_by !== "string" || recorded_by.length < 1 || recorded_by.length > 120) fail("bundle: неверный инициатор");
+  if (!/^[A-Za-z0-9:_-]{1,120}$/.test(idempotency_key ?? "")) fail("bundle: неверный ключ операции");
+  return where;
+}
+
+export function planMetrics({ client, company, pair_id, run, from, to, reading, idempotency_key, recorded_by }) {
+  const where = checkMetricsRow({ client, company, pair_id, run, idempotency_key, recorded_by });
+  if (!METRIC_COUNTS.every((k) => Number.isSafeInteger(reading?.[k]) && reading[k] >= 0) || typeof reading.query !== "string" || !reading.query
     || !/^https:\/\/eu\.posthog\.com\/project\/\d+\//.test(reading.source ?? ""))
     fail("bundle: нет данных PostHog");
   const results = { ...Object.fromEntries(METRIC_COUNTS.map((k) => [k, reading[k]])), by_version: reading.by_version,
-    posthog_project: reading.posthog_project, query: reading.query, read_at: reading.read_at };
+    by_version_truncated: reading.by_version_truncated, posthog_project: reading.posthog_project, query: reading.query,
+    breakdown_query: reading.breakdown_query, read_at: reading.read_at };
   return { ...where, kind: "metrics", pair_id, ...(run === undefined ? {} : { run_id: run }), platform: "posthog",
     period_from: from, period_to: to, results, report_ref: reading.source, idempotency_key, recorded_by };
 }
