@@ -14,7 +14,12 @@ const significant = (text) => text.replace(/^-/, "").replace(/e.*$/i, "").replac
 export function parseResults(text) {
   try {
     return JSON.parse(text, (key, value, context) => {
-      if (typeof value === "number" && (!Number.isFinite(value) || (/^-?\d+$/.test(context?.source ?? "") ? !Number.isSafeInteger(value) : significant(context?.source ?? "") > 15)))
+      const source = context?.source ?? "";
+      const digits = significant(source);
+      if (typeof value === "number" && (!Number.isFinite(value)
+        || (/^-?\d+$/.test(source) ? !Number.isSafeInteger(value) : digits > 15)
+        // Underflow: a non-zero literal that became zero or a subnormal number.
+        || (digits > 0 && Math.abs(value) < Number.MIN_VALUE * 2 ** 52)))
         throw Error("precision");
       return value;
     });

@@ -79,10 +79,10 @@ test("CLI hashes creative files and records a run with JSON results", async () =
   const run = await bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", '{"spend": 12.5}']);
   assert.deepEqual(run.results, { spend: 12.5 });
   await assert.rejects(bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", "{"]), /JSON/);
-  for (const bad of ['{"external_id": 9007199254740993}', '{"x": 0.12345678901234567}', '[1e400]'])
+  for (const bad of ['{"external_id": 9007199254740993}', '{"x": 0.12345678901234567}', '[1e400]', '[1e-400]', '[-1e-320]'])
     await assert.rejects(bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", bad]), /точность|JSON/, bad);
-  const exact = await bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", '{"id": "9007199254740993", "spend": 12.50, "n": 9007199254740991}']);
-  assert.deepEqual(exact.results, { id: "9007199254740993", spend: 12.5, n: 9007199254740991 });
+  const exact = await bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", '{"id": "9007199254740993", "spend": 12.50, "n": 9007199254740991, "z": 0, "zz": 0.0, "e": 0e5, "tiny": 1e-300}']);
+  assert.deepEqual(exact.results, { id: "9007199254740993", spend: 12.5, n: 9007199254740991, z: 0, zz: 0, e: 0, tiny: 1e-300 });
   assert.equal((await bundleCommand(store, ["show", "--client", "reverse", "--company", "reverse"]))[0].runs.length, 2);
 });
 
