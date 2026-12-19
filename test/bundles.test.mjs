@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryBundleStore, addRun, createPair, showBundles } from "../src/bundles.mjs";
+import { MemoryBundleStore, addRun, createPair, importLedgerPairs, showBundles } from "../src/bundles.mjs";
 import { bundleCommand } from "../src/bundle-cli.mjs";
 import { supabaseBundleStore } from "../src/adapters/bundles/supabase.mjs";
 import { QUERIES, parseStatsArgs } from "../src/stats.mjs";
@@ -40,16 +40,16 @@ test("a run is created before any report; corrections keep history; results are 
   const store = new MemoryBundleStore();
   const { pair_id } = await pair(store);
   const first = await addRun(store, { ...where, pair_id, recorded_by: "test" });
-  assert.equal(first.run_id, `${pair_id}-r1`);
+  assert.match(first.run_id, new RegExp(`^${pair_id}-r[a-f0-9]{12}$`));
   assert.equal(first.platform, "meta");
   assert.equal(first.results, undefined);
   await addRun(store, { ...where, pair_id, run: first.run_id, ad_ref: "120200000001", from: "2026-12-20", to: "2026-12-22",
     results: { any: { shape: [1, 2] } }, report_ref: "https://drive.example/report.xlsx", recorded_by: "test" });
-  const second = await addRun(store, { ...where, pair_id, recorded_by: "test" });
-  assert.equal(second.run_id, `${pair_id}-r2`);
+  const second = await addRun(store, { ...where, pair_id, results: [1, 2], recorded_by: "test" });
+  assert.notEqual(second.run_id, first.run_id);
   assert.equal(store.rows.filter((r) => r.kind === "run").length, 3);
   const [summary] = await showBundles(store, where);
-  assert.deepEqual(summary.runs.map((r) => [r.run_id, r.results]), [[first.run_id, { any: { shape: [1, 2] } }], [second.run_id, undefined]]);
+  assert.deepEqual(summary.runs.map((r) => [r.run_id, r.results]), [[first.run_id, { any: { shape: [1, 2] } }], [second.run_id, [1, 2]]]);
 });
 
 test("bad runs and scopes are refused", async () => {
@@ -60,7 +60,7 @@ test("bad runs and scopes are refused", async () => {
   await assert.rejects(addRun(store, { ...base, client: "other" }), /пара не найдена/);
   await assert.rejects(addRun(store, { ...base, from: "20.12.2026" }), /даты/);
   await assert.rejects(addRun(store, { ...base, from: "2026-12-20", to: "2026-12-01" }), /даты/);
-  await assert.rejects(addRun(store, { ...base, results: [1] }), /объектом JSON/);
+  await assert.rejects(addRun(store, { ...base, results: null }), /значением JSON/);
   await assert.rejects(addRun(store, { ...base, report_ref: "file:///x" }), /https/);
   await assert.rejects(addRun(store, { ...base, run: "other-r1" }), /начинаться с номера пары/);
   await assert.rejects(pair(store, { company: "../x" }), /неверная компания/);
@@ -85,7 +85,7 @@ test("Supabase store sends scoped REST calls and returns the existing row on a d
   const calls = [];
   const replies = [
     { status: 409, body: { code: "23505", message: "duplicate key" } },
-    { status: 200, body: [{ id: 7, pair_id: "paaaaaaaaaaaaaaaa" }] },
+    { status: 200, body: [{ id: 7, kind: "pair", pair_id: "paaaaaaaaaaaaaaaa" }] },
   ];
   const fakeFetch = async (url, init) => {
     calls.push({ url: new URL(url), init });
@@ -94,7 +94,7 @@ test("Supabase store sends scoped REST calls and returns the existing row on a d
   };
   const store = supabaseBundleStore({ url: "https://db.example.test", key: "test-key", fetch: fakeFetch });
   const stored = await store.insert({ ...where, kind: "pair", pair_id: "paaaaaaaaaaaaaaaa" });
-  assert.deepEqual(stored, { id: 7, pair_id: "paaaaaaaaaaaaaaaa", existing: true });
+  assert.deepEqual(stored, { id: 7, kind: "pair", pair_id: "paaaaaaaaaaaaaaaa", existing: true });
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].url.pathname, "/rest/v1/landing_creative_bundles");
   assert.equal(calls[0].init.headers.Authorization, "Bearer test-key");
@@ -103,6 +103,53 @@ test("Supabase store sends scoped REST calls and returns the existing row on a d
   });
   assert.throws(() => supabaseBundleStore({ url: "", key: "" }), /SUPABASE_URL/);
   assert.throws(() => supabaseBundleStore({ url: "http://db.example.test", key: "k" }), /https/);
+});
+
+test("parallel new runs of one pair get distinct ids; a retried idempotent run keeps its id", async () => {
+  const store = new MemoryBundleStore();
+  const { pair_id } = await pair(store);
+  const [a, b] = await Promise.all([
+    addRun(store, { ...where, pair_id, ad_ref: "1", recorded_by: "test" }),
+    addRun(store, { ...where, pair_id, ad_ref: "2", recorded_by: "test" }),
+  ]);
+  assert.notEqual(a.run_id, b.run_id);
+  const key = "agent-7:launch-1";
+  const c = await addRun(store, { ...where, pair_id, idempotency_key: key, recorded_by: "test" });
+  const d = await addRun(store, { ...where, pair_id, idempotency_key: key, recorded_by: "test" });
+  assert.equal(c.run_id, d.run_id);
+  assert.equal((await showBundles(store, where))[0].runs.length, 3);
+});
+
+test("the earlier git ledger pair moves into the table with the same id and time", async () => {
+  const store = new MemoryBundleStore();
+  const p = await pair(new MemoryBundleStore());
+  const line = JSON.stringify({ type: "pair", pair_id: p.pair_id, client: "reverse", hypothesis: p.hypothesis,
+    landing: p.landing, creative: p.creative, link: p.link, created_at: "2026-12-19T12:31:53.368Z" });
+  const [moved] = await importLedgerPairs(store, [line, ""], { company: "reverse" });
+  assert.equal(moved.pair_id, p.pair_id);
+  assert.equal(moved.recorded_at, "2026-12-19T12:31:53.368Z");
+  assert.equal((await importLedgerPairs(store, [line], { company: "reverse" }))[0].existing, true);
+  await assert.rejects(importLedgerPairs(store, [JSON.stringify({ ...JSON.parse(line), pair_id: "paaaaaaaaaaaaaaaa" })], { company: "reverse" }), /не совпадает/);
+});
+
+test("Supabase store reads every page, keeps errors free of the key, and refuses a reused idempotency key", async () => {
+  const pageRows = (n, from) => Array.from({ length: n }, (_, i) => ({ id: from + i, kind: "pair", pair_id: "p" }));
+  let calls = [];
+  const replies = [{ status: 200, body: pageRows(1000, 1) }, { status: 200, body: pageRows(1, 1001) }];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    const { status, body } = replies.shift();
+    return new Response(JSON.stringify(body), { status });
+  };
+  const store = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: fakeFetch });
+  assert.equal((await store.list(where)).length, 1001);
+  assert.equal(calls[1].url.searchParams.get("offset"), "1000");
+  replies.push({ status: 403, body: { code: "42501", message: "bad key secret-key-123" } });
+  await assert.rejects(store.list(where), (e) => !e.message.includes("secret-key-123") && /403 \(42501\)/.test(e.message));
+  const failing = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: async () => { throw Error("connect secret-key-123"); } });
+  await assert.rejects(failing.list(where), (e) => !e.message.includes("secret-key-123"));
+  replies.push({ status: 409, body: { code: "23505" } }, { status: 200, body: [{ kind: "run", pair_id: "pother", run_id: "pother-r1" }] });
+  await assert.rejects(store.insert({ ...where, kind: "run", pair_id: "pmine", run_id: "pmine-r1", idempotency_key: "k" }), /уже занят/);
 });
 
 test("PostHog stats can group visits and leads by pair", () => {

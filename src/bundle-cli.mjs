@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { addRun, createPair, showBundles } from "./bundles.mjs";
+import { addRun, createPair, importLedgerPairs, showBundles } from "./bundles.mjs";
 
 function options(args, allowed) {
   const o = {};
@@ -60,5 +60,9 @@ export async function bundleCommand(store, [sub, ...args]) {
     const o = options(args, ["client", "company"]);
     return showBundles(store, { client: one(o, "client"), company: one(o, "company") });
   }
-  throw Error("bundle: pair | run | show");
+  if (sub === "import-ledger") {
+    const o = options(args, ["file", "company"]);
+    return importLedgerPairs(store, (await readFile(one(o, "file"), "utf8")).split("\n"), { company: one(o, "company") });
+  }
+  throw Error("bundle: pair | run | show | import-ledger");
 }

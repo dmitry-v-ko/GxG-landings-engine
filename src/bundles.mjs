@@ -1,6 +1,6 @@
 // Bundles: a pair is one landing version plus one creative version; a run is one ad launch of a pair.
 // Storage is a port (`store`) so this logic knows nothing about the database behind it.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,14 +49,15 @@ export async function addRun(store, { client, company, pair_id, run, platform = 
   if (!/^[a-z0-9_-]{1,40}$/.test(platform)) throw Error("bundle: неверная площадка");
   if ((from && !DATE.test(from)) || (to && !DATE.test(to)) || (from && to && to < from))
     throw Error("bundle: даты в формате ГГГГ-ММ-ДД, конец не раньше начала");
-  if (results !== undefined && (results === null || typeof results !== "object" || Array.isArray(results)))
-    throw Error("bundle: результаты должны быть объектом JSON");
+  if (results === null || (results !== undefined && JSON.stringify(results) === undefined))
+    throw Error("bundle: результаты должны быть значением JSON");
   if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) throw Error("bundle: ссылка на отчёт должна быть https");
+  // A new run gets a random suffix, so parallel writers never share a run id; --run names an existing run to correct it.
   let run_id = run;
-  if (run_id === undefined) {
-    const runs = new Set((await store.list(where)).filter((r) => r.kind === "run" && r.pair_id === pair_id).map((r) => r.run_id));
-    run_id = `${pair_id}-r${runs.size + 1}`;
-  } else if (!run_id.startsWith(pair_id + "-")) throw Error("bundle: номер прогона должен начинаться с номера пары");
+  if (run_id === undefined)
+    run_id = `${pair_id}-r${idempotency_key ? createHash("sha256").update(idempotency_key).digest("hex").slice(0, 12) : randomBytes(6).toString("hex")}`;
+  else if (!/^[A-Za-z0-9_-]{1,80}$/.test(run_id) || !run_id.startsWith(pair_id + "-"))
+    throw Error("bundle: номер прогона должен начинаться с номера пары");
   const row = { ...where, kind: "run", pair_id, run_id, platform, recorded_by };
   for (const [k, v] of Object.entries({ ad_ref, period_from: from, period_to: to, results, report_ref, idempotency_key }))
     if (v !== undefined) row[k] = v;
@@ -74,6 +75,25 @@ export function summarize(rows) {
     });
 }
 
+// One-time move of the earlier git ledger into the table: same pair ids and original timestamps.
+export async function importLedgerPairs(store, lines, { company }) {
+  const imported = [];
+  for (const line of lines.filter(Boolean)) {
+    const old = JSON.parse(line);
+    if (old.type !== "pair") throw Error("bundle: в старом журнале ожидались только пары");
+    const where = scope({ client: old.client, company });
+    if (pairId(old.landing, old.creative) !== old.pair_id) throw Error("bundle: номер пары не совпадает с её содержимым");
+    const existing = await store.findPair(where, old.pair_id);
+    if (existing) {
+      imported.push({ ...existing, existing: true });
+      continue;
+    }
+    imported.push(await store.insert({ ...where, kind: "pair", pair_id: old.pair_id, hypothesis: old.hypothesis,
+      landing: old.landing, creative: old.creative, link: old.link, recorded_by: "git-ledger-import", recorded_at: old.created_at }));
+  }
+  return imported;
+}
+
 export const showBundles = async (store, where) => summarize(await store.list(scope(where)));
 
 export class MemoryBundleStore {
@@ -85,7 +105,7 @@ export class MemoryBundleStore {
     return this.rows.filter((r) => r.client === where.client && r.company === where.company);
   }
   async insert(row) {
-    const stored = { id: this.rows.length + 1, ...structuredClone(row), recorded_at: new Date(Date.now() + this.rows.length).toISOString() };
+    const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
     this.rows.push(stored);
     return stored;
   }

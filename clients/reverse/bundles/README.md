@@ -10,7 +10,7 @@ node src/cli.mjs bundle pair --client reverse --company reverse --hypothesis rev
   --landing-url <https url> --landing-version <code@commit/deployment> \
   --creative-id budget-glow-v1 --creative-file <png> [--creative-file <png> ...]
 node src/cli.mjs bundle run --client reverse --company reverse --pair <pair_id> \
-  [--run <run_id>] [--ad <ad id>] [--from 2026-12-20] [--to ...] [--results '<json>'] [--report <https url>]
+  [--run <run_id>] [--ad <ad id>] [--idempotency-key <key>] [--from 2026-12-20] [--to ...] [--results '<json>'] [--report <https url>]
 node src/cli.mjs bundle show --client reverse --company reverse
 npm run -s stats -- pairs --env staging
 ```
@@ -18,3 +18,5 @@ npm run -s stats -- pairs --env staging
 A run can be created before any report exists. Results are free-form JSON and `--report` links the
 original report; parsing rules will follow the first real report. Repeating `--run <run_id>` adds a
 corrected row; the latest row wins and earlier rows stay as history.
+
+The first pair was moved from the earlier git ledger with `bundle import-ledger --file <ledger.jsonl from commit 1d5fff0> --company reverse`, keeping its id and time.
