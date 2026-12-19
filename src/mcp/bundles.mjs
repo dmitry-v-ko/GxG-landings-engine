@@ -194,10 +194,23 @@ export async function proposeMetrics(args, identity, binding, ports, signal) {
   return { intent_id, status, pair_id: canonical.pair_id, ...(canonical.run === undefined ? {} : { run: canonical.run }), from: canonical.from, to: canonical.to, source };
 }
 
-// Hub keeps idempotency keys per requester, so the stored key is derived from tenant, requester, client, tool and the
-// agent's key: another requester's operation never matches, and the stored value always fits the table's key format.
-export const metricsOperationKey = ({ tenant, requester, client, company, idempotency_key }) => 'metrics:'
-  + createHash('sha256').update(JSON.stringify(['bundle.metrics.record', tenant, requester, client, company, idempotency_key])).digest('hex');
+// Hub keeps idempotency keys per requester, so a journal write never stores the agent's key: it stores
+// <prefix>:sha256(tool, tenant, requester, client, company, agent key). Another requester's operation never matches,
+// and the stored value always fits the table's key format. A stored row under this key is a replay only when it holds
+// the same operation; anything else is a conflict before dispatch.
+const operationKey = (prefix, tool) => ({ tenant, requester, client, company, idempotency_key }) => `${prefix}:`
+  + createHash('sha256').update(JSON.stringify([tool, tenant, requester, client, company, idempotency_key])).digest('hex');
+export const metricsOperationKey = operationKey('metrics', 'bundle.metrics.record');
+export const hypothesisOperationKey = operationKey('hypothesis', 'bundle.hypothesis.create');
+export const statusOperationKey = operationKey('hypothesis_status', 'bundle.hypothesis.update_status');
+const keyOf = (make, binding, claims) => make({ tenant: claims.ten, requester: claims.req, ...where(binding), idempotency_key: claims.idk });
+
+// The row this operation key already wrote, or null; a row of another operation under it is a conflict.
+async function replayed(bundleStore, binding, kind, key, same) {
+  const existing = (await store(() => bundleStore.list(where(binding)))).find(r => r.kind === kind && r.idempotency_key === key);
+  if (existing && !same(existing)) throw new CoreError('conflict', 'Idempotency key already used for another operation', 'idempotency_key');
+  return existing ?? null;
+}
 
 export async function prepareMetrics(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, metricsInput);
@@ -205,14 +218,14 @@ export async function prepareMetrics(args, binding, claims, ports) {
   metricsPeriod(args);
   const rows = await metricsRows(ports.bundles.store, binding, args);
   const ref = row => `${row.pair_id}:${row.period_from}..${row.period_to}`;
-  const key = metricsOperationKey({ tenant: claims.ten, requester: claims.req, ...where(binding), idempotency_key: claims.idk });
+  const key = keyOf(metricsOperationKey, binding, claims);
   // Only the same operation is a replay: same requester, client, pair, period and run. It returns the stored entry
   // without a new read; anything else under this key is a conflict, refused before dispatch.
   const existing = rows.find(r => r.kind === 'metrics' && r.idempotency_key === key);
   if (existing) {
     if (existing.recorded_by !== claims.req || existing.pair_id !== args.pair_id || existing.period_from !== args.from
       || existing.period_to !== args.to || (existing.run_id ?? undefined) !== args.run)
-      throw new CoreError('conflict', 'Idempotency key already used for another metrics entry', 'idempotency_key');
+      throw new CoreError('conflict', 'Idempotency key already used for another operation', 'idempotency_key');
     return async () => ref(existing);
   }
   // Every value the table constrains is checked here, before the PostHog read and before dispatch.
@@ -256,8 +269,11 @@ export async function proposeHypothesis(args, identity, binding, ports, signal) 
 
 export async function prepareHypothesis(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, hypothesisInput);
-  const input = { ...where(binding), ...args, recorded_by: claims.req, idempotency_key: claims.idk };
+  const input = { ...where(binding), ...args, recorded_by: claims.req, idempotency_key: keyOf(hypothesisOperationKey, binding, claims) };
   planHypothesis(input);
+  const done = await replayed(ports.bundles.store, binding, 'hypothesis', input.idempotency_key, row => row.recorded_by === claims.req
+    && row.status === 'draft' && ['hypothesis', 'statement', 'target_metric', 'expected_change'].every(k => row[k] === args[k]));
+  if (done) return async () => done.hypothesis;
   await assertNewHypothesis(ports.bundles.store, binding, args.hypothesis);
   return async () => (await createHypothesis(ports.bundles.store, input)).hypothesis;
 }
@@ -288,9 +304,13 @@ export async function proposeStatus(args, identity, binding, ports, signal) {
 
 export async function prepareStatus(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, statusInput);
+  const key = keyOf(statusOperationKey, binding, claims);
+  const done = await replayed(ports.bundles.store, binding, 'hypothesis', key,
+    row => row.recorded_by === claims.req && row.hypothesis === args.hypothesis && row.status === args.status);
+  if (done) return async () => `${done.hypothesis}:${done.status}`;
   checkStatus(await currentHypothesis(ports.bundles.store, binding, args.hypothesis), args.status, claims.req);
   return async () => {
-    const row = await updateHypothesisStatus(ports.bundles.store, { ...where(binding), hypothesis: args.hypothesis, status: args.status, recorded_by: claims.req, idempotency_key: claims.idk });
+    const row = await updateHypothesisStatus(ports.bundles.store, { ...where(binding), hypothesis: args.hypothesis, status: args.status, recorded_by: claims.req, idempotency_key: key });
     return `${row.hypothesis}:${row.status}`;
   };
 }

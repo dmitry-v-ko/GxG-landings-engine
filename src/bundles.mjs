@@ -203,6 +203,13 @@ export class MemoryBundleStore {
     return this.rows.filter((r) => r.client === where.client && r.company === where.company);
   }
   async insert(row) {
+    // As the unique index landing_creative_bundles_idempotency and supabaseBundleStore do: one key per client and
+    // company; the same operation again returns the stored row, another operation under the key is a conflict.
+    const same = row.idempotency_key !== undefined && this.rows.find((r) => r.client === row.client && r.company === row.company && r.idempotency_key === row.idempotency_key);
+    if (same) {
+      if (Object.keys(row).some((k) => JSON.stringify(sorted(row[k])) !== JSON.stringify(sorted(same[k])))) fail("bundle: ключ идемпотентности уже использован", "conflict");
+      return { ...same, existing: true };
+    }
     const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
     // As the database trigger does: the version of a hypothesis row is the previous one plus one.
     if (row.kind === "hypothesis") stored.hypothesis_seq = ((await this.findHypothesis(row, row.hypothesis))?.hypothesis_seq ?? 0) + 1;

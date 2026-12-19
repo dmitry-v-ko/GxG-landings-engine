@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { harness, intentId, executionId } from '../fixtures/mcp/harness.mjs';
 import { supabaseBundleStore } from '../../src/adapters/bundles/supabase.mjs';
-import { metricsOperationKey } from '../../src/mcp/bundles.mjs';
+import { hypothesisOperationKey, metricsOperationKey, statusOperationKey } from '../../src/mcp/bundles.mjs';
 
 const schema = name => JSON.parse(readFileSync(new URL(`../fixtures/mcp/${name}.schema.json`, import.meta.url)));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -186,7 +186,9 @@ test('hypothesis: propose writes nothing, execute records a draft by the request
   const result = await h.http('/internal/v1/execute/bundle.hypothesis.execute', execution, await service(h));
   assert.deepEqual(result.body, { operation_id: intentId, status: 'succeeded', reconciliation_required: false, effect_ref: 'reverse_budget' });
   const [row] = h.store.rows;
-  assert.deepEqual([row.kind, row.status, row.recorded_by, row.idempotency_key, row.target_metric], ['hypothesis', 'draft', 'agent:t-pilot:test', 'hyp-key-0001', 'signup conversion']);
+  const key = hypothesisOperationKey({ tenant: 't-pilot', requester: 'agent:t-pilot:test', client: 'reverse', company: 'reverse', idempotency_key: 'hyp-key-0001' });
+  assert.match(key, /^hypothesis:[a-f0-9]{64}$/);
+  assert.deepEqual([row.kind, row.status, row.recorded_by, row.idempotency_key, row.target_metric], ['hypothesis', 'draft', 'agent:t-pilot:test', key, 'signup conversion']);
   const again = structured(await h.call('bundle.hypothesis.create', hypothesisArgs({ idempotency_key: 'hyp-key-0002' })));
   assert.deepEqual([again.code, again.details?.field], ['conflict', 'hypothesis']);
   const reader = await harness(t, { grant: ['read'] });
@@ -405,4 +407,49 @@ test('journal keys of hypothesis and run tools must fit the table before an inte
     assert.equal(refused.code, 'invalid_input', tool);
   }
   assert.ok(!h.calls.includes('intent.create'));
+});
+
+test('hypotheses: the same agent key from other requesters never collides; a replay counts only for the same operation', async t => {
+  const h = await harness(t);
+  const keyFor = (make, requester) => make({ tenant: 't-pilot', requester, client: 'reverse', company: 'reverse', idempotency_key: 'request-00001' });
+  // The review scenario: other requesters already used request-00001, raw (as before) and under their own operation keys.
+  const other = { client: 'reverse', company: 'reverse', kind: 'hypothesis', statement: 's', target_metric: 'm', expected_change: 'e', recorded_by: 'agent:t-pilot:other' };
+  await h.store.insert({ ...other, hypothesis: 'other_one', status: 'draft', idempotency_key: 'request-00001' });
+  await h.store.insert({ ...other, hypothesis: 'other_two', status: 'draft', idempotency_key: keyFor(hypothesisOperationKey, 'agent:t-pilot:other') });
+  await h.store.insert({ ...other, hypothesis: 'other_two', status: 'running', idempotency_key: keyFor(statusOperationKey, 'agent:t-pilot:other') });
+  const service_ = await service(h);
+  const create = await approve(h, 'bundle.hypothesis.create', hypothesisArgs({ idempotency_key: 'request-00001' }));
+  const created = await h.http('/internal/v1/execute/bundle.hypothesis.execute', create.execution, service_);
+  assert.deepEqual([created.body.status, created.body.effect_ref], ['succeeded', 'reverse_budget'], created.text);
+  const moved = await approve(h, 'bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running', idempotency_key: 'request-00001' },
+    { jti: '12121212-1212-4212-8212-121212121212' });
+  const running = await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', moved.execution, await service(h));
+  assert.deepEqual([running.body.status, running.body.effect_ref], ['succeeded', 'reverse_budget:running'], running.text);
+  const mine = h.store.rows.filter(r => r.recorded_by === 'agent:t-pilot:test');
+  assert.deepEqual(mine.map(r => [r.status, r.idempotency_key]),
+    [['draft', keyFor(hypothesisOperationKey, 'agent:t-pilot:test')], ['running', keyFor(statusOperationKey, 'agent:t-pilot:test')]]);
+  assert.equal(new Set(h.store.rows.map(r => r.idempotency_key)).size, h.store.rows.length, 'every stored key is distinct');
+
+  // The same requester repeating the same operation: the stored row, no new insert, even though the status moved on.
+  const inserts = () => h.calls.filter(c => c[0] === 'store.insert').length;
+  const before = inserts();
+  const again = await h.effectExecution('bundle.hypothesis.create', normalizePair(hypothesisArgs({ idempotency_key: 'request-00001' })), 'request-00001',
+    { jti: '13131313-1313-4313-8313-131313131313' });
+  assert.equal((await h.http('/internal/v1/execute/bundle.hypothesis.execute', again, await service(h))).body.effect_ref, 'reverse_budget');
+  const againStatus = await h.effectExecution('bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running' }, 'request-00001',
+    { jti: '14141414-1414-4414-8414-141414141414' });
+  assert.equal((await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', againStatus, await service(h))).body.effect_ref, 'reverse_budget:running');
+  assert.equal(inserts(), before);
+
+  // The same requester and key for another operation: conflict before dispatch.
+  const dispatches = () => h.calls.filter(c => c[0] === 'intent.dispatch').length;
+  const sent = dispatches();
+  const changed = await h.effectExecution('bundle.hypothesis.create', normalizePair(hypothesisArgs({ hypothesis: 'reverse_goals', idempotency_key: 'request-00001' })), 'request-00001',
+    { jti: '15151515-1515-4515-8515-151515151515' });
+  assert.equal((await h.http('/internal/v1/execute/bundle.hypothesis.execute', changed, await service(h))).status, 409);
+  const changedStatus = await h.effectExecution('bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'rejected' }, 'request-00001',
+    { jti: '16161616-1616-4616-8616-161616161616' });
+  assert.equal((await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', changedStatus, await service(h))).status, 409);
+  assert.equal(dispatches(), sent);
+  assert.equal(inserts(), before);
 });

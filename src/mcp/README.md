@@ -216,9 +216,16 @@ policy.
   replay only if requester, pair, period and run match; otherwise the
   execution is a `conflict` before any read or dispatch. Another requester's
   entry never matches.
+- The hypothesis tools use the same scheme: `bundle.hypothesis.create` stores
+  `hypothesis:<sha256>` and `bundle.hypothesis.update_status` stores
+  `hypothesis_status:<sha256>` (tool, tenant, requester, client, company and
+  the agent's key). A row under that key is a replay only for the same
+  requester and content (create: key, statement, target metric, expected
+  change; status: hypothesis and status); anything else is a `conflict` before
+  dispatch. The same agent key from different requesters never collides.
 - Every execute path refuses a requester id longer than the table's 120
-  characters before dispatch. The hypothesis and run tools store the agent's
-  key as is, so their input schemas accept only the table format
+  characters before dispatch. `bundle.run.add` still stores the agent's key as
+  is, so the run and hypothesis input schemas accept only the table format
   (`[A-Za-z0-9:_-]{8,120}`).
 - The source link is `https://eu.posthog.com/project/<id>/sql?open_query=<query>`,
   so a person opens the same totals query in PostHog.
