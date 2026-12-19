@@ -1,19 +1,19 @@
-// MCP adapter for bundles and creatives: validates, builds intents and runs approved effects. Core logic lives in
-// src/bundles.mjs and src/creatives.mjs; storage, rendering and approval are ports.
+// MCP adapter for bundles: validates, builds intents and runs approved effects. Core logic lives in src/bundles.mjs;
+// the bundle store and approval are ports. Creatives are rendered by the separate creatives engine (connector creative).
 import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
 import { addRun, createPair, planPair, planRun, samePair, summarize } from '../bundles.mjs';
-import { creativeBrand, creativeId, creativeInput, creativePath, renderCreative } from '../creatives.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
 import pairInput from '../../schemas/bundle-pair-create.input.json' with { type: 'json' };
 import runInput from '../../schemas/bundle-run-add.input.json' with { type: 'json' };
-import creativeSchema from '../../schemas/creative-image-render.input.json' with { type: 'json' };
 
 const VERSION = '1.0.0';
 const MAX_RESULTS_CHARS = 16384;
 const where = binding => ({ client: binding.clientId, company: binding.bundleCompany ?? binding.clientId });
 const omit = (value, keys) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
+// The file shape creative.image.render of the creatives engine returns; a pair accepts nothing else.
+const creativePath = (client, creativeId, sha256) => `${client}/${creativeId}/${sha256}.png`;
 const defined = value => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null));
 
 // Caller mistakes keep their code; any other store failure is reported as unavailable without its text.
@@ -133,54 +133,6 @@ export async function prepareRun(args, binding, claims, ports) {
     ad_ref: args.ad_ref, from: args.from, to: args.to, results: args.results, report_ref: args.report_ref, idempotency_key: claims.idk, recorded_by: claims.req })).run_id;
 }
 
-// Creative ---------------------------------------------------------------------------------------------------------
-
-async function renderFor(input, snapshot, ports, signal) {
-  const brand = await creativeBrand(snapshot);
-  signal?.throwIfAborted();
-  return renderCreative(input, { renderer: ports.bundles.renderer, brand });
-}
-
-export async function proposeCreative(args, identity, binding, ports, signal) {
-  validateSchema(args, creativeSchema);
-  const input = creativeInput(args);
-  const query = { tenant: identity.tenant_id, clientId: binding.clientId };
-  const version = args.profile_version ?? await ports.profileSource.latest(query);
-  signal?.throwIfAborted();
-  const snapshot = await ports.profileSource.get({ ...query, version });
-  signal?.throwIfAborted();
-  const { png, sha256 } = await renderFor(input, snapshot, ports, signal);
-  const creative_id = creativeId(input);
-  const path = creativePath(binding.clientId, creative_id, sha256);
-  const canonical = normalize({ client_ref: args.client_ref, ...input, creative_id, sha256, profile_version: version, profile_checksum: snapshot.checksum });
-  const fields = [
-    { label: 'Headline', value: input.headline, kind: 'multiline' },
-    ...(input.subline ? [{ label: 'Subline', value: input.subline, kind: 'text' }] : []),
-    ...(input.cta ? [{ label: 'Button', value: input.cta, kind: 'text' }] : []),
-    { label: 'Style', value: input.style, kind: 'identifier' },
-    { label: 'File', value: path, kind: 'identifier' },
-  ];
-  const value = intent('creative.image.render', 'Render and store an ad creative', canonical, fields, identity, binding, args);
-  value.preview.attachments = [{ name: `${creative_id}.png`, sha256, size_bytes: png.length, mime: 'image/png' }];
-  const { intent_id, status } = await submit(ports, value, signal);
-  return { intent_id, status, creative_id, files: [{ path, sha256 }] };
-}
-
-// Execution re-renders from the pinned profile; Chromium output is deterministic, and any drift refuses before the effect.
-export async function prepareCreative(args, binding, claims, ports) {
-  const { creative_id, sha256, profile_version, profile_checksum, ...rest } = args;
-  validateSchema({ ...rest, profile_version, idempotency_key: claims.idk }, creativeSchema);
-  const input = creativeInput(rest);
-  if (creative_id !== creativeId(input) || !/^[a-f0-9]{64}$/.test(sha256 ?? '') || !/^[a-f0-9]{64}$/.test(profile_checksum ?? ''))
-    throw new CoreError('invalid_input', 'Invalid creative arguments');
-  const snapshot = await ports.profileSource.get({ tenant: claims.ten, clientId: binding.clientId, version: profile_version, pinnedChecksum: profile_checksum });
-  if (snapshot.checksum !== profile_checksum) throw new CoreError('conflict', 'Profile checksum changed');
-  const rendered = await renderFor(input, snapshot, ports);
-  if (rendered.sha256 !== sha256) throw new CoreError('conflict', 'Creative render changed');
-  const path = creativePath(binding.clientId, creative_id, sha256);
-  return async () => { await ports.bundles.storage.put(path, rendered.png); return path; };
-}
-
 // Shared execution: grants and target are rechecked, all validation and rendering happen before dispatch,
 // and any failure after dispatch is reported as unknown without retry.
 export async function executeEffect(body, claims, access, ports, prepare) {
@@ -201,5 +153,4 @@ export async function executeEffect(body, claims, access, ports, prepare) {
 export const BUNDLE_EFFECTS = {
   'bundle.pair.execute': { tool: 'bundle.pair.create', prepare: preparePair },
   'bundle.run.execute': { tool: 'bundle.run.add', prepare: prepareRun },
-  'creative.image.execute': { tool: 'creative.image.render', prepare: prepareCreative },
 };

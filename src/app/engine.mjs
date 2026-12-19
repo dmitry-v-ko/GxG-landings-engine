@@ -16,8 +16,6 @@ import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
 import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
-import { supabaseCreativeStorage } from '../adapters/creatives/supabase-storage.mjs';
-import { playwrightRenderer } from '../adapters/creatives/playwright.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -26,7 +24,7 @@ function namedValue(env, name) {
 }
 
 // Transports implement the provisional Hub storage boundary; no local fallback.
-export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox, renderer }) {
+export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!storageTransport?.createMcpClient || !storageTransport?.readTicket || !storageTransport?.ready)
     throw new Error('Hub storage transports and readiness probe are required');
@@ -85,11 +83,9 @@ export async function createEngine({ config, env = process.env, storageTransport
     }])), token: binding => namedValue(env, binding.tokenName), request,
   });
   const identities = new LandingIdentityStore(join(config.stateDirectory, 'publisher', 'identities'));
-  // Optional: bundle and creative tools need the platform Supabase (table landing_creative_bundles, private bucket).
+  // Optional: bundle tools need the platform Supabase (table landing_creative_bundles).
   const bundles = config.bundles && {
     store: supabaseBundleStore({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), fetch: request }),
-    storage: supabaseCreativeStorage({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), bucket: config.bundles.bucket, fetch: request }),
-    renderer: renderer ?? playwrightRenderer(),
   };
   const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles,
     readiness: { backend: storageTransport.ready, approval: async () => {

@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { harness, intentId, executionId } from '../fixtures/mcp/harness.mjs';
-import { browserEnv, playwrightRenderer } from '../../src/adapters/creatives/playwright.mjs';
 import { supabaseBundleStore } from '../../src/adapters/bundles/supabase.mjs';
-import { supabaseCreativeStorage } from '../../src/adapters/creatives/supabase-storage.mjs';
-import { creativeBrand, creativeInput, renderCreative } from '../../src/creatives.mjs';
 
 const schema = name => JSON.parse(readFileSync(new URL(`../fixtures/mcp/${name}.schema.json`, import.meta.url)));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
@@ -15,10 +12,8 @@ ajv.addSchema(schema('preview'));
 const validIntent = ajv.compile(schema('intent-create'));
 const validResult = ajv.compile(schema('effect-result'));
 
-const logo = { primary: 'logo/reverse.png' };
 const pairArgs = (extra = {}) => ({ client_ref: 'reverse', hypothesis: 'reverse_budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@abc123' },
   creative: { id: 'cr-0123456789abcdef', files: [{ path: 'reverse/cr-0123456789abcdef/' + 'b'.repeat(64) + '.png', sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001', ...extra });
-const renderArgs = (extra = {}) => ({ client_ref: 'reverse', style: 'glow-violet-square-1', headline: 'Знайте, сколько можно\nтратить до зарплаты', subline: 'Без таблиц', cta: 'Попробовать', idempotency_key: 'render-key-0001', ...extra });
 const service = async h => ({ authorization: `Bearer ${await h.sign('service')}` });
 const structured = result => result.body.result.structuredContent;
 
@@ -114,101 +109,6 @@ test('list: a reader sees only its client and store failures stay secret-free', 
   assert.ok(!failed.text.includes('secret'));
 });
 
-test('creative: propose renders, returns the file in the pair shape and uploads nothing', async t => {
-  const h = await harness(t, { logo });
-  const result = structured(await h.call('creative.image.render', renderArgs()));
-  assert.match(result.creative_id, /^cr-[a-f0-9]{16}$/);
-  const [{ path, sha256 }] = result.files;
-  assert.equal(path, `reverse/${result.creative_id}/${sha256}.png`);
-  const intent = h.created();
-  assert.ok(validIntent(intent), JSON.stringify(validIntent.errors));
-  assert.equal(intent.canonical_args.sha256, sha256);
-  assert.equal(intent.canonical_args.profile_checksum, 'a'.repeat(64));
-  assert.equal(intent.preview.attachments[0].sha256, sha256);
-  assert.ok(!h.calls.some(c => c[0] === 'storage.put'));
-  // The pair accepts the creative exactly as returned.
-  const pair = structured(await h.call('bundle.pair.create', pairArgs({ creative: { id: result.creative_id, files: result.files } })));
-  assert.match(pair.pair_id, /^p[a-p]{16}$/);
-});
-
-test('creative: execute re-renders from the pinned profile and uploads once after dispatch', async t => {
-  const h = await harness(t, { logo });
-  const { proposed, execution } = await approve(h, 'creative.image.render', renderArgs());
-  const result = await h.http('/internal/v1/execute/creative.image.execute', execution, await service(h));
-  assert.deepEqual(result.body, { operation_id: intentId, status: 'succeeded', reconciliation_required: false, effect_ref: proposed.files[0].path });
-  assert.ok(h.calls.findIndex(c => c[0] === 'intent.dispatch') < h.calls.findIndex(c => c[0] === 'storage.put'));
-  assert.deepEqual([...h.storage.objects.keys()], [proposed.files[0].path]);
-  assert.equal(h.calls.filter(c => c[0] === 'profile.get').at(-1)[1].pinnedChecksum, 'a'.repeat(64));
-});
-
-test('creative: render drift refuses before dispatch; storage failure after dispatch is unknown', async t => {
-  const h = await harness(t, { logo });
-  const { execution } = await approve(h, 'creative.image.render', renderArgs());
-  h.fixtures.renderDrift = 'changed';
-  assert.equal((await h.http('/internal/v1/execute/creative.image.execute', execution, await service(h))).status, 409);
-  assert.ok(!h.calls.some(c => c[0] === 'intent.dispatch' || c[0] === 'storage.put'));
-  const other = await harness(t, { logo });
-  const second = await approve(other, 'creative.image.render', renderArgs());
-  other.fixtures.storageError = new Error('secret-storage-text');
-  const result = await other.http('/internal/v1/execute/creative.image.execute', second.execution, await service(other));
-  assert.deepEqual(result.body, { operation_id: intentId, status: 'outcome_unknown', reconciliation_required: true });
-  const reconciled = await other.http('/internal/v1/reconcile/creative.image.execute', { intent_id: intentId, execution_id: executionId, idempotency_key: 'render-key-0001' }, await service(other));
-  assert.deepEqual(reconciled.body, { intent_id: intentId, execution_id: executionId, finding: 'unknown' });
-});
-
-test('creative: unsafe or oversized text and text that does not fit are refused before an intent', async t => {
-  const h = await harness(t, { logo });
-  for (const [extra, field] of [
-    [{ headline: '<img src=x onerror=alert(1)>' }, 'headline'], [{ headline: 'a\u202Eb' }, 'headline'], [{ cta: 'Жми 👉' }, 'cta'],
-    [{ subline: 'two\nlines' }, 'subline'], [{ headline: 'x'.repeat(71) }, 'headline'], [{ style: 'other' }, 'style'], [{ headline: ' padded' }, 'headline'],
-  ]) {
-    const result = structured(await h.call('creative.image.render', renderArgs(extra)));
-    assert.equal(result.code, 'invalid_input', JSON.stringify(extra));
-    assert.equal(result.details.field, field, JSON.stringify(extra));
-  }
-  assert.ok(!h.calls.some(c => c[0] === 'renderer.render'));
-  h.fixtures.overflow = ['cta'];
-  assert.equal(structured(await h.call('creative.image.render', renderArgs())).details.field, 'cta');
-  const noLogo = await harness(t);
-  assert.equal(structured(await noLogo.call('creative.image.render', renderArgs())).code, 'invalid_input');
-  assert.ok(!h.calls.includes('intent.create') && !noLogo.calls.includes('intent.create'));
-});
-
-test('creative storage: private content-addressed upload, duplicates are success, errors hide the response', async () => {
-  const requests = [];
-  const path = `reverse/cr-0123456789abcdef/${'c'.repeat(64)}.png`;
-  for (const [status, body, ok] of [[200, { Key: 'x' }, true], [409, { error: 'Duplicate' }, true], [400, { statusCode: '409', error: 'Duplicate' }, true], [403, { message: 'secret-key-echo' }, false]]) {
-    const storage = supabaseCreativeStorage({ url: 'https://project.supabase.test', key: 'service-key', fetch: async (url, init) => {
-      requests.push([String(url), init.headers['x-upsert'], init.headers['content-type']]);
-      return new Response(JSON.stringify(body), { status });
-    } });
-    if (ok) await storage.put(path, Buffer.from('png'));
-    else await assert.rejects(storage.put(path, Buffer.from('png')), error => !error.message.includes('secret') && error.code === 'temporarily_unavailable');
-  }
-  assert.deepEqual(requests[0], [`https://project.supabase.test/storage/v1/object/creatives/${path}`, 'false', 'image/png']);
-  const storage = supabaseCreativeStorage({ url: 'https://project.supabase.test', key: 'k', fetch: () => assert.fail('no request') });
-  await assert.rejects(storage.put('../escape.png', Buffer.from('x')), /Invalid creative path/);
-  assert.throws(() => supabaseCreativeStorage({ url: 'http://project.supabase.test', key: 'k' }), /HTTPS/);
-});
-
-test('creative renderer: real Chromium output is deterministic, Cyrillic and offline', { timeout: 60000 }, async t => {
-  try { const { chromium } = await import('playwright'); await (await chromium.launch()).close(); }
-  catch { return t.skip('no Chromium binary for this playwright version; run npx playwright install chromium'); }
-  const root = new URL('../fixtures/profiles/clients/reverse/v1/', import.meta.url);
-  const snapshot = { profile: JSON.parse(readFileSync(new URL('profile.json', root))), files: async path => readFileSync(new URL(path, root)) };
-  const brand = await creativeBrand(snapshot);
-  const renderer = playwrightRenderer();
-  const input = creativeInput({ style: 'glow-violet-square-1', headline: 'Знайте, сколько можно тратить до зарплаты', subline: 'Остаток на каждый день', cta: 'Попробовать' });
-  const [a, b] = [await renderCreative(input, { renderer, brand }), await renderCreative(input, { renderer, brand })];
-  assert.equal(a.sha256, b.sha256);
-  assert.equal(a.png.readUInt32BE(16), 1080);
-  assert.equal(a.png.readUInt32BE(20), 1080);
-  const other = await renderCreative(creativeInput({ ...input, headline: 'Другой текст' }), { renderer, brand });
-  assert.notEqual(other.sha256, a.sha256);
-  await assert.rejects(renderCreative(creativeInput({ ...input, headline: 'Сверхдлинноесловобезпробеловкотороененапишешь' }), { renderer, brand }),
-    error => error.code === 'invalid_input' && error.details.field === 'headline');
-});
-
 test('pair: the same landing and creative under another hypothesis is a conflict at propose and execute; same content returns the stored link', async t => {
   const h = await harness(t);
   const first = await approve(h, 'bundle.pair.create', pairArgs({ hypothesis: 'first' }));
@@ -238,20 +138,9 @@ test('pair: creative file paths must be <client>/<creative_id>/<sha256>.png of t
   assert.ok(!h.calls.includes('intent.create'));
 });
 
-test('creative renderer: Chromium starts with an allowlisted environment, never the engine secrets', async () => {
-  let options;
-  const page = { setContent: async () => {}, evaluate: async () => [], screenshot: async () => Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) };
-  const fake = { chromium: { launch: async o => { options = o; return { newContext: async () => ({ route: async () => {}, newPage: async () => page }), close: async () => {} }; } } };
-  const renderer = playwrightRenderer({ load: async () => fake, env: { PATH: '/usr/bin', HOME: '/home/engine', SUPABASE_SERVICE_ROLE_KEY: 'secret-key', HUB_GATEWAY_TOKEN: 'secret-token' } });
-  await renderer.render({ html: '<p>x</p>', width: 10, height: 10 });
-  assert.deepEqual(options.env, { PATH: '/usr/bin', HOME: '/home/engine' });
-  assert.ok(!JSON.stringify(browserEnv(process.env)).includes('SUPABASE'));
-});
-
-test('Supabase table and storage requests carrying the key refuse redirects', async () => {
+test('Supabase table requests carrying the key refuse redirects', async () => {
   const seen = [];
   const http = async (url, init) => { seen.push(init.redirect); return new Response('[]', { status: 200 }); };
   await supabaseBundleStore({ url: 'https://project.supabase.test', key: 'k', fetch: http }).list({ client: 'reverse', company: 'reverse' });
-  await supabaseCreativeStorage({ url: 'https://project.supabase.test', key: 'k', fetch: http }).put(`reverse/cr-0123456789abcdef/${'c'.repeat(64)}.png`, Buffer.from('x'));
-  assert.deepEqual(seen, ['error', 'error']);
+  assert.deepEqual(seen, ['error']);
 });
