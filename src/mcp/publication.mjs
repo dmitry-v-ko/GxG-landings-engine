@@ -10,7 +10,12 @@ export async function catalogueMetadata(catalogue) {
   return { catalogue_version: version, layouts, types: blocks };
 }
 
+const refuseDisabled = publisher => {
+  if (publisher.disabled) throw new CoreError('effect_disabled', 'Landing publication is disabled on this engine');
+};
+
 export async function propose(args, identity, binding, ports, signal) {
+  refuseDisabled(ports.publisher);
   const query = { tenant: identity.tenant_id, clientId: binding.clientId };
   const loadContext = async () => {
     signal?.throwIfAborted();
@@ -68,6 +73,7 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
 }
 
 export async function execute(body, claims, access, ports) {
+  refuseDisabled(ports.publisher);
   const identity = { tenant_id: claims.ten, principal: claims.req };
   const binding = await access.resolve(identity, body.args.client_ref, 'propose');
   if (binding.connectionId !== claims.con || binding.resourceId !== claims.res) throw new CoreError('permission_denied', 'Target mismatch');
