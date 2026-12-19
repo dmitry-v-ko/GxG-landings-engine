@@ -3,7 +3,8 @@
 import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
-import { addRun, createPair, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { addRun, checkMetricsPeriod, createPair, planMetrics, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { pairMetricsLink, pairMetricsQuery } from '../adapters/posthog/pair-metrics.mjs';
 import { createHypothesis, planHypothesis, planStatus, summarizeHypotheses, updateHypothesisStatus } from '../hypotheses.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
 import pairInput from '../../schemas/bundle-pair-create.input.json' with { type: 'json' };
@@ -11,6 +12,7 @@ import runInput from '../../schemas/bundle-run-add.input.json' with { type: 'jso
 import hypothesesInput from '../../schemas/bundle-hypotheses-list.input.json' with { type: 'json' };
 import hypothesisInput from '../../schemas/bundle-hypothesis-create.input.json' with { type: 'json' };
 import statusInput from '../../schemas/bundle-hypothesis-update-status.input.json' with { type: 'json' };
+import metricsInput from '../../schemas/bundle-metrics-record.input.json' with { type: 'json' };
 
 const VERSION = '1.0.0';
 const MAX_RESULTS_CHARS = 16384;
@@ -51,13 +53,17 @@ export async function listPairs(args, binding, { store: bundleStore }) {
   const all = summarize(rows).reverse();
   const pairs = all.slice(0, args.limit ?? 50).map(pair => ({
     ...defined({ pair_id: pair.pair_id, hypothesis: pair.hypothesis, link: pair.link, landing: pair.landing, creative: pair.creative,
-      recorded_at: pair.recorded_at, recorded_by: pair.recorded_by }),
+      recorded_at: pair.recorded_at, recorded_by: pair.recorded_by, metrics: pair.metrics && latestMetrics(pair.metrics) }),
     runs: pair.runs.map(run => defined({ run_id: run.run_id, platform: run.platform, ad_ref: run.ad_ref, period_from: run.period_from,
       period_to: run.period_to, results: run.results, report_ref: run.report_ref, recorded_at: run.recorded_at, recorded_by: run.recorded_by })),
   }));
   while (pairs.length && Buffer.byteLength(JSON.stringify(pairs)) > 120000) pairs.pop();
   return { pairs, truncated: pairs.length < all.length };
 }
+
+const latestMetrics = row => defined({ period_from: row.period_from, period_to: row.period_to, run_id: row.run_id,
+  landing_views: row.results?.landing_views, cta_clicks: row.results?.cta_clicks, leads_saved: row.results?.leads_saved,
+  by_version: row.results?.by_version, source: row.report_ref, read_at: row.results?.read_at, recorded_at: row.recorded_at, recorded_by: row.recorded_by });
 
 // Pair -------------------------------------------------------------------------------------------------------------
 
@@ -143,6 +149,62 @@ export async function prepareRun(args, binding, claims, ports) {
   await assertRunTarget(ports.bundles.store, binding, args);
   return async () => (await addRun(ports.bundles.store, { ...where(binding), pair_id: row.pair_id, run: args.run, platform: row.platform,
     ad_ref: args.ad_ref, from: args.from, to: args.to, results: args.results, report_ref: args.report_ref, idempotency_key: claims.idk, recorded_by: claims.req })).run_id;
+}
+
+// Metrics ----------------------------------------------------------------------------------------------------------
+// The agent names a pair and a period; the engine reads the numbers from PostHog at execution, before dispatch,
+// and stores them with the exact query and a PostHog link. No argument carries a number.
+
+function metricsSource(bundles, binding) {
+  const projectId = bundles.metrics?.project(binding.clientId);
+  if (!projectId) throw new CoreError('effect_disabled', 'PostHog metrics are not configured for this client');
+  return projectId;
+}
+
+function metricsPeriod(args) {
+  try { checkMetricsPeriod({ from: args.from, to: args.to, today: new Date().toISOString().slice(0, 10) }); }
+  catch (error) { throw new CoreError('invalid_input', error.message, 'to'); }
+}
+
+async function metricsRows(bundleStore, binding, args) {
+  const rows = await store(() => bundleStore.list(where(binding)));
+  if (!rows.some(r => r.kind === 'pair' && r.pair_id === args.pair_id)) throw new CoreError('not_found', 'Pair not found', 'pair_id');
+  if (args.run !== undefined && !rows.some(r => r.kind === 'run' && r.pair_id === args.pair_id && r.run_id === args.run))
+    throw new CoreError('not_found', 'Run not found', 'run');
+  return rows;
+}
+
+export async function proposeMetrics(args, identity, binding, ports, signal) {
+  validateSchema(args, metricsInput);
+  const canonical = normalize(omit(args, ['idempotency_key', 'business_task_id']));
+  const projectId = metricsSource(ports.bundles, binding);
+  metricsPeriod(canonical);
+  await metricsRows(ports.bundles.store, binding, canonical);
+  const query = pairMetricsQuery(canonical);
+  const source = pairMetricsLink(projectId, query);
+  const fields = [
+    { label: 'Pair', value: canonical.pair_id, kind: 'identifier' },
+    ...(canonical.run === undefined ? [] : [{ label: 'Run', value: canonical.run, kind: 'identifier' }]),
+    { label: 'Period (UTC)', value: `${canonical.from} .. ${canonical.to}`, kind: 'text' },
+    { label: 'Source', value: `PostHog project ${projectId}, read by the engine at execution`, kind: 'text' },
+    { label: 'Query', value: query, kind: 'multiline' },
+  ];
+  const { intent_id, status } = await submit(ports, intent('bundle.metrics.record', 'Record PostHog metrics of a pair', canonical, fields, identity, binding, args), signal);
+  return { intent_id, status, pair_id: canonical.pair_id, ...(canonical.run === undefined ? {} : { run: canonical.run }), from: canonical.from, to: canonical.to, source };
+}
+
+export async function prepareMetrics(args, binding, claims, ports) {
+  validateSchema({ ...args, idempotency_key: claims.idk }, metricsInput);
+  metricsSource(ports.bundles, binding);
+  metricsPeriod(args);
+  const rows = await metricsRows(ports.bundles.store, binding, args);
+  const ref = row => `${row.pair_id}:${row.period_from}..${row.period_to}`;
+  // A repeated execution of the same intent returns the stored entry instead of reading new numbers.
+  const existing = rows.find(r => r.kind === 'metrics' && r.idempotency_key === claims.idk);
+  if (existing) return async () => ref(existing);
+  const reading = await ports.bundles.metrics.read({ clientId: binding.clientId, pair_id: args.pair_id, from: args.from, to: args.to });
+  const row = planMetrics({ ...where(binding), pair_id: args.pair_id, run: args.run, from: args.from, to: args.to, reading, idempotency_key: claims.idk, recorded_by: claims.req });
+  return async () => ref(await ports.bundles.store.insert(row));
 }
 
 // Hypothesis -------------------------------------------------------------------------------------------------------
@@ -240,4 +302,5 @@ export const BUNDLE_EFFECTS = {
   'bundle.run.execute': { tool: 'bundle.run.add', prepare: prepareRun },
   'bundle.hypothesis.execute': { tool: 'bundle.hypothesis.create', prepare: prepareHypothesis },
   'bundle.hypothesis_status.execute': { tool: 'bundle.hypothesis.update_status', prepare: prepareStatus },
+  'bundle.metrics.execute': { tool: 'bundle.metrics.record', prepare: prepareMetrics },
 };

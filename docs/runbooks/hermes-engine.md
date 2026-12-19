@@ -163,6 +163,7 @@ disable shell tracing. Check metadata only. Do not source secret files.
 | `HUB_AGENT_TOKEN` | ContextForge token for `agent:t-pilot:landing-engine` storage reads |
 | `reverse/VERCEL_TOKEN` | Token scoped to the reviewed ReVerse Vercel team/project |
 | `reverse/POSTHOG_PROJECT_KEY` | ReVerse EU public capture key; the only credential allowed in page output |
+| `POSTHOG_READ_KEY` | PostHog personal API key, `query:read` only, scoped to the ReVerse EU project; read by `bundle.metrics.record` through `config.bundles.metrics.readKeyFile`; never in page output |
 
 The architecture calls the Approval Service credential `HUB_SERVICE_TOKEN`;
 the implemented `ApprovalServiceClient` instead receives a private key and mints
@@ -185,7 +186,7 @@ Resolve the ReVerse binding only after verified tenant + client authorization:
 The config array is the future loader contract, not the publisher API: map
 verified clients to `HubAccess` entries and provider bindings explicitly;
 never accept project IDs, token paths or analytics keys from tool arguments.
-`POSTHOG_READ_KEY` is developer stats-only and is not required on the engine.
+`POSTHOG_READ_KEY` is required on the engine only when `config.bundles.metrics` is set; locally it stays the developer key of `npm run stats`.
 `LEAD_WEBHOOK_URL` and `LEAD_WEBHOOK_TOKEN` belong in the ReVerse site's Vercel
 environment, supplied by its owner for lead delivery; never give them to the
 engine/build. Connecting that receiver and first publication are separate work.

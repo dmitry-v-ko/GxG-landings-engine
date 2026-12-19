@@ -32,3 +32,11 @@ test('with publication disabled an execute refuses before any dispatch and a rec
   const id = '00000000-0000-4000-8000-000000000000';
   assert.deepEqual(await reconcile({ intent_id: id, execution_id: id }, publisher), { intent_id: id, execution_id: id, finding: 'not_executed' });
 });
+
+test('the engine starts with a private PostHog read key file and lists bundle.metrics.record; a group-readable key file stops startup', async t => {
+  const s = await stand(t, { profileSource: 'directory', publication: false, metricsKeyMode: 0o600 });
+  const res = await fetch(s.engineBase + '/mcp', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    headers: { authorization: `Bearer ${s.env.HUB_GATEWAY_TOKEN}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
+  assert.ok((await res.json()).result.tools.some(tool => tool.name === 'bundle.metrics.record'));
+  await assert.rejects(stand(t, { profileSource: 'directory', publication: false, metricsKeyMode: 0o640 }), error => /secret file/.test(error.message) && !error.message.includes('phx_'));
+});

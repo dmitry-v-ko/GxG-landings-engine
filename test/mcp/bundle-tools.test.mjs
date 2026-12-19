@@ -225,3 +225,112 @@ test('hypotheses list: current status, creator, pairs and a status filter, scope
   const running = structured(await h.call('bundle.hypotheses.list', { client_ref: 'reverse', status: 'running', limit: 1 }));
   assert.deepEqual(running.hypotheses.map(x => x.hypothesis), ['reverse_budget']);
 });
+
+// Metrics ----------------------------------------------------------------------------------------------------------
+
+const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+const PAIR = 'paaaaaaaaaaaaaaaa';
+const metricsArgs = (extra = {}) => ({ client_ref: 'reverse', pair_id: PAIR, from: day(-7), to: day(-1), idempotency_key: 'metrics-key-0001', ...extra });
+const normalizeMetrics = ({ idempotency_key, business_task_id, ...args }) => args;
+const storedPair = h => h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: PAIR, hypothesis: 'reverse_budget', link: 'https://example.test/?utm_content=' + PAIR,
+  landing: { url: 'https://example.test/', version: 'budget@1' }, creative: { id: 'c', files: [{ path: 'c.png', sha256: 'a'.repeat(64) }] }, recorded_by: 'test' });
+
+test('metrics: propose shows the query and PostHog link and reads nothing; execute reads PostHog before dispatch and stores the numbers', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  const { proposed, execution } = await approve(h, 'bundle.metrics.record', metricsArgs());
+  assert.equal(proposed.pair_id, PAIR);
+  assert.match(proposed.source, /^https:\/\/eu\.posthog\.com\/project\/4242\/sql\?open_query=/);
+  const intent = h.created();
+  assert.ok(validIntent(intent), JSON.stringify(validIntent.errors));
+  assert.deepEqual(intent.canonical_args, normalizeMetrics(metricsArgs()));
+  const query = intent.preview.fields.find(f => f.label === 'Query').value;
+  assert.match(query, new RegExp(`properties\\.pair_id = '${PAIR}'`));
+  assert.ok(!h.calls.some(c => c[0] === 'posthog.query' || c[0] === 'store.insert'), 'propose neither reads PostHog nor writes');
+
+  const result = await h.http('/internal/v1/execute/bundle.metrics.execute', execution, await service(h));
+  assert.equal(result.status, 200, result.text);
+  assert.ok(validResult(result.body), JSON.stringify(validResult.errors));
+  assert.equal(result.body.effect_ref, `${PAIR}:${day(-7)}..${day(-1)}`);
+  const order = c => h.calls.findIndex(x => x[0] === c);
+  assert.ok(order('posthog.query') < order('intent.dispatch') && order('intent.dispatch') < order('store.insert'));
+  const [, url, body] = h.calls.find(c => c[0] === 'posthog.query');
+  assert.equal(url, 'https://eu.posthog.com/api/projects/4242/query/');
+  assert.deepEqual(body, { query: { kind: 'HogQLQuery', query } });
+  const row = h.store.rows.find(r => r.kind === 'metrics');
+  assert.deepEqual([row.pair_id, row.platform, row.period_from, row.period_to, row.recorded_by, row.idempotency_key, row.report_ref],
+    [PAIR, 'posthog', day(-7), day(-1), 'agent:t-pilot:test', 'metrics-key-0001', proposed.source]);
+  assert.deepEqual([row.results.landing_views, row.results.cta_clicks, row.results.leads_saved, row.results.query], [200, 40, 5, query]);
+  assert.deepEqual(row.results.by_version.map(v => v.version), ['budget', 'goals']);
+
+  const listed = structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' }));
+  assert.deepEqual(listed.pairs[0].metrics, { period_from: day(-7), period_to: day(-1), landing_views: 200, cta_clicks: 40, leads_saved: 5,
+    by_version: row.results.by_version, source: proposed.source, read_at: row.results.read_at, recorded_at: row.recorded_at, recorded_by: 'agent:t-pilot:test' });
+});
+
+test('metrics: the agent cannot pass numbers, a query or a source', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  for (const extra of [{ results: { landing_views: 999 } }, { landing_views: 999 }, { query: 'SELECT 1' }, { report_ref: 'https://eu.posthog.com/x' }]) {
+    const refused = structured(await h.call('bundle.metrics.record', metricsArgs(extra)));
+    assert.equal(refused.code, 'invalid_input', JSON.stringify(extra));
+  }
+  assert.ok(!h.calls.includes('intent.create'));
+});
+
+test('metrics: unknown pairs and runs, future, reversed, invalid and too long periods are refused before an intent', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  await h.store.insert({ client: 'other', company: 'other', kind: 'pair', pair_id: 'pbbbbbbbbbbbbbbbb' });
+  for (const [extra, code, field] of [
+    [{ pair_id: 'pbbbbbbbbbbbbbbbb' }, 'not_found', 'pair_id'],
+    [{ run: PAIR + '-rmissing' }, 'not_found', 'run'],
+    [{ to: day(1) }, 'invalid_input', 'to'],
+    [{ from: day(-1), to: day(-3) }, 'invalid_input', 'to'],
+    [{ from: '2026-02-30', to: '2026-03-01' }, 'invalid_input', 'to'],
+    [{ from: day(-92), to: day(0) }, 'invalid_input', 'to'],
+  ]) {
+    const refused = structured(await h.call('bundle.metrics.record', metricsArgs(extra)));
+    assert.deepEqual([refused.code, refused.details?.field], [code, field], JSON.stringify(extra));
+  }
+  assert.ok(!structured(await h.call('bundle.metrics.record', metricsArgs({ from: day(-91), to: day(0) }))).code, '92 days ending today is allowed');
+  const unconfigured = await harness(t, { metrics: false });
+  await storedPair(unconfigured);
+  assert.equal(structured(await unconfigured.call('bundle.metrics.record', metricsArgs())).code, 'effect_disabled');
+  const reader = await harness(t, { grant: ['read'] });
+  assert.equal(structured(await reader.call('bundle.metrics.record', metricsArgs())).code, 'resource_forbidden');
+});
+
+test('metrics: PostHog failures refuse before dispatch and never leak the key or response text', async t => {
+  for (const [reply, status] of [
+    [() => new Response('phx_secret_read_key invalid', { status: 401 }), 500],
+    [() => new Response('busy', { status: 503 }), 503],
+    [() => new Response('slow down', { status: 429 }), 429],
+    [() => { throw new Error('connect failed phx_secret_read_key'); }, 503],
+    [() => Response.json({ columns: ['version', 'landing_views', 'cta_clicks', 'leads_saved'], results: [['x', -1, 0, 0]] }), 503],
+    [() => Response.json({ unexpected: true }), 503],
+  ]) {
+    const h = await harness(t);
+    await storedPair(h);
+    const { execution } = await approve(h, 'bundle.metrics.record', metricsArgs());
+    h.fixtures.posthog = reply;
+    const result = await h.http('/internal/v1/execute/bundle.metrics.execute', execution, await service(h));
+    assert.equal(result.status, status, result.text);
+    assert.ok(!result.text.includes('phx_') && !result.text.includes('busy') && !result.text.includes('connect'), result.text);
+    assert.ok(!h.calls.some(c => c[0] === 'intent.dispatch' || c[0] === 'store.insert'));
+  }
+});
+
+test('metrics: a run must belong to the pair; a repeated execution returns the stored entry without a new read', async t => {
+  const h = await harness(t);
+  await storedPair(h);
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'run', pair_id: PAIR, run_id: PAIR + '-r1', platform: 'meta', recorded_by: 'test' });
+  const { execution } = await approve(h, 'bundle.metrics.record', metricsArgs({ run: PAIR + '-r1' }));
+  await h.http('/internal/v1/execute/bundle.metrics.execute', execution, await service(h));
+  assert.equal(h.store.rows.find(r => r.kind === 'metrics').run_id, PAIR + '-r1');
+  const again = await h.effectExecution('bundle.metrics.record', normalizeMetrics(metricsArgs({ run: PAIR + '-r1' })), 'metrics-key-0001', { jti: '66666666-6666-4666-8666-666666666666' });
+  const repeated = await h.http('/internal/v1/execute/bundle.metrics.execute', again, await service(h));
+  assert.equal(repeated.body.status, 'succeeded', repeated.text);
+  assert.equal(h.calls.filter(c => c[0] === 'posthog.query').length, 1);
+  assert.equal(h.store.rows.filter(r => r.kind === 'metrics').length, 1);
+});

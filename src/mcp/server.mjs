@@ -8,7 +8,7 @@ import { CoreError } from '../core/errors.mjs';
 import { AuthenticationError } from '../adapters/hub/credentials.mjs';
 import { safeError, toolResult } from './errors.mjs';
 import { propose, execute, reconcile, catalogueMetadata } from './publication.mjs';
-import { BUNDLE_EFFECTS, executeEffect, listHypotheses, listPairs, proposeHypothesis, proposePair, proposeRun, proposeStatus } from './bundles.mjs';
+import { BUNDLE_EFFECTS, executeEffect, listHypotheses, listPairs, proposeHypothesis, proposeMetrics, proposePair, proposeRun, proposeStatus } from './bundles.mjs';
 import catalogInput from '../../schemas/landing-catalog.input.json' with { type: 'json' };
 import catalogOutput from '../../schemas/landing-catalog.output.json' with { type: 'json' };
 import publishInput from '../../schemas/landing-publish.input.json' with { type: 'json' };
@@ -25,6 +25,8 @@ import hypothesisInput from '../../schemas/bundle-hypothesis-create.input.json' 
 import hypothesisOutput from '../../schemas/bundle-hypothesis-create.output.json' with { type: 'json' };
 import statusInput from '../../schemas/bundle-hypothesis-update-status.input.json' with { type: 'json' };
 import statusOutput from '../../schemas/bundle-hypothesis-update-status.output.json' with { type: 'json' };
+import metricsInput from '../../schemas/bundle-metrics-record.input.json' with { type: 'json' };
+import metricsOutput from '../../schemas/bundle-metrics-record.output.json' with { type: 'json' };
 
 const write = { readOnlyHint: false, destructiveHint: false };
 const landingTools = [
@@ -38,6 +40,7 @@ const bundleTools = [
   { name: 'bundle.hypothesis.update_status', description: 'Move a hypothesis forward: draft to running or rejected, running to confirmed or rejected. Executes after the intent is approved.', inputSchema: statusInput, outputSchema: statusOutput, annotations: write },
   { name: 'bundle.pair.create', description: 'Save one landing version and one creative version as a pair for a recorded hypothesis; returns the pair id and the ad link with UTM tags. Executes after the intent is approved.', inputSchema: pairInput, outputSchema: pairOutput, annotations: write },
   { name: 'bundle.run.add', description: 'Record one ad launch of a pair, or correct a run with results and a report link. Executes after the intent is approved.', inputSchema: runInput, outputSchema: runOutput, annotations: write },
+  { name: 'bundle.metrics.record', description: 'Record landing views, CTA clicks and saved leads of a pair over a period (UTC days, at most 92, not in the future), optionally for one run. The engine reads the numbers from PostHog itself and stores them with the query and a PostHog link; no number is passed in. Executes after the intent is approved.', inputSchema: metricsInput, outputSchema: metricsOutput, annotations: write },
 ];
 const handlers = {
   'landing.catalog.list': { action: 'read', run: ({ args, ports }) => { validateSchema(args, catalogInput); return catalogueMetadata(ports.catalogue); } },
@@ -48,6 +51,7 @@ const handlers = {
   'bundle.hypothesis.update_status': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeStatus(args, identity, binding, ports, signal) },
   'bundle.pair.create': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposePair(args, identity, binding, ports, signal) },
   'bundle.run.add': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeRun(args, identity, binding, ports, signal) },
+  'bundle.metrics.record': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeMetrics(args, identity, binding, ports, signal) },
 };
 const discovery = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list']);
 const effectPath = /^\/internal\/v1\/(execute|reconcile)\/([a-z][a-z0-9_.]*)$/;
@@ -75,10 +79,12 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-// bundles = {store} is optional; without it the bundle tools are not published.
+// bundles = {store, metrics?} is optional; without it the bundle tools are not published. Without metrics (the PostHog
+// reader) bundle.metrics.record refuses with effect_disabled.
 export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist, readiness }) {
   if (!credentials || !access || !profileSource || !catalogue || !intentStore || !publisher || !readiness?.backend || !readiness?.approval) throw new Error('All engine ports and readiness probes are required');
   if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.findHypothesis || !bundles.store?.insert)) throw new Error('Bundle store is required');
+  if (bundles?.metrics && (!bundles.metrics.project || !bundles.metrics.read)) throw new Error('Bundle metrics reader is incomplete');
   const ports = { profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist };
   const tools = bundles ? [...landingTools, ...bundleTools] : landingTools;
   const effects = {

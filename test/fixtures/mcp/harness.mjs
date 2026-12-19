@@ -7,6 +7,7 @@ import { HubAccess } from '../../../src/adapters/hub/access.mjs';
 import { createLandingServer } from '../../../src/mcp/server.mjs';
 import { canonicalHash } from '../../../src/core/canonical.mjs';
 import { MemoryBundleStore } from '../../../src/bundles.mjs';
+import { posthogPairMetrics } from '../../../src/adapters/posthog/pair-metrics.mjs';
 
 export const request = () => JSON.parse(readFileSync(new URL('../core/request.json', import.meta.url)));
 export const catalogueData = () => JSON.parse(readFileSync(new URL('../core/catalogue.json', import.meta.url)));
@@ -31,7 +32,8 @@ export async function harness(t, options = {}) {
   const gatewayToken = randomBytes(32).toString('hex');
   const calls = [];
   const jwksCalls = [];
-  const fixtures = { grantsReady: true, backend: true, approval: true, jwks: true, serviceKind: 'executor', serviceTenants: ['t-pilot'], grant: options.grant ?? ['read', 'propose'], intentError: null, deployError: null, finding: null };
+  const fixtures = { grantsReady: true, backend: true, approval: true, jwks: true, serviceKind: 'executor', serviceTenants: ['t-pilot'], grant: options.grant ?? ['read', 'propose'], intentError: null, deployError: null, finding: null,
+    posthog: { columns: ['version', 'landing_views', 'cta_clicks', 'leads_saved'], results: [['budget', 120, 30, 4], ['goals', 80, 10, 1]] } };
   const bundleData = { tenants: { 't-pilot': { grants: {
     tenant: 't-pilot', connections: [{ id: 'landing-pilot', domain: 'landing' }],
     principals: { agents: [{ id: identity.principal }] },
@@ -77,6 +79,9 @@ export async function harness(t, options = {}) {
       findHypothesis: (...a) => { calls.push('store.findHypothesis'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.findHypothesis(...a); },
       list: (...a) => { calls.push('store.list'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.list(...a); },
       insert: row => { calls.push(['store.insert', row]); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.insert(row); } },
+    // The real PostHog reader with a stubbed HTTP call: fixtures.posthog is the response (or a function returning one).
+    ...(options.metrics === false ? {} : { metrics: posthogPairMetrics({ key: 'phx_secret_read_key', projects: { reverse: 4242 },
+      request: async (url, init) => { calls.push(['posthog.query', url, JSON.parse(init.body)]); return typeof fixtures.posthog === 'function' ? fixtures.posthog() : Response.json(fixtures.posthog); } }) }),
   };
   if (options.waitlist) ports.waitlist = options.waitlist;
   if (options.analytics) ports.analytics = options.analytics;

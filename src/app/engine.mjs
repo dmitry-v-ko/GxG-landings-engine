@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import { HubStorageProfileSource } from '../adapters/profile/hub-storage-profile
 import { DirectoryProfileSource } from '../adapters/profile/directory-profile-source.mjs';
 import { VercelPublisher } from '../adapters/vercel/http.mjs';
 import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
+import { posthogPairMetrics } from '../adapters/posthog/pair-metrics.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
 import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
@@ -25,6 +26,17 @@ function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
     throw new Error('Required named configuration value is missing');
   return env[name];
+}
+
+// A secret file: regular, not a symlink, not readable by group or others; the value is never logged.
+async function secretFile(path) {
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || (info.mode & 0o077)) throw new Error();
+    const value = (await readFile(path, 'utf8')).trim();
+    if (!value) throw new Error();
+    return value;
+  } catch { throw new Error('Required secret file is missing or unsafe'); }
 }
 
 function profileSources(config, env, storageTransport) {
@@ -89,9 +101,11 @@ export async function createEngine({ config, env = process.env, storageTransport
   // config.publication.enabled === false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
   // and its execute refuse with effect_disabled before any intent, build or Vercel call. Pairs and the catalogue work.
   const publication = config.publication?.enabled !== false;
-  const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
+  // bundles.metrics.readKeyFile: PostHog personal API key with query:read only; each client's project is posthogProjectId.
+  const metricsKey = config.bundles?.metrics ? await secretFile(config.bundles.metrics.readKeyFile) : null;
+  const secretValues = [...[config.gatewayTokenName, config.approval.privateKeyName,
     ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...(publication ? config.clients.map(c => c.vercelTokenName) : []),
-    ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));
+    ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name)), ...(metricsKey ? [metricsKey] : [])];
   const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
   const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
     await prepareBuildDirectory(root, config.build);
@@ -122,6 +136,8 @@ export async function createEngine({ config, env = process.env, storageTransport
   // Optional: bundle tools need the platform Supabase (table landing_creative_bundles).
   const bundles = config.bundles && {
     store: supabaseBundleStore({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), fetch: request }),
+    ...(metricsKey ? { metrics: posthogPairMetrics({ key: metricsKey, request,
+      projects: Object.fromEntries(config.clients.filter(c => c.posthogProjectId !== undefined).map(c => [c.clientId, c.posthogProjectId])) }) } : {}),
   };
   // Waitlist delivery for published pages: the client's own optional leadDelivery in engine config.
   // Demo mode and known UTM identifiers come from the landing settings, read at each publication.
