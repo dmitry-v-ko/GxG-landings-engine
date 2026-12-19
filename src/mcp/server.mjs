@@ -8,7 +8,7 @@ import { CoreError } from '../core/errors.mjs';
 import { AuthenticationError } from '../adapters/hub/credentials.mjs';
 import { safeError, toolResult } from './errors.mjs';
 import { propose, execute, reconcile, catalogueMetadata } from './publication.mjs';
-import { BUNDLE_EFFECTS, executeEffect, listPairs, proposeCreative, proposePair, proposeRun } from './bundles.mjs';
+import { BUNDLE_EFFECTS, executeEffect, listPairs, proposePair, proposeRun } from './bundles.mjs';
 import catalogInput from '../../schemas/landing-catalog.input.json' with { type: 'json' };
 import catalogOutput from '../../schemas/landing-catalog.output.json' with { type: 'json' };
 import publishInput from '../../schemas/landing-publish.input.json' with { type: 'json' };
@@ -19,8 +19,6 @@ import pairInput from '../../schemas/bundle-pair-create.input.json' with { type:
 import pairOutput from '../../schemas/bundle-pair-create.output.json' with { type: 'json' };
 import runInput from '../../schemas/bundle-run-add.input.json' with { type: 'json' };
 import runOutput from '../../schemas/bundle-run-add.output.json' with { type: 'json' };
-import creativeInput from '../../schemas/creative-image-render.input.json' with { type: 'json' };
-import creativeOutput from '../../schemas/creative-image-render.output.json' with { type: 'json' };
 
 const write = { readOnlyHint: false, destructiveHint: false };
 const landingTools = [
@@ -31,7 +29,6 @@ const bundleTools = [
   { name: 'bundle.pairs.list', description: 'List landing and creative pairs with their latest ad run results for a granted client, newest first.', inputSchema: pairsInput, outputSchema: pairsOutput, annotations: { readOnlyHint: true } },
   { name: 'bundle.pair.create', description: 'Save one landing version and one creative version as a pair; returns the pair id and the ad link with UTM tags. Executes after the intent is approved.', inputSchema: pairInput, outputSchema: pairOutput, annotations: write },
   { name: 'bundle.run.add', description: 'Record one ad launch of a pair, or correct a run with results and a report link. Executes after the intent is approved.', inputSchema: runInput, outputSchema: runOutput, annotations: write },
-  { name: 'creative.image.render', description: 'Render one square ad image from a headline, subline and button text, and store it privately after approval; returns the file in the shape a pair expects.', inputSchema: creativeInput, outputSchema: creativeOutput, annotations: write },
 ];
 const handlers = {
   'landing.catalog.list': { action: 'read', run: ({ args, ports }) => { validateSchema(args, catalogInput); return catalogueMetadata(ports.catalogue); } },
@@ -39,7 +36,6 @@ const handlers = {
   'bundle.pairs.list': { action: 'read', run: ({ args, binding, ports }) => listPairs(args, binding, ports.bundles) },
   'bundle.pair.create': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposePair(args, identity, binding, ports, signal) },
   'bundle.run.add': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeRun(args, identity, binding, ports, signal) },
-  'creative.image.render': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeCreative(args, identity, binding, ports, signal) },
 };
 const discovery = new Set(['initialize', 'notifications/initialized', 'ping', 'tools/list']);
 const effectPath = /^\/internal\/v1\/(execute|reconcile)\/([a-z][a-z0-9_.]*)$/;
@@ -67,10 +63,10 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-// bundles = {store, storage, renderer} is optional; without it the bundle and creative tools are not published.
+// bundles = {store} is optional; without it the bundle tools are not published.
 export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, readiness }) {
   if (!credentials || !access || !profileSource || !catalogue || !intentStore || !publisher || !readiness?.backend || !readiness?.approval) throw new Error('All engine ports and readiness probes are required');
-  if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.insert || !bundles.storage?.put || !bundles.renderer?.render)) throw new Error('Bundle store, creative storage and renderer are required together');
+  if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.insert)) throw new Error('Bundle store is required');
   const ports = { profileSource, catalogue, analytics, intentStore, publisher, identities, bundles };
   const tools = bundles ? [...landingTools, ...bundleTools] : landingTools;
   const effects = {
