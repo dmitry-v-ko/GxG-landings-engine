@@ -64,6 +64,8 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
     const output = await catalogue.build({ page, tokens: profile.tokens, assets, ...(tracking ? { tracking } : {}) });
     for (const [path, bytes] of Object.entries(output)) {
       if (path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) throw new CoreError('invalid_input', 'Invalid build path');
+      // Only static page files may come from a build; platform files at the project root are the engine's alone.
+      if (path !== 'index.html' && !/^_(?:astro|assets|tracking)\//.test(path)) throw new CoreError('invalid_input', 'Invalid build path');
       const target = path === 'index.html' ? `h/${args.route_key ?? args.hypothesis.key}/${page.key}/index.html` : path;
       if (Object.hasOwn(files, target) && !Buffer.from(files[target]).equals(Buffer.from(bytes))) throw new CoreError('conflict', 'Conflicting build assets');
       files[target] = bytes;

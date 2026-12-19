@@ -1,9 +1,23 @@
-// Rehearsal only: the engine side of one real catalogue build through the builder container.
+// Rehearsal only: the engine side of real catalogue builds through the builder container.
+// "lingering": a builder answers but keeps a process alive; the engine must refuse it and issue nothing until it is gone.
+import { readdirSync } from 'node:fs';
 import { ContainerBuilder } from '../../src/build-runner/container.mjs';
 import { AstroCatalogue } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { fixture } from '../../test/catalogue/fixture.mjs';
 
-const builder = new ContainerBuilder({ jobsDirectory: '/var/lib/landing-build/jobs', resultsDirectory: '/var/lib/landing-build/results', timeoutMs: 120000 });
-const files = await new AstroCatalogue({ env: {}, runBuild: input => builder.runBuild(input) }).build(fixture());
-const html = files['index.html'].toString();
-console.log(JSON.stringify({ files: Object.keys(files).length, bytes: Object.values(files).reduce((n, b) => n + b.length, 0), h1: /<h1[ >]/.test(html) }));
+const jobs = '/var/lib/landing-build/jobs';
+const builder = new ContainerBuilder({ jobsDirectory: jobs, resultsDirectory: '/var/lib/landing-build/results', timeoutMs: 120000 });
+const catalogue = new AstroCatalogue({ env: {}, runBuild: input => builder.runBuild(input) });
+const build = async () => {
+  const files = await catalogue.build(fixture());
+  return { files: Object.keys(files).length, bytes: Object.values(files).reduce((n, b) => n + b.length, 0), h1: /<h1[ >]/.test(files['index.html'].toString()) };
+};
+const outcome = promise => promise.then(value => JSON.stringify(value), error => error.code);
+if (process.argv[2] === 'lingering') {
+  Object.assign(builder, { waitMs: 3000, timeoutMs: 3000 });
+  console.log('answered but still alive:', await outcome(build()));
+  console.log('next job while it lives:', await outcome(build()), 'jobs issued:', readdirSync(jobs).length);
+  console.log('blocked');
+  Object.assign(builder, { waitMs: 60000, timeoutMs: 120000 });
+  console.log('after it is stopped:', await outcome(build()));
+} else console.log(await outcome(build()));

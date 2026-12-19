@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { statSync, readdirSync, lstatSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { statSync, readdirSync, lstatSync, mkdtempSync, mkdirSync, realpathSync, rmSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { runOneJob } from '../../src/build-runner/builder.mjs';
 import { join } from 'node:path';
@@ -57,7 +57,12 @@ test('with build runner "container" the engine hands the page to the builder and
   const [jobsDirectory, resultsDirectory, workDirectory] = ['jobs', 'results', 'work'].map(name => join(base, name));
   for (const path of [jobsDirectory, resultsDirectory, workDirectory]) mkdirSync(path);
   const s = await stand(t, { build: { runner: 'container', jobsDirectory, resultsDirectory, timeoutMs: 120000 } });
-  const [files, ok] = await Promise.all([s.catalogue.build(fixture()), runOneJob({ jobsDirectory, resultsDirectory, workDirectory, pollMs: 50 })]);
+  const build = async () => {
+    const { ok, alive } = await runOneJob({ jobsDirectory, resultsDirectory, workDirectory, pollMs: 50 });
+    closeSync(alive);  // the builder container exits
+    return ok;
+  };
+  const [files, ok] = await Promise.all([s.catalogue.build(fixture()), build()]);
   assert.equal(ok, true);
   assert.equal(s.sandbox.launches, 0);
   assert.match(files['index.html'].toString(), /<h1[ >]/);

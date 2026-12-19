@@ -6,12 +6,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
 import { parse as parseCss, walk as walkCss } from 'css-tree';
-import { ajv, invalid, validate, profileSchema } from '../../../catalogue/checks/schema.mjs';
-import { checkTheme, assetBytes, themeCss } from '../../../catalogue/checks/theme.mjs';
-import { resolveSectionMedia } from '../../../catalogue/media.mjs';
-import { checkPage } from '../../../catalogue/checks/page.mjs';
-import { checkVariant } from '../../../catalogue/checks/variant.mjs';
-import { checkStylesheet } from '../../../catalogue/checks/stylesheet.mjs';
+import { ajv, invalid, validate, profileSchema } from './checks/schema.mjs';
+import { checkTheme, assetBytes, themeCss } from './checks/theme.mjs';
+import { resolveSectionMedia } from './media.mjs';
+import { checkPage } from './checks/page.mjs';
+import { checkVariant } from './checks/variant.mjs';
+import { checkStylesheet } from './checks/stylesheet.mjs';
 import { runAstroBuild } from './runner.mjs';
 import { assertCatalogueTracking } from '../posthog/assert-tracking.mjs';
 import { trackingAttributes, trackingScript, trackingPath, isTrackingScript, EU_HOST, configuredSecretValues, assertNoSecrets } from '../posthog/tracking.mjs';
@@ -113,6 +113,17 @@ function prepareAssets(tokens, assets) {
   for (const path of Object.keys(files).sort()) hash.update(path).update('\0').update(files[path]);
   const base = `/_assets/${hash.digest('hex')}`;
   return { files, base };
+}
+
+// A build may only return the page and Astro's hashed stylesheets; any other path (platform configuration such as
+// vercel.json, an api/ function, scripts) is refused, and engine-written files must come back unchanged.
+export function checkOutputPaths(files, own) {
+  if (!Object.hasOwn(files, 'index.html')) invalid('catalogue/output', 'missing index.html');
+  for (const [path, bytes] of Object.entries(files)) {
+    if (path === 'index.html' || /^_astro\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{8}\.css$/.test(path)) continue;
+    if (!Object.hasOwn(own, path)) invalid(`catalogue/output/${path}`, 'the build may not add this file');
+    if (!Buffer.from(bytes).equals(own[path])) invalid(`catalogue/output/${path}`, 'the build changed an engine file');
+  }
 }
 
 async function readOutput(directory, prefix = '') {
@@ -257,19 +268,19 @@ export class AstroCatalogue {
         await writeFile(join(temporary, path), bytes);
       }
       await symlink(modules, join(temporary, 'node_modules'), 'dir');
-      for (const [path, bytes] of Object.entries(assetFiles)) {
-        const output = join(temporary, 'public', base, path);
-        await mkdir(dirname(output), { recursive: true });
-        await writeFile(output, bytes);
+      // Every static file except the page and its stylesheets comes from the engine, never from the build.
+      const own = { [`${base.slice(1)}/theme.css`]: Buffer.from(themeCss(tokens, base)), [trackingPath.slice(1)]: Buffer.from(trackingScript) };
+      for (const [path, bytes] of Object.entries(assetFiles)) own[`${base.slice(1)}/${path}`] = Buffer.from(bytes);
+      for (const [path, bytes] of Object.entries(own)) {
+        await mkdir(dirname(join(temporary, 'public', path)), { recursive: true });
+        await writeFile(join(temporary, 'public', path), bytes);
       }
-      await writeFile(join(temporary, 'public', base, 'theme.css'), themeCss(tokens, base));
-      await mkdir(join(temporary, 'public/_tracking'), { recursive: true });
-      await writeFile(join(temporary, 'public', trackingPath), trackingScript);
       const sections = page.sections.map(section => ({ ...section, media: resolveSectionMedia(section, assets, base) }));
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
       await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
       await this.runBuild({ root: temporary });
       const files = await readOutput(join(temporary, 'dist'));
+      checkOutputPaths(files, own);
       assertNoSecrets(files, secrets);
       for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));
       assertNoSecrets(files, secrets);

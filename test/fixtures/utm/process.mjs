@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { trackingPath } from '../../../src/adapters/posthog/tracking.mjs';
 import { once } from 'node:events';
 import { propose, execute, reconcile } from '../../../src/mcp/publication.mjs';
 import { LandingIdentityStore } from '../../../src/adapters/landing-identity.mjs';
@@ -43,7 +44,7 @@ const ports = {
   },
   catalogue: {
     list: async () => { const data = fixture('catalogue'); return { version: data.catalogue_version, layouts: data.layouts, blocks: data.types }; },
-    build: async ({ page, tracking }) => ({ 'index.html': Buffer.from(`<body data-posthog-key="phc_public" data-posthog-host="https://eu.i.posthog.com" data-landing-id="${tracking.landing_id}"><script src="/landing.js"></script><div class="analytics-consent"></div><h1>${page.seo.title}</h1></body>`), 'landing.js': Buffer.from('// synthetic tracker') }),
+    build: async ({ page, tracking }) => ({ 'index.html': Buffer.from(`<body data-posthog-key="phc_public" data-posthog-host="https://eu.i.posthog.com" data-landing-id="${tracking.landing_id}"><script src="${trackingPath}"></script><div class="analytics-consent"></div><h1>${page.seo.title}</h1></body>`), [trackingPath.slice(1)]: Buffer.from('// synthetic tracker') }),
   },
   analytics: { trackingConfig: async () => ({ host: 'https://eu.i.posthog.com', projectKey: 'phc_public' }) },
   intentStore: {

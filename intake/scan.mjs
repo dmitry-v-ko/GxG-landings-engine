@@ -2,8 +2,8 @@ import { readFile, readdir, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { ajv, invalid, validate } from '../catalogue/checks/schema.mjs';
-import { checkVariant } from '../catalogue/checks/variant.mjs';
+import { ajv, invalid, validate } from '../src/adapters/catalogue/checks/schema.mjs';
+import { checkVariant } from '../src/adapters/catalogue/checks/variant.mjs';
 import { AstroCatalogue } from '../src/adapters/catalogue/astro-catalogue.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));

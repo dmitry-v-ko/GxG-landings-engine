@@ -80,14 +80,14 @@ approved unpinned-source policy. No further gate change was made.
 ## Bounded stylesheet contract extension
 
 Approved by the coordinator for the scene/typography/motion requirements:
-`catalogue/checks/stylesheet.mjs` dispatches only the exact canonical
+`src/adapters/catalogue/checks/stylesheet.mjs` dispatches only the exact canonical
 `src/styles/scenes.css` path to the core scene grammar. Lookalikes, absolute
 paths and paths containing `../` get no exception. All other stylesheets and
 all variant/primitive styles use the unchanged `checkCss` in `variant.mjs`.
 The sole out-of-scope file authorized for this change is
 `src/adapters/catalogue/astro-catalogue.mjs`: its stylesheet checker import/dispatch and its section-media resolver call
-changed with coordinator approval. `catalogue/media.mjs` owns the resolver;
-closed section schemas and `catalogue/checks/page.mjs` validate optional
+changed with coordinator approval. `src/adapters/catalogue/media.mjs` owns the resolver;
+closed section schemas and `src/adapters/catalogue/checks/page.mjs` validate optional
 poster, companion, scene and security IDs and their media kinds. Only emitted local
 asset URLs are returned. Unknown IDs, wrong kinds, raw URLs and traversal
 are rejected; no variant checker was changed.

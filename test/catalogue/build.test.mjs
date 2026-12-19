@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'parse5';
-import { readFile, writeFile, stat, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile, stat, readdir, mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
 import { fixture } from './fixture.mjs';
@@ -195,4 +195,23 @@ test('two token sets build the same page and cannot overwrite each other’s ass
   assert.ok(first[cssA].includes('--color-background:#ffffff'));
   assert.ok(second[cssB].includes('--color-background:#101010'));
   for (const path of Object.keys(first).filter(path => path.startsWith('_astro/'))) assert.deepEqual(first[path], second[path]);
+});
+
+test('a build may return only the page, hashed stylesheets and unchanged engine files', async () => {
+  const extra = {
+    'vercel.json': '{}', 'api/subscribe.js': 'export default () => {}', '_astro/page.abcdefgh.js': 'x', 'robots.txt': 'x',
+    'nested/index.html': '<h1>x</h1>', '_assets/0000000000000000000000000000000000000000000000000000000000000000/theme.css': 'x',
+  };
+  for (const [path, content] of Object.entries(extra)) {
+    await assert.rejects(new AstroCatalogue({ runBuild: async ({ root }) => {
+      await runAstroBuild({ root });
+      await mkdir(dirname(join(root, 'dist', path)), { recursive: true });
+      await writeFile(join(root, 'dist', path), content);
+    } }).build(fixture()), error => error.code === 'invalid_input' && /may not add/.test(error.message), path);
+  }
+  await assert.rejects(new AstroCatalogue({ runBuild: async ({ root }) => {
+    await runAstroBuild({ root });
+    const [theme] = (await readdir(join(root, 'dist'), { recursive: true })).filter(path => path.endsWith('/theme.css'));
+    await writeFile(join(root, 'dist', theme), ':root{}');
+  } }).build(fixture()), error => error.code === 'invalid_input' && /changed an engine file/.test(error.message));
 });
