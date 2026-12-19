@@ -190,7 +190,9 @@ test('creative storage: private content-addressed upload, duplicates are success
   assert.throws(() => supabaseCreativeStorage({ url: 'http://project.supabase.test', key: 'k' }), /HTTPS/);
 });
 
-test('creative renderer: real Chromium output is deterministic, Cyrillic and offline', { timeout: 60000 }, async () => {
+test('creative renderer: real Chromium output is deterministic, Cyrillic and offline', { timeout: 60000 }, async t => {
+  try { const { chromium } = await import('playwright'); await (await chromium.launch()).close(); }
+  catch { return t.skip('no Chromium binary for this playwright version; run npx playwright install chromium'); }
   const root = new URL('../fixtures/profiles/clients/reverse/v1/', import.meta.url);
   const snapshot = { profile: JSON.parse(readFileSync(new URL('profile.json', root))), files: async path => readFileSync(new URL(path, root)) };
   const brand = await creativeBrand(snapshot);
