@@ -38,6 +38,12 @@ export function trackingAttributes(config, page) {
     if (!/^v-[a-z]{1,98}$/.test(config.variant_content?.[page.key] ?? ''))
       invalidInput('tracking/variant_content', 'a durable variant content token is required');
   }
+  if (config.demo !== undefined && typeof config.demo !== 'boolean') invalidInput('tracking/demo', 'a boolean is required');
+  const known = config.utm_known ?? [];
+  if (!Array.isArray(known) || known.length > 50 || known.some(v => typeof v !== 'string' || !/^[a-z0-9_.-]{1,64}$/.test(v)))
+    invalidInput('tracking/utm_known', 'up to 50 UTM identifiers are allowed');
+  // Analytics repeats a UTM value only when it is one of these: this landing's campaign and the settings list.
+  const utmKnown = [...new Set([config.utm_campaign ?? config.hypothesis_key, config.hypothesis_key, ...known])].join(' ');
   return {
     'data-catalogue-tracking': 'true', 'data-client-id': config.client_id,
     'data-hypothesis-key': config.hypothesis_key, 'data-variant': page.key,
@@ -48,7 +54,7 @@ export function trackingAttributes(config, page) {
     'data-section-variants': JSON.stringify(page.sections.map(s => `${s.type}/${s.variant}`)),
     'data-environment': environment, 'data-posthog-host': host, 'data-posthog-key': projectKey,
     'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.utm_campaign ?? config.hypothesis_key,
-    'data-preview': 'false', 'data-demo': 'false',
+    'data-preview': 'false', 'data-demo': String(config.demo === true), 'data-utm-known': utmKnown,
   };
 }
 

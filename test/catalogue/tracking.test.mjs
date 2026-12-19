@@ -11,7 +11,7 @@ import { openPage } from '../analytics/browser.mjs';
 const tracking = {
   host: 'https://eu.i.posthog.com', projectKey: 'phc_publicTest',
   client_id: 'reverse', hypothesis_key: 'ex-spend', build_id: 'build-1', intent_id: 'intent-1',
-  ab: true, theme: 'reverse', environment: 'production',
+  ab: true, theme: 'reverse', environment: 'production', utm_known: ['tg'],
 };
 const input = () => ({ ...fixture(), page: { ...fixture().page, key: 'b' }, tracking });
 let built;
@@ -29,7 +29,7 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
       build_id: 'build-1', intent_id: 'intent-1', ab: true, theme: 'reverse',
       section_variants: ['hero/center', 'faq/accordion', 'lead/form'],
       environment: 'production', source: event.event === 'landing_view' ? '' : event.event === 'cta_click' ? 'lead' : 'closing',
-      utm_source: 'tg', utm_medium: 'paid', utm_campaign: 'ex-spend',
+      utm_source: 'tg', utm_medium: 'other', utm_campaign: 'ex-spend',
       referrer_host: 'news.example', device_type: 'mobile',
       $current_url: 'https://landing.example/h/ex-spend/b/', $lib: 'reverse-landing',
       $process_person_profile: false, $geoip_disable: true,

@@ -11,7 +11,7 @@ import {
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 import { loadProfile } from "./profiles.mjs";
-import { waitlistFiles } from "./waitlist.mjs";
+import { waitlistFiles, UTM_VALUE } from "./waitlist.mjs";
 export async function readProject(root, env = process.env) {
   const profile = await loadProfile(root, env);
   const [csv, template, settingsText] = await Promise.all(
@@ -63,6 +63,11 @@ export async function build({
       );
     return html;
   });
+  // Analytics may only repeat UTM values the page knows: every version's campaign and the settings list.
+  const utmKnown = [...new Set([...rows.map((r) => r.utm_campaign), ...(settings.analyticsUtmValues ?? [])])]
+    .filter((v) => UTM_VALUE.test(v ?? ""));
+  for (let i = 0; i < rendered.length; i++)
+    rendered[i] = rendered[i].replace(/<body\b/, `<body data-utm-known="${escapeHTML(utmKnown.join(" "))}"`);
   const warnings = assertTracking(
     selected.map((row, i) => ({ row, html: rendered[i] })),
     { settings: tracked, target },

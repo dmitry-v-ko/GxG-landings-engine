@@ -475,7 +475,8 @@ for (const b of document.querySelectorAll("[data-close]"))
   b.onclick = () => $("#" + b.dataset.close).close();
 $("#settings-form").onsubmit = safe(async (e) => {
   e.preventDefault();
-  const settings = Object.fromEntries(new FormData(e.target));
+  // Keep settings that have no field in the dialog, such as analyticsUtmValues.
+  const settings = { ...state.settings, ...Object.fromEntries(new FormData(e.target)) };
   settings.demoMode = e.target.elements.demoMode.checked;
   const result = await api("settings", {
     settings,

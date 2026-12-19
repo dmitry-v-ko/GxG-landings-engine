@@ -22,9 +22,11 @@ left empty on purpose.
   - The baseline Loops rate limit is 10 requests/second per team; a 429 shows the visitor an error
     instead of retrying.
 - On success the API answers `{ ok: true, saved: "loops" }` and the page sends a separate PostHog/GA
-  event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). Safe UTM means
-  values of 1–64 characters from `[a-z0-9_.-]` without a phone number; anything else is dropped from
-  analytics. Loops still receives the full UTM. It is sent only
+  event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). Analytics never
+  gets `utm_term` or `utm_content`. `utm_source`, `utm_medium` and `utm_campaign` are sent only when the
+  value is a known identifier of the page (`data-utm-known`: every version's campaign, the approved links'
+  own values and `data/settings.json` → `analyticsUtmValues`); any other value is sent as `other`. A bundle
+  pair id (`p` + 16 letters a–p in `utm_content`) is sent as `pair_id`. Loops still receives the full UTM. It is sent only
   after the visitor accepted analytics, like every other event.
 
 ## Audience separation (enforced in code)
@@ -41,8 +43,15 @@ left empty on purpose.
   gxg-test page, and a reVerse version submitted there is refused.
 - A page published through Hub (`landing.page.execute`) carries the same `/api/subscribe` function. Its
   client config is the optional `leadDelivery` of that client in the engine config (`clients[]`), validated
-  the same way at engine start. Without it the function answers `503 receiver_not_configured`. The newest
-  publication replaces the client's `api/` files; pages stay immutable.
+  the same way at engine start. Without it the function answers `503 receiver_not_configured` before any
+  transport; a Hub artifact never falls back to `LEAD_WEBHOOK_URL`.
+- Demo mode for Hub publications comes from `data/settings.json`, read at each publication; anything but
+  an explicit `demoMode: false` keeps it on. It reaches both the function (`503 demo_mode`) and the page
+  (`data-demo`). Switching it later needs a new publication for the page text to change.
+- Each Hub page is recorded at publication in `api/_lib/pages.json` as `<build>/<version>` with its
+  campaign and the consent text version in force then. The function accepts only recorded pages and writes
+  that page's consent version. The newest publication replaces the other `api/` files; the publisher keeps
+  every earlier registry entry and refuses to change one. Pages and assets stay immutable.
 
 ## Contact fields written
 

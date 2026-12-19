@@ -357,6 +357,7 @@ test("local stand for gxg-test: its own page and consent, leads only into its ow
   const html = await readFile(join(b.directory, "public/v/live-test/index.html"), "utf8");
   assert.match(html, /Согласен получать письма GxG test/);
   assert.doesNotMatch(html, /Знайте свой остаток/);
+  assert.match(html, /<body data-utm-known="gxg_live_test"/);
   assert.equal(JSON.parse(await readFile(join(b.directory, "api/_lib/runtime.json"), "utf8")).leadDelivery.client, "gxg-test");
   await assert.rejects(build({ root: s.root, env, codes: ["budget"], outputRoot: await mkdtemp(join(tmpdir(), "gxg-stand-")) }));
 });

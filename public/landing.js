@@ -18,17 +18,11 @@
     theme: body.dataset.theme,
     section_variants: JSON.parse(body.dataset.sectionVariants),
   } : null;
-  // 7–15 digits, separators ignored, can be a phone number. Longer ids and 20YY-MM-DD dates cannot.
-  const hasPhone = (value) =>
-    (
-      value
-        .replace(/\p{N}{16,}/gu, "x")
-        .match(/\p{N}(?:[ _.|:-]*\p{N})*/gu) || []
-    ).some(
-      (group) =>
-        group.replace(/[ _.|:-]/g, "").length >= 7 &&
-        !/^20\d\d([ _.-]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])$/.test(group),
-    );
+  // Links can carry an email, a phone, a name or other free text. Analytics gets utm_source, utm_medium
+  // and utm_campaign only when the value is a known identifier of this page (data-utm-known), else "other";
+  // utm_term and utm_content never. A bundle pair id is a generated token and goes as pair_id.
+  // The lead form still sends the full UTM to the lead receiver.
+  const known = new Set((body.dataset.utmKnown || "").split(" ").filter(Boolean));
   const utm = {},
     safeUtm = {};
   const params = new URLSearchParams(location.search);
@@ -41,14 +35,10 @@
   ])
     if (params.has(k)) {
       utm[k] = params.get(k).slice(0, 150);
-      // Links can carry an email, a phone, a name or other free text: analytics gets only short
-      // lowercase campaign codes. The lead form still sends the full UTM to the lead receiver.
-      if (
-        /^[a-z0-9_.-]{1,64}$/.test(params.get(k)) &&
-        !hasPhone(params.get(k))
-      )
-        safeUtm[k] = params.get(k);
+      if (["utm_source", "utm_medium", "utm_campaign"].includes(k))
+        safeUtm[k] = known.has(params.get(k)) ? params.get(k) : "other";
     }
+  if (/^p[a-p]{16}$/.test(params.get("utm_content") || "")) safeUtm.pair_id = params.get("utm_content");
   const analyticsId = catalogue ? "" : body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;
@@ -270,6 +260,7 @@
             source,
             version,
             campaign,
+            build: body.dataset.build,
             utm,
           }),
         });

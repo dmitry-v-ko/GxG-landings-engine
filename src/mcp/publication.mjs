@@ -81,16 +81,27 @@ export async function execute(body, claims, access, ports) {
   const plan = preparePublication(record ? record.input : { ...args, idempotency_key: claims.idk }, { identity, binding, connectionId: binding.connectionId, profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue,
     ...(record ? { publication: record.publication } : {}) });
   if (canonicalHash(plan.intent.canonical_args) !== canonicalHash(body.args)) throw new CoreError('conflict', 'Canonical arguments changed');
+  // Without landing settings the page stays in demo mode and no lead is written.
+  const settings = await ports.waitlist?.settings?.() ?? { demoMode: true, utmKnown: [] };
+  const buildId = canonicalHash(body.args);
   const tracking = ports.analytics && {
     ...await ports.analytics.trackingConfig({ tenant: claims.ten, clientId: binding.clientId }),
     client_id: binding.clientId, hypothesis_key: body.args.hypothesis.key,
-    intent_id: body.intent_id, build_id: canonicalHash(body.args),
+    intent_id: body.intent_id, build_id: buildId, demo: settings.demoMode,
+    // The approved links' own UTM values are known too: legacy campaign and channel source and medium.
+    utm_known: [...settings.utmKnown, ...[body.args.utm_campaign, body.args.channel_context?.source, body.args.channel_context?.medium]
+      .filter(v => typeof v === 'string' && /^[a-z0-9_.-]{1,64}$/.test(v))],
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
     ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };
   // The page form posts to /api/subscribe on its own origin, so every publication carries the client's handler.
+  const leadDelivery = await ports.waitlist?.delivery(binding.clientId);
+  const campaign = (record ? body.args.utm_campaign : undefined) ?? body.args.hypothesis.key;
+  // Each page is recorded with the consent text version in force now, so later config changes never relabel it.
+  const pages = Object.fromEntries(body.args.variants.map(page => [`${buildId}/${body.args.hypothesis.key}-${page.key}`,
+    { campaign, consentTextVersion: leadDelivery?.consentTextVersion ?? '' }]));
   const files = { ...await buildFiles(body.args, snapshot, ports.catalogue, tracking),
-    ...await waitlistFiles({ leadDelivery: await ports.waitlist?.delivery(binding.clientId) }) };
+    ...await waitlistFiles({ source: 'hub', leadDelivery, demoMode: settings.demoMode, pages }) };
   await access.resolve(identity, body.args.client_ref, 'propose');
   await ports.intentStore.dispatch(body.execution_id, body.execution_token);
   try {

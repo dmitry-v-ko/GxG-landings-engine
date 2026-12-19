@@ -1,26 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { harness, EXECUTE } from '../fixtures/mcp/harness.mjs';
+import { waitlistFiles, landingSettings } from '../../src/waitlist.mjs';
+import { trackingAttributes } from '../../src/adapters/posthog/tracking.mjs';
+import { FakePublisher } from '../../src/adapters/vercel/index.mjs';
+const html = '<body data-posthog-key="phc_public" data-posthog-host="https://eu.i.posthog.com"><script src="/landing.js"></script><div class="analytics-consent"></div></body>';
 
 const delivery = { kind: 'loops', client: 'reverse', apiKeyEnv: 'LOOPS_API_KEY_REVERSE', mailingListId: 'list_hub', userGroup: 'reverse-waitlist', consentTextVersion: 'ru-test-1' };
+const live = { demoMode: false, utmKnown: ['meta'] };
 
-// Builds the Hub publication artifact through execute and loads its /api/subscribe function from disk.
-async function publishedArtifact(t, options) {
-  const h = await harness(t, options);
-  const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
-  assert.equal(result.body.status, 'succeeded');
-  const { files } = h.calls.find(c => c[0] === 'publisher.deploy')[1];
+let loaded = 0;
+async function load(files) {
   const directory = await mkdtemp(join(tmpdir(), 'hub-artifact-'));
   for (const [path, bytes] of Object.entries(files)) {
     await mkdir(join(directory, path, '..'), { recursive: true });
     await writeFile(join(directory, path), bytes);
   }
-  const handler = (await import(pathToFileURL(join(directory, 'api/subscribe.mjs')))).default;
-  return { files, handler };
+  // A fresh query string: each artifact is its own module graph.
+  return (await import(pathToFileURL(join(directory, 'api/subscribe.mjs')) + '?' + loaded++)).default;
+}
+
+// Builds the Hub publication artifact through execute and loads its /api/subscribe function from disk.
+async function publishedArtifact(t, options) {
+  const h = await harness(t, options);
+  const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
+  assert.equal(result.body.status, 'succeeded', JSON.stringify(result.body));
+  const { files } = h.calls.find(c => c[0] === 'publisher.deploy')[1];
+  const pages = JSON.parse(Buffer.from(files['api/_lib/pages.json']));
+  return { h, files, pages, handler: await load(files) };
 }
 
 async function post(handler, body) {
@@ -30,36 +41,92 @@ async function post(handler, body) {
   return result;
 }
 
-const lead = { email: 'person@example.com', consent: true, source: 'closing', version: 'ex-spend-a', campaign: 'ex-spend', utm: { utm_term: 'Example Surname' } };
+const leadFor = key => {
+  const [build, version] = key.split('/');
+  return { email: 'person@example.com', consent: true, source: 'closing', build, version, campaign: 'ignored', utm: { utm_term: 'Example Surname' } };
+};
 
-test('a Hub publication carries a working /api/subscribe with the client config', async t => {
-  const { files, handler } = await publishedArtifact(t, { waitlist: { delivery: async clientId => clientId === 'reverse' ? delivery : undefined } });
-  assert.ok(Object.keys(files).some(p => /^h\/.+\/index\.html$/.test(p)));
-  for (const path of ['api/subscribe.mjs', 'api/_lib/leads.mjs', 'api/_lib/loops.mjs', 'api/_lib/runtime.json'])
-    assert.ok(Object.hasOwn(files, path), path);
-  assert.deepEqual(JSON.parse(Buffer.from(files['api/_lib/runtime.json'])), { demoMode: false, leadDelivery: delivery, versions: null });
-
-  const saved = { key: process.env.LOOPS_API_KEY_REVERSE, fetch: globalThis.fetch };
-  const loops = [];
-  globalThis.fetch = async (url, o) => { loops.push([url, o]); return new Response(JSON.stringify({ success: true, id: 'c' }), { status: 200 }); };
-  t.after(() => {
+function fakeNetwork(t) {
+  const saved = { key: process.env.LOOPS_API_KEY_REVERSE, hook: process.env.LEAD_WEBHOOK_URL, fetch: globalThis.fetch };
+  const calls = [];
+  globalThis.fetch = async (url, o) => { calls.push([String(url), o]); return new Response(JSON.stringify({ success: true, id: 'c' }), { status: 200 }); };
+  calls.restore = () => {
     globalThis.fetch = saved.fetch;
-    if (saved.key === undefined) delete process.env.LOOPS_API_KEY_REVERSE; else process.env.LOOPS_API_KEY_REVERSE = saved.key;
-  });
+    for (const [name, value] of [['LOOPS_API_KEY_REVERSE', saved.key], ['LEAD_WEBHOOK_URL', saved.hook]])
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  };
+  t.after(calls.restore);
   process.env.LOOPS_API_KEY_REVERSE = 'test-key-not-real';
-  assert.deepEqual(await post(handler, lead), { status: 200, body: { ok: true, saved: 'loops' } });
-  assert.equal(loops.length, 1);
-  const contact = JSON.parse(loops[0][1].body);
+  process.env.LEAD_WEBHOOK_URL = 'https://webhook.example/leads';
+  return calls;
+}
+
+test('a Hub publication carries a working /api/subscribe with the client config and pinned pages', async t => {
+  const { files, pages, handler } = await publishedArtifact(t, { waitlist: { delivery: async clientId => clientId === 'reverse' ? delivery : undefined, settings: async () => live } });
+  for (const path of ['api/subscribe.mjs', 'api/_lib/leads.mjs', 'api/_lib/loops.mjs', 'api/_lib/runtime.json', 'api/_lib/pages.json'])
+    assert.ok(Object.hasOwn(files, path), path);
+  assert.deepEqual(JSON.parse(Buffer.from(files['api/_lib/runtime.json'])), { source: 'hub', demoMode: false, leadDelivery: delivery, versions: null });
+  const keys = Object.keys(pages);
+  assert.ok(keys.length >= 1 && keys.every(k => /^[a-f0-9]{64}\/ex-spend-[a-z0-9-]+$/.test(k)), keys.join());
+  assert.ok(Object.values(pages).every(p => p.consentTextVersion === 'ru-test-1' && p.campaign === 'ex-spend'));
+
+  const calls = fakeNetwork(t);
+  assert.deepEqual(await post(handler, leadFor(keys[0])), { status: 200, body: { ok: true, saved: 'loops' } });
+  assert.equal(calls.length, 1);
+  const contact = JSON.parse(calls[0][1].body);
   assert.deepEqual(contact.mailingLists, { list_hub: true });
-  assert.equal(contact.landingVersion, 'ex-spend-a');
   assert.equal(contact.landingCampaign, 'ex-spend');
+  assert.equal(contact.waitlistConsentVersion, 'ru-test-1');
   assert.equal(contact.utmTerm, 'Example Surname');
-  for (const bad of [{ ...lead, version: '../x' }, { ...lead, campaign: 'has space' }, { ...lead, consent: false }])
+  const [build, version] = keys[0].split('/');
+  for (const bad of [{ ...leadFor(keys[0]), build: 'f'.repeat(64) }, { ...leadFor(keys[0]), version: 'ex-spend-zz' }, { ...leadFor(keys[0]), build: undefined },
+    { ...leadFor(keys[0]), consent: false }, { ...leadFor(`${build}/${version}`), version: '__proto__' }])
     assert.equal((await post(handler, bad)).status, 400);
-  assert.equal(loops.length, 1);
+  assert.equal(calls.length, 1);
 });
 
-test('without client waitlist config the published handler answers, but refuses to save', async t => {
-  const { handler } = await publishedArtifact(t);
-  assert.deepEqual(await post(handler, lead), { status: 503, body: { error: 'receiver_not_configured' } });
+test('demo mode from the landing settings reaches the Hub handler and the page', async t => {
+  const analytics = { trackingConfig: async () => ({ host: 'https://eu.i.posthog.com', projectKey: 'phc_public' }) };
+  for (const settings of [async () => ({ demoMode: true, utmKnown: [] }), undefined]) {
+    const { h, pages, handler } = await publishedArtifact(t, { analytics, waitlist: { delivery: async () => delivery, ...(settings ? { settings } : {}) } });
+    const calls = fakeNetwork(t);
+    assert.deepEqual(await post(handler, leadFor(Object.keys(pages)[0])), { status: 503, body: { error: 'demo_mode' } });
+    assert.equal(calls.length, 0);
+    calls.restore();
+    const tracking = h.calls.find(c => c[0] === 'catalogue.build')[1].tracking;
+    assert.equal(tracking.demo, true);
+    assert.equal(trackingAttributes(tracking, { key: 'a', sections: [] })['data-demo'], 'true');
+  }
+  assert.deepEqual(landingSettings('{"demoMode": true}'), { demoMode: true, utmKnown: [] });
+  assert.equal(landingSettings('{}').demoMode, true);
+  assert.equal(landingSettings('{"demoMode": false}').demoMode, false);
+  assert.throws(() => landingSettings('{"analyticsUtmValues": ["Example Surname"]}'));
+});
+
+test('a Hub handler without client leadDelivery refuses before any transport, even with LEAD_WEBHOOK_URL', async t => {
+  const { pages, handler } = await publishedArtifact(t, { waitlist: { delivery: async () => undefined, settings: async () => live } });
+  const calls = fakeNetwork(t);
+  assert.deepEqual(await post(handler, leadFor(Object.keys(pages)[0])), { status: 503, body: { error: 'receiver_not_configured' } });
+  assert.equal(calls.length, 0);
+});
+
+test('an earlier page keeps the consent version it was published with after api/ is replaced', async t => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'gxg-publisher-'));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  const publisher = new FakePublisher({ stateDirectory, bindings: { reverse: { projectId: 'prj_test', orgId: 'team_test', baseUrl: 'https://example.test' } } });
+  const old = 'b'.repeat(64) + '/old-a', next = 'c'.repeat(64) + '/new-a';
+  const publication = async (key, page, consentTextVersion) => ({ clientId: 'reverse', intentId: `intent-${key}`, inputs: { hypothesis: key },
+    files: { [`h/${key}/a/index.html`]: html, ...await waitlistFiles({ source: 'hub', demoMode: false, leadDelivery: { ...delivery, consentTextVersion },
+      pages: { [page]: { campaign: key, consentTextVersion } } }) } });
+  await publisher.deploy(await publication('old', old, 'v1'));
+  await publisher.deploy(await publication('new', next, 'v2'));
+  const { files } = await publisher.liveSet({ clientId: 'reverse' });
+  assert.deepEqual(Object.keys(JSON.parse(files['api/_lib/pages.json'])).sort(), [old, next].sort());
+  await assert.rejects(publisher.deploy(await publication('again', old, 'v3')), { code: 'conflict' });
+  const handler = await load(files);
+  const calls = fakeNetwork(t);
+  for (const [key, version] of [[old, 'v1'], [next, 'v2']]) {
+    assert.equal((await post(handler, leadFor(key))).status, 200);
+    assert.equal(JSON.parse(calls.at(-1)[1].body).waitlistConsentVersion, version);
+  }
 });

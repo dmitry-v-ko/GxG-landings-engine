@@ -19,8 +19,8 @@ export const QUERIES = {
     "properties.version AS version, properties.utm_source AS utm_source, properties.referrer_host AS referrer",
     "version, utm_source, referrer",
   ),
-  // Bundle pairs are tagged with utm_content = pair id.
-  pairs: funnel("properties.utm_content AS pair", "pair"),
+  // Bundle pairs are tagged with utm_content = pair id; the page sends it to analytics as pair_id.
+  pairs: funnel("properties.pair_id AS pair", "pair"),
   designs: funnel(
     "properties.version AS version, properties.design_variant AS design",
     "version, design",
@@ -34,7 +34,7 @@ export const QUERIES = {
   FROM events WHERE ${FILTER} GROUP BY version, build ORDER BY last_event DESC LIMIT 1000`,
   proof: `SELECT event, properties.version AS version, properties.design_variant AS design,
   properties.environment AS environment, count() AS n
-  FROM events WHERE properties.utm_content = {marker} AND timestamp > now() - INTERVAL 1 DAY
+  FROM events WHERE properties.utm_campaign = {marker} AND timestamp > now() - INTERVAL 1 DAY
   GROUP BY event, version, design, environment ORDER BY event LIMIT 100`,
 };
 

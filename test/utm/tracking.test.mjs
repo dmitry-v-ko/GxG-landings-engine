@@ -40,16 +40,16 @@ test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritativ
     assert.equal(event.properties.hypothesis_key, input.hypothesis.key);
     assert.equal(event.properties.variant, key);
     assert.equal(event.properties.utm_campaign, result.landing_id);
-    assert.equal(event.properties.utm_content, content);
+    assert.equal(event.properties.utm_content, undefined);
     assert.equal(event.properties.utm_source, 'newsletter');
     assert.equal(event.properties.utm_medium, 'email');
     events.push(event);
     const unsafe = openPage(files, { query: '?utm_source=person@example.test&utm_medium=79161234567' });
     unsafe.choose('yes');
-    assert.equal(unsafe.events()[0].properties.utm_source, undefined);
-    assert.equal(unsafe.events()[0].properties.utm_medium, undefined);
+    assert.equal(unsafe.events()[0].properties.utm_source, 'other');
+    assert.equal(unsafe.events()[0].properties.utm_medium, 'other');
   }
-  assert.notEqual(events[0].properties.utm_content, events[1].properties.utm_content);
+  assert.notEqual(events[0].properties.variant, events[1].properties.variant);
   const retried = (await s.call(input)).body.result.structuredContent;
   assert.equal(retried.intent_id, result.intent_id);
   assert.deepEqual(retried.live_utm_urls, result.planned_utm_urls);

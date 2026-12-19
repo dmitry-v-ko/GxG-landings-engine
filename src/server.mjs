@@ -227,7 +227,7 @@ export async function startServer({
         if (url.pathname === "/api/settings") {
           busy = true;
           try {
-            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "designVariant", "demoMode"];
+            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "designVariant", "demoMode", "analyticsUtmValues"];
             if (Object.keys(body.settings).some((k) => !allowed.includes(k)))
               throw Error("Неизвестная настройка");
             validateSettings(body.settings);

@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
 import { supabaseCreativeStorage } from '../adapters/creatives/supabase-storage.mjs';
 import { playwrightRenderer } from '../adapters/creatives/playwright.mjs';
 import { validateLeadDelivery } from '../loops.mjs';
+import { landingSettings } from '../waitlist.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -94,7 +95,9 @@ export async function createEngine({ config, env = process.env, storageTransport
     renderer: renderer ?? playwrightRenderer(),
   };
   // Waitlist delivery for published pages: the client's own optional leadDelivery in engine config.
-  const waitlist = { delivery: async clientId => config.clients.find(c => c.clientId === clientId)?.leadDelivery };
+  // Demo mode and known UTM identifiers come from the landing settings, read at each publication.
+  const waitlist = { delivery: async clientId => config.clients.find(c => c.clientId === clientId)?.leadDelivery,
+    settings: async () => landingSettings(await readFile(new URL('../../data/settings.json', import.meta.url), 'utf8')) };
   const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist,
     readiness: { backend: storageTransport.ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }

@@ -5,6 +5,19 @@ import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./v
 // The waitlist function under api/ serves every landing of the client: the newest publication replaces it.
 // Pages and assets stay immutable.
 const shared = path => path.startsWith("api/");
+// The waitlist page registry is the exception: entries of earlier pages are kept and can never change,
+// so an old page keeps the consent text version it was published with.
+const PAGES = "api/_lib/pages.json";
+function mergePages(live, next) {
+  let a, b;
+  try {
+    a = JSON.parse(Buffer.from(live, "base64").toString("utf8"));
+    b = JSON.parse(Buffer.from(next, "base64").toString("utf8"));
+  } catch { throw new PublisherError("conflict", "Unreadable waitlist page registry"); }
+  for (const [key, value] of Object.entries(b))
+    if (Object.hasOwn(a, key) && canonicalHash(a[key]) !== canonicalHash(value)) throw new PublisherError("conflict", "A published page cannot change its waitlist entry");
+  return Buffer.from(JSON.stringify({ ...a, ...b })).toString("base64");
+}
 
 // Authentication, dispatch CAS, grants and build gates are the inbound adapter's responsibility.
 export class Publisher {
@@ -98,10 +111,12 @@ export class Publisher {
       for (const [path, bytes] of Object.entries(encoded)) {
         if (!shared(path) && Object.hasOwn(state.live.files, path) && state.live.files[path] !== bytes) throw new PublisherError("conflict", "A live file cannot be overwritten by another intent");
       }
+      const merged = { ...state.live.files, ...encoded };
+      if (Object.hasOwn(encoded, PAGES) && Object.hasOwn(state.live.files, PAGES)) merged[PAGES] = mergePages(state.live.files[PAGES], encoded[PAGES]);
       const buildId = canonicalHash({ intentId, fingerprint, previousBuild: state.live.buildId });
       const candidate = {
         buildId, deploymentId: null,
-        files: { ...state.live.files, ...encoded },
+        files: merged,
         landings: [...state.live.landings, { intentId, buildId, inputs, urls }],
       };
       const attempt = { intentId, fingerprint, inputsHash: canonicalHash(inputs), candidate };
