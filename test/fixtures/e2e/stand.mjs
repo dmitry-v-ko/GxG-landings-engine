@@ -27,7 +27,7 @@ const json = (res, value, status = 200) => {
 const bytes = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks); };
 const pem = key => key.export({ type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem' });
 
-export async function stand(t, { profileSource = 'hub', profileDirectories } = {}) {
+export async function stand(t, { profileSource = 'hub', profileDirectories, publication = true } = {}) {
   const oldMode = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   t.after(() => { if (oldMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldMode; });
@@ -203,6 +203,12 @@ export async function stand(t, { profileSource = 'hub', profileDirectories } = {
     clients: [{ tenant, clientId: 'reverse', connectionId: 'landing-pilot', baseUrl: site, projectId: 'prj_Stand', orgId: 'team_Stand',
       vercelTokenName: 'VERCEL_TOKEN', posthogProjectKeyName: 'POSTHOG_PROJECT_KEY' }],
   };
+  if (!publication) {  // no Vercel or PostHog credential or id anywhere: the engine must start without them
+    config.publication = { enabled: false };
+    for (const name of ['projectId', 'orgId', 'vercelTokenName', 'posthogProjectKeyName']) delete config.clients[0][name];
+    delete env.VERCEL_TOKEN;
+    delete env.POSTHOG_PROJECT_KEY;
+  }
   const transport = {
     async createMcpClient({ url, headers, signal, maxResponseBytes }) {
       const client = new Client({ name: 'landing-engine', version: '1' });
