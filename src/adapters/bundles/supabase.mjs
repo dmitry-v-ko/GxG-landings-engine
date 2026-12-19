@@ -1,6 +1,11 @@
 // Bundle store on the platform Postgres (table public.landing_creative_bundles) through Supabase REST.
 const TABLE = "landing_creative_bundles";
 const PAGE = 1000;
+const OPERATION = ["kind", "pair_id", "run_id", "platform", "ad_ref", "period_from", "period_to", "results", "report_ref", "hypothesis", "landing", "creative", "link"];
+// Key order inside jsonb is not preserved, so compare values with sorted keys.
+const canonical = (v) =>
+  Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
+const sameOperation = (a, b) => OPERATION.every((k) => JSON.stringify(canonical(a[k] ?? null)) === JSON.stringify(canonical(b[k] ?? null)));
 
 export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY, fetch: http = fetch } = {}) {
   if (!url || !key) throw Error("bundle: задайте SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY в окружении");
@@ -26,18 +31,18 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
     return body;
   }
   const scope = (where) => ({ client: `eq.${where.client}`, company: `eq.${where.company}` });
-  const same = (a, b) => a.kind === b.kind && a.pair_id === b.pair_id && (a.run_id ?? null) === (b.run_id ?? null);
   return {
     async findPair(where, pair_id) {
       const [row] = await call({ ...scope(where), kind: "eq.pair", pair_id: `eq.${pair_id}`, limit: "1" });
       return row ?? null;
     },
     async list(where) {
+      // The server may cap a page below PAGE, so only an empty page ends the read.
       const rows = [];
-      for (let offset = 0; ; offset += PAGE) {
-        const page = await call({ ...scope(where), order: "id.asc", limit: String(PAGE), offset: String(offset) });
+      for (;;) {
+        const page = await call({ ...scope(where), order: "id.asc", limit: String(PAGE), offset: String(rows.length) });
+        if (!page.length) return rows;
         rows.push(...page);
-        if (page.length < PAGE) return rows;
       }
     },
     async insert(row) {
@@ -52,7 +57,7 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
           : { ...scope(row), kind: "eq.pair", pair_id: `eq.${row.pair_id}` };
         const [existing] = await call({ ...query, limit: "1" });
         if (!existing) throw error;
-        if (!same(existing, row)) throw Error("bundle: ключ идемпотентности уже занят другой записью");
+        if (!sameOperation(existing, row)) throw Error("bundle: ключ идемпотентности уже использован с другими данными");
         return { ...existing, existing: true };
       }
     },

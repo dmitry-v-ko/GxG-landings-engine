@@ -58,19 +58,24 @@ export async function addRun(store, { client, company, pair_id, run, platform = 
     run_id = `${pair_id}-r${idempotency_key ? createHash("sha256").update(idempotency_key).digest("hex").slice(0, 12) : randomBytes(6).toString("hex")}`;
   else if (!/^[A-Za-z0-9_-]{1,80}$/.test(run_id) || !run_id.startsWith(pair_id + "-"))
     throw Error("bundle: номер прогона должен начинаться с номера пары");
+  else if (!(await store.list(where)).some((r) => r.kind === "run" && r.pair_id === pair_id && r.run_id === run_id))
+    throw Error("bundle: прогон для исправления не найден");
   const row = { ...where, kind: "run", pair_id, run_id, platform, recorded_by };
   for (const [k, v] of Object.entries({ ad_ref, period_from: from, period_to: to, results, report_ref, idempotency_key }))
     if (v !== undefined) row[k] = v;
   return store.insert(row);
 }
 
-// The latest row of a run supersedes earlier ones; earlier rows stay in the table as history.
+// The latest row of a run, by (recorded_at, id), supersedes earlier ones; earlier rows stay in the table as history.
+// recorded_at is compared as the store returns it, so the database's microsecond precision is kept.
+const later = (a, b) => a.recorded_at > b.recorded_at || (a.recorded_at === b.recorded_at && a.id > b.id);
 export function summarize(rows) {
   return rows
     .filter((r) => r.kind === "pair")
     .map((pair) => {
       const latest = new Map();
-      for (const run of rows.filter((r) => r.kind === "run" && r.pair_id === pair.pair_id)) latest.set(run.run_id, run);
+      for (const run of rows.filter((r) => r.kind === "run" && r.pair_id === pair.pair_id))
+        if (!latest.has(run.run_id) || later(run, latest.get(run.run_id))) latest.set(run.run_id, run);
       return { ...pair, runs: [...latest.values()] };
     });
 }

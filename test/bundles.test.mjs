@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryBundleStore, addRun, createPair, importLedgerPairs, showBundles } from "../src/bundles.mjs";
+import { MemoryBundleStore, addRun, createPair, importLedgerPairs, showBundles, summarize } from "../src/bundles.mjs";
 import { bundleCommand } from "../src/bundle-cli.mjs";
 import { supabaseBundleStore } from "../src/adapters/bundles/supabase.mjs";
 import { QUERIES, parseStatsArgs } from "../src/stats.mjs";
@@ -63,6 +63,7 @@ test("bad runs and scopes are refused", async () => {
   await assert.rejects(addRun(store, { ...base, results: null }), /значением JSON/);
   await assert.rejects(addRun(store, { ...base, report_ref: "file:///x" }), /https/);
   await assert.rejects(addRun(store, { ...base, run: "other-r1" }), /начинаться с номера пары/);
+  await assert.rejects(addRun(store, { ...base, run: `${pair_id}-typo` }), /не найден/);
   await assert.rejects(pair(store, { company: "../x" }), /неверная компания/);
   await assert.rejects(pair(store, { landing: { url: "http://x.test/", version: "1" } }), /https/);
 });
@@ -120,6 +121,14 @@ test("parallel new runs of one pair get distinct ids; a retried idempotent run k
   assert.equal((await showBundles(store, where))[0].runs.length, 3);
 });
 
+test("the latest correction wins by recording time, then by id", () => {
+  const p = { kind: "pair", pair_id: "pa" };
+  const run = (id, recorded_at, results) => ({ id, kind: "run", pair_id: "pa", run_id: "pa-r1", recorded_at, results });
+  const rows = [p, run(518, "2026-12-19T13:02:24.559393+00:00", 1), run(517, "2026-12-19T13:02:24.613469+00:00", 2), run(519, "2026-12-19T13:02:24.613469+00:00", 3)];
+  assert.equal(summarize(rows)[0].runs[0].results, 3);
+  assert.equal(summarize(rows.slice(0, 3))[0].runs[0].results, 2);
+});
+
 test("the earlier git ledger pair moves into the table with the same id and time", async () => {
   const store = new MemoryBundleStore();
   const p = await pair(new MemoryBundleStore());
@@ -135,7 +144,8 @@ test("the earlier git ledger pair moves into the table with the same id and time
 test("Supabase store reads every page, keeps errors free of the key, and refuses a reused idempotency key", async () => {
   const pageRows = (n, from) => Array.from({ length: n }, (_, i) => ({ id: from + i, kind: "pair", pair_id: "p" }));
   let calls = [];
-  const replies = [{ status: 200, body: pageRows(1000, 1) }, { status: 200, body: pageRows(1, 1001) }];
+  // The server caps pages at 500: reading continues until an empty page.
+  const replies = [{ status: 200, body: pageRows(500, 1) }, { status: 200, body: pageRows(500, 501) }, { status: 200, body: pageRows(1, 1001) }, { status: 200, body: [] }];
   const fakeFetch = async (url, init) => {
     calls.push({ url: new URL(url), init });
     const { status, body } = replies.shift();
@@ -143,13 +153,19 @@ test("Supabase store reads every page, keeps errors free of the key, and refuses
   };
   const store = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: fakeFetch });
   assert.equal((await store.list(where)).length, 1001);
-  assert.equal(calls[1].url.searchParams.get("offset"), "1000");
+  assert.deepEqual(calls.map((c) => c.url.searchParams.get("offset")), ["0", "500", "1000", "1001"]);
   replies.push({ status: 403, body: { code: "42501", message: "bad key secret-key-123" } });
   await assert.rejects(store.list(where), (e) => !e.message.includes("secret-key-123") && /403 \(42501\)/.test(e.message));
   const failing = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: async () => { throw Error("connect secret-key-123"); } });
   await assert.rejects(failing.list(where), (e) => !e.message.includes("secret-key-123"));
   replies.push({ status: 409, body: { code: "23505" } }, { status: 200, body: [{ kind: "run", pair_id: "pother", run_id: "pother-r1" }] });
-  await assert.rejects(store.insert({ ...where, kind: "run", pair_id: "pmine", run_id: "pmine-r1", idempotency_key: "k" }), /уже занят/);
+  await assert.rejects(store.insert({ ...where, kind: "run", pair_id: "pmine", run_id: "pmine-r1", idempotency_key: "k" }), /другими данными/);
+  replies.push({ status: 409, body: { code: "23505" } }, { status: 200, body: [{ kind: "run", pair_id: "pmine", run_id: "pmine-r1", platform: "meta", results: [1] }] });
+  await assert.rejects(store.insert({ ...where, kind: "run", pair_id: "pmine", run_id: "pmine-r1", platform: "meta", results: [2], idempotency_key: "k" }), /другими данными/,
+    "a changed report under the same key is not a retry");
+  replies.push({ status: 409, body: { code: "23505" } }, { status: 200, body: [{ id: 3, kind: "run", pair_id: "pmine", run_id: "pmine-r1", platform: "meta", results: { b: 1, a: 2 } }] });
+  const retried = await store.insert({ ...where, kind: "run", pair_id: "pmine", run_id: "pmine-r1", platform: "meta", results: { a: 2, b: 1 }, idempotency_key: "k" });
+  assert.equal(retried.existing, true, "an exact retry returns the stored row even if jsonb reordered keys");
 });
 
 test("PostHog stats can group visits and leads by pair", () => {

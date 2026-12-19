@@ -19,4 +19,4 @@ A run can be created before any report exists. Results are free-form JSON and `-
 original report; parsing rules will follow the first real report. Repeating `--run <run_id>` adds a
 corrected row; the latest row wins and earlier rows stay as history.
 
-The first pair was moved from the earlier git ledger with `bundle import-ledger --file <ledger.jsonl from commit 1d5fff0> --company reverse`, keeping its id and time.
+The first pair is to be moved from the earlier git ledger, right after the table is created in production, with `bundle import-ledger --file <ledger.jsonl from commit 1d5fff0> --company reverse`, keeping its id and time; check the result against the old ledger before switching.
