@@ -17,6 +17,9 @@ function rejectControlCharacters(value, field = "$") {
   }
 }
 
+// Section content schemas define which of these a section may carry; the kinds match catalogue/checks/page.mjs.
+const EXTRA_MEDIA_KINDS = { poster: ["wide", "square"], companion: ["screen"], scene: ["wide"], security: ["screen"] };
+
 function validateMedia(value, field, profile, manifest) {
   if (value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
@@ -26,13 +29,14 @@ function validateMedia(value, field, profile, manifest) {
   for (const [key, entry] of Object.entries(value)) {
     const path = `${field}.${key}`;
     if (key === "media") {
-      validateSchema(entry, {
-        type: "object", additionalProperties: false, required: ["image"],
-        properties: { image: inputSchema.$defs.slug },
-      }, path);
-      const image = profile.images?.find(image => image.id === entry.image);
-      if (!image) invalidInput(`${path}.image`, "image is absent from the pinned profile");
-      if (!manifest.media_kinds.includes(image.kind)) invalidInput(`${path}.image`, "media kind is not accepted by this variant");
+      validateSchema(entry, { type: "object", required: ["image"], properties: { image: inputSchema.$defs.slug }, additionalProperties: true }, path);
+      for (const [ref, kinds] of Object.entries({ image: manifest.media_kinds, ...EXTRA_MEDIA_KINDS })) {
+        if (entry[ref] === undefined) continue;
+        validateSchema(entry[ref], inputSchema.$defs.slug, `${path}.${ref}`);
+        const image = profile.images?.find(image => image.id === entry[ref]);
+        if (!image) invalidInput(`${path}.${ref}`, "image is absent from the pinned profile");
+        if (!kinds.includes(image.kind)) invalidInput(`${path}.${ref}`, "media kind is not accepted by this variant");
+      }
     } else validateMedia(entry, path, profile, manifest);
   }
 }
