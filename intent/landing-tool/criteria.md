@@ -1,6 +1,6 @@
 # Landing tool: acceptance criteria
 
-Source: [`docs/BRIEF.md`](../../docs/BRIEF.md) (success check) and [`docs/decisions/landing-tool-architecture.md`](../../docs/decisions/landing-tool-architecture.md), including the owner decisions of 2026-12-10. Test levels: `test` = automated in `npm test`, `scan` = static check of the repository, `manual` = recorded run against real accounts.
+Source: [`docs/intent.md`](../../docs/intent.md) (success check) and [`docs/decisions/landing-tool-architecture.md`](../../docs/decisions/landing-tool-architecture.md), including the owner decisions of 2026-12-10. Test levels: `test` = automated in `npm test`, `scan` = static check of the repository, `manual` = recorded run against real accounts.
 
 ## Trust boundary and identity
 

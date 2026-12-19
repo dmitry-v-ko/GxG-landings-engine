@@ -136,7 +136,7 @@ The playbook's example texts become the seed rows of `data/ads.csv` and the visu
 1. **Studio:** the new tab «Креативы → Шаблон» duplicates a built-in template under a new id. The owner edits `template.html` and the style checkboxes, which write `layout.json`. The preview shows all three formats with safe zones drawn over them.
 2. **Files:** copy a folder, edit, then run `npm run ads -- check`.
 
-Saving runs the same validation as a build and renders the seed row in every format. A template that overflows or covers a safe zone with sample text is not saved. There is no drag-and-drop editor, the same scope decision as for landings in `docs/BRIEF.md`.
+Saving runs the same validation as a build and renders the seed row in every format. A template that overflows or covers a safe zone with sample text is not saved. There is no drag-and-drop editor, the same scope decision as for landings in `docs/intent.md`.
 
 ## 5. Backgrounds
 

@@ -2,7 +2,7 @@
 
 Status: **architecture agreed by the owner on 2026-12-10** with the changes in section 0. Docs only: no code, no file moves, no deployments.
 Date: 2026-12-10. Base: engine `main` at `1d8e76f`; GxG Hub `origin/main` at `b788365`.
-Intent: [`docs/BRIEF.md`](../BRIEF.md). Criteria: [`intent/landing-tool/criteria.md`](../../intent/landing-tool/criteria.md). Profile schema: [`docs/schemas/client-profile.v1.schema.json`](../schemas/client-profile.v1.schema.json). Block catalogue plan: [`docs/CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) (committed here unchanged from the local copy of 2026-12-04).
+Intent: [`docs/intent.md`](../intent.md). Criteria: [`intent/landing-tool/criteria.md`](../../intent/landing-tool/criteria.md). Profile schema: [`docs/schemas/client-profile.v1.schema.json`](../schemas/client-profile.v1.schema.json). Block catalogue plan: [`docs/CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) (committed here unchanged from the local copy of 2026-12-04).
 
 Supersedes: [client-profiles-and-bundles.md](client-profiles-and-bundles.md) sections 2.1, 2.2, 2.4, 2.5, 3 and 6, and [meta-ad-creatives-design.md](meta-ad-creatives-design.md) as a plan for this repository.
 
