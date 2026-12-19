@@ -56,6 +56,9 @@ function profileSources(config, env, storageTransport) {
 export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
+  // Only a JSON boolean switches publication: 0, "false" or null must not open it (or look closed to an operator check).
+  if (config.publication !== undefined && typeof config.publication?.enabled !== 'boolean')
+    throw new Error('publication.enabled must be true or false');
   const clientIds = new Set();
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.
