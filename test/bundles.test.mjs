@@ -11,11 +11,19 @@ import { QUERIES, parseStatsArgs } from "../src/stats.mjs";
 const where = { client: "reverse", company: "reverse" };
 const landing = { url: "https://reverse-landing-versions-dimaaffect-3157s-projects.vercel.app/v/budget/", version: "budget@a452091" };
 const creative = (sha = "a".repeat(64)) => ({ id: "budget-glow-v1", files: [{ name: "1080x1350.png", sha256: sha }] });
+// A store whose journal already records the hypotheses these tests pair against.
+const journal = () => {
+  const store = new MemoryBundleStore();
+  for (const hypothesis of ["reverse_budget", "first", "second"])
+    store.rows.push({ id: store.rows.length + 1, recorded_at: "2026-12-19T00:00:00.000Z", ...where, kind: "hypothesis", hypothesis,
+      statement: "s", target_metric: "m", expected_change: "e", status: "draft", recorded_by: "test" });
+  return store;
+};
 const pair = (store, extra = {}) =>
   createPair(store, { ...where, hypothesis: "reverse_budget", landing, creative: creative(), recorded_by: "test", ...extra });
 
 test("a pair links one landing version to one creative version with a tagged link", async () => {
-  const p = await pair(new MemoryBundleStore());
+  const p = await pair(journal());
   assert.match(p.pair_id, /^p[a-p]{16}$/);
   const url = new URL(p.link);
   assert.equal(url.origin + url.pathname, landing.url);
@@ -25,19 +33,27 @@ test("a pair links one landing version to one creative version with a tagged lin
   assert.doesNotMatch(p.pair_id, /\d/, "the page drops phone-like UTM values");
 });
 
-test("the same pair is stored once; a new creative version is a new pair", async () => {
+test("a new pair needs a hypothesis recorded for the same client and company; ledger import does not", async () => {
   const store = new MemoryBundleStore();
+  await assert.rejects(pair(store), (e) => e.code === "not_found");
+  store.rows.push({ id: 1, client: "reverse", company: "other", kind: "hypothesis", hypothesis: "reverse_budget", status: "draft" });
+  await assert.rejects(pair(store), (e) => e.code === "not_found");
+  assert.equal(store.rows.filter((r) => r.kind === "pair").length, 0);
+});
+
+test("the same pair is stored once; a new creative version is a new pair", async () => {
+  const store = journal();
   const a = await pair(store);
   const again = await pair(store);
   const b = await pair(store, { creative: creative("b".repeat(64)) });
   assert.equal(again.pair_id, a.pair_id);
   assert.equal(again.existing, true);
   assert.notEqual(b.pair_id, a.pair_id);
-  assert.equal(store.rows.length, 2);
+  assert.equal(store.rows.filter((r) => r.kind === "pair").length, 2);
 });
 
 test("a run is created before any report; corrections keep history; results are free-form", async () => {
-  const store = new MemoryBundleStore();
+  const store = journal();
   const { pair_id } = await pair(store);
   const first = await addRun(store, { ...where, pair_id, recorded_by: "test" });
   assert.match(first.run_id, new RegExp(`^${pair_id}-r[a-f0-9]{12}$`));
@@ -53,7 +69,7 @@ test("a run is created before any report; corrections keep history; results are 
 });
 
 test("bad runs and scopes are refused", async () => {
-  const store = new MemoryBundleStore();
+  const store = journal();
   const { pair_id } = await pair(store);
   const base = { ...where, pair_id, recorded_by: "test" };
   await assert.rejects(addRun(store, { ...base, pair_id: "paaaaaaaaaaaaaaaa" }), /пара не найдена/);
@@ -73,6 +89,15 @@ test("CLI hashes creative files and records a run with JSON results", async () =
   const png = join(dir, "1080x1350.png");
   await writeFile(png, "fake-png");
   const store = new MemoryBundleStore();
+  const pairArgs = ["pair", "--client", "reverse", "--company", "reverse", "--hypothesis", "reverse_budget",
+    "--landing-url", landing.url, "--landing-version", landing.version, "--creative-id", "budget-glow-v1", "--creative-file", png];
+  await assert.rejects(bundleCommand(store, pairArgs), (e) => e.code === "not_found" && /нет записи этой гипотезы/.test(e.message));
+  assert.equal(store.rows.length, 0, "a pair with an unrecorded hypothesis writes nothing");
+  await assert.rejects(bundleCommand(store, ["hypothesis", "--client", "other", "--company", "other", "--hypothesis", "reverse_budget",
+    "--statement", "s", "--target-metric", "m", "--expected-change", "e"]).then(() => bundleCommand(store, pairArgs)), (e) => e.code === "not_found");
+  const h = await bundleCommand(store, ["hypothesis", "--client", "reverse", "--company", "reverse", "--hypothesis", "reverse_budget",
+    "--statement", "Budget framing lifts signups", "--target-metric", "signup conversion", "--expected-change", "+20%"]);
+  assert.deepEqual([h.status, h.recorded_by], ["draft", "landing-engine-cli"]);
   const p = await bundleCommand(store, ["pair", "--client", "reverse", "--company", "reverse", "--hypothesis", "reverse_budget",
     "--landing-url", landing.url, "--landing-version", landing.version, "--creative-id", "budget-glow-v1", "--creative-file", png]);
   assert.match(p.creative.files[0].sha256, /^[a-f0-9]{64}$/);
@@ -111,7 +136,7 @@ test("Supabase store sends scoped REST calls and returns the existing row on a d
 });
 
 test("parallel new runs of one pair get distinct ids; a retried idempotent run keeps its id", async () => {
-  const store = new MemoryBundleStore();
+  const store = journal();
   const { pair_id } = await pair(store);
   const [a, b] = await Promise.all([
     addRun(store, { ...where, pair_id, ad_ref: "1", recorded_by: "test" }),
@@ -135,7 +160,7 @@ test("the latest correction wins by recording time, then by id", () => {
 
 test("the earlier git ledger pair moves into the table with the same id and time", async () => {
   const store = new MemoryBundleStore();
-  const p = await pair(new MemoryBundleStore());
+  const p = await pair(journal());
   const line = JSON.stringify({ type: "pair", pair_id: p.pair_id, client: "reverse", hypothesis: p.hypothesis,
     landing: p.landing, creative: p.creative, link: p.link, created_at: "2026-12-19T12:31:53.368Z" });
   const [moved] = await importLedgerPairs(store, [line, ""], { company: "reverse" });
@@ -178,9 +203,9 @@ test("PostHog stats can group visits and leads by pair", () => {
 });
 
 test("an existing pair id with a different hypothesis is a conflict, never a second link", async () => {
-  const store = new MemoryBundleStore();
+  const store = journal();
   await pair(store, { hypothesis: "first" });
   await assert.rejects(pair(store, { hypothesis: "second" }), (e) => e.code === "conflict");
-  assert.equal(store.rows.length, 1);
+  assert.equal(store.rows.filter((r) => r.kind === "pair").length, 1);
   assert.equal((await pair(store, { hypothesis: "first" })).existing, true);
 });

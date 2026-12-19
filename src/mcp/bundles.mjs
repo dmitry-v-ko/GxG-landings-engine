@@ -69,7 +69,7 @@ function pairPlan(canonical, binding, principal) {
   return planPair({ ...where(binding), hypothesis: canonical.hypothesis, landing: canonical.landing, creative: canonical.creative, recorded_by: principal });
 }
 
-// A pair tests a recorded hypothesis of the same client; legacy pairs imported from the git ledger are not rechecked.
+// createPair refuses an unrecorded hypothesis too; checking here refuses it before an intent and before dispatch.
 async function assertHypothesis(bundleStore, binding, hypothesis) {
   if (!await store(() => bundleStore.findHypothesis(where(binding), hypothesis)))
     throw new CoreError('not_found', 'Hypothesis not recorded for this client; create it with bundle.hypothesis.create', 'hypothesis');

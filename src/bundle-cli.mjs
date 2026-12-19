@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 import { addRun, createPair, importLedgerPairs, parseResults, showBundles } from "./bundles.mjs";
+import { createHypothesis } from "./hypotheses.mjs";
 
 function options(args, allowed) {
   const o = {};
@@ -17,6 +18,11 @@ const one = (o, k) => o[k]?.[0];
 const who = () => process.env.BUNDLE_RECORDED_BY || "landing-engine-cli";
 
 export async function bundleCommand(store, [sub, ...args]) {
+  if (sub === "hypothesis") {
+    const o = options(args, ["client", "company", "hypothesis", "statement", "target-metric", "expected-change"]);
+    return createHypothesis(store, { client: one(o, "client"), company: one(o, "company"), hypothesis: one(o, "hypothesis"),
+      statement: one(o, "statement"), target_metric: one(o, "target-metric"), expected_change: one(o, "expected-change"), recorded_by: who() });
+  }
   if (sub === "pair") {
     const o = options(args, ["client", "company", "hypothesis", "landing-url", "landing-version", "creative-id", "creative-file", "creative-location"]);
     const files = [];
@@ -57,5 +63,5 @@ export async function bundleCommand(store, [sub, ...args]) {
     const o = options(args, ["file", "company"]);
     return importLedgerPairs(store, (await readFile(one(o, "file"), "utf8")).split("\n"), { company: one(o, "company") });
   }
-  throw Error("bundle: pair | run | show | import-ledger");
+  throw Error("bundle: hypothesis | pair | run | show | import-ledger");
 }

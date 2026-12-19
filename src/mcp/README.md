@@ -153,7 +153,10 @@ A hypothesis is a row of kind `hypothesis` in the same append-only table
 `(recorded_at, id)` is the current record, earlier rows are its history.
 Statuses only move forward, so the database keeps at most one row per status of
 a hypothesis and at most one final row. Pairs keep the hypothesis key they
-already carry; pairs imported from the old git ledger are not rechecked.
+already carry. Every new pair, from these tools or the CLI
+(`bundle hypothesis`, then `bundle pair`), goes through `createPair`, which
+refuses a key without a record for the same client and company; pairs imported
+from the old git ledger (`bundle import-ledger`) skip that check.
 
 The table needs a migration before these rows can be written:
 `supabase/migrations/20261219160000_landing_creative_bundles_hypotheses.sql` in
