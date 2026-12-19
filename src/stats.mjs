@@ -19,6 +19,8 @@ export const QUERIES = {
     "properties.version AS version, properties.utm_source AS utm_source, properties.referrer_host AS referrer",
     "version, utm_source, referrer",
   ),
+  // Bundle pairs are tagged with utm_content = pair id.
+  pairs: funnel("properties.utm_content AS pair", "pair"),
   designs: funnel(
     "properties.version AS version, properties.design_variant AS design",
     "version, design",

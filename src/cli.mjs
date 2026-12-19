@@ -6,6 +6,7 @@ import { validateRows, render } from "./engine.mjs";
 import { assertTracking } from "./analytics.mjs";
 import { stats, parseStatsArgs } from "./stats.mjs";
 import { deploy, vercelIds } from "./deploy.mjs";
+import { bundleCommand } from "./bundle-cli.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const args = process.argv.slice(2),
   command = args.shift() || "help";
@@ -13,7 +14,7 @@ const codesIndex = args.indexOf("--versions"),
   codes = codesIndex >= 0 ? args[codesIndex + 1]?.split(",") : undefined;
 const allowed = new Set(["--versions", "--prod", "--preview"]);
 try {
-  for (let i = 0; command !== "stats" && i < args.length; i++) {
+  for (let i = 0; command !== "stats" && command !== "bundle" && i < args.length; i++) {
     if (!allowed.has(args[i])) throw Error("Неизвестный аргумент " + args[i]);
     if (args[i] === "--versions") {
       if (!args[i + 1] || args[i + 1].startsWith("--"))
@@ -23,7 +24,9 @@ try {
   }
   if (args.includes("--prod") && args.includes("--preview"))
     throw Error("--prod и --preview нельзя указывать вместе");
-  if (command === "validate") {
+  if (command === "bundle") {
+    console.log(JSON.stringify(await bundleCommand(root, args), null, 2));
+  } else if (command === "validate") {
     await checkProfiles(root);
     const p = await readProject(root);
     validateRows(p.rows);
@@ -77,7 +80,7 @@ try {
       );
   } else if (command === "help")
     console.log(
-      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod | --preview]\nnpm run -s stats -- versions|traffic|designs|buttons|health [--days 14] [--env production|staging]\nnpm run -s stats -- proof --marker proof-123\nБез --versions собираются все строки enabled=true.",
+      "npm start\nnpm run check\nnpm run build -- --versions budget,goals\nnpm run deploy -- --versions budget,goals [--prod | --preview]\nnpm run -s stats -- versions|traffic|pairs|designs|buttons|health [--days 14] [--env production|staging]\nnpm run -s stats -- proof --marker proof-123\nnode src/cli.mjs bundle pair|run|show --client reverse ...\nБез --versions собираются все строки enabled=true.",
     );
   else throw Error("Неизвестная команда " + command);
 } catch (e) {
