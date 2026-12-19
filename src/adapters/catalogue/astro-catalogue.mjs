@@ -38,15 +38,24 @@ const manifestValidator = ajv.compile({
   },
 });
 
+export const snapshotLimits = { files: 500, bytes: 16 * 1024 * 1024 };
+
 function snapshot(root) {
   const files = {};
+  let count = 0, total = 0;
   function walk(path = '') {
     for (const entry of readdirSync(join(root, path)).sort()) {
       const relative = path ? `${path}/${entry}` : entry;
       const stat = lstatSync(join(root, relative));
+      if (++count > snapshotLimits.files) invalid('catalogue', 'too many catalogue files');
       if (stat.isSymbolicLink()) invalid(relative, 'catalogue symlinks are forbidden');
       if (stat.isDirectory()) walk(relative);
-      else if (stat.isFile()) files[relative] = readFileSync(join(root, relative));
+      else if (stat.isFile()) {
+        // Sizes are checked before anything is read into memory.
+        if ((total += stat.size) > snapshotLimits.bytes) invalid('catalogue', 'catalogue is too large');
+        files[relative] = readFileSync(join(root, relative));
+        if (files[relative].length !== stat.size) invalid(relative, 'catalogue file changed while read');
+      }
       else invalid(relative, 'unsupported catalogue file');
     }
   }
@@ -230,7 +239,10 @@ export function checkHtml(files, { posthogHost, tracking = false } = {}) {
 }
 
 export class AstroCatalogue {
-  constructor({ root = defaultRoot, runBuild = runAstroBuild, env = process.env, secretValues = [] } = {}) {
+  // budgetMs: one end-to-end deadline per publication (all its builds), covering preparation, the builds and reading
+  // their output; the engine sets it for the container builder.
+  constructor({ root = defaultRoot, runBuild = runAstroBuild, env = process.env, secretValues = [], budgetMs } = {}) {
+    this.budgetMs = budgetMs;
     this.root = root instanceof URL ? fileURLToPath(root) : root;
     this.runBuild = runBuild;
     this.env = env;
@@ -241,16 +253,18 @@ export class AstroCatalogue {
 
   validatePage(input) { checkPage(input, this.list().blocks); }
 
-  async build(input) {
+  async build(input, { deadline = this.budgetMs ? Date.now() + this.budgetMs : Infinity } = {}) {
     const secrets = configuredSecretValues(this.env, this.secretValues);
-    try { return await this.#buildTracked(input, secrets); }
+    try { return await this.#buildTracked(input, secrets, deadline); }
     catch (error) {
       assertNoSecrets({ error: Buffer.from(String(error?.message ?? error) + JSON.stringify(error)) }, secrets);
       throw error;
     }
   }
 
-  async #buildTracked(input, secrets) {
+  async #buildTracked(input, secrets, deadline) {
+    const check = () => { if (Date.now() > deadline) invalid('catalogue/build', 'build deadline exceeded'); };
+    check();
     const { page, tokens, assets } = structuredClone(input);
     assertNoSecrets({ input: Buffer.from(JSON.stringify(input)) }, secrets);
     const sources = snapshot(this.root);
@@ -260,6 +274,7 @@ export class AstroCatalogue {
     checkTheme(tokens, assets);
     const { files: assetFiles, base } = prepareAssets(tokens, assets);
     await checkSources(sources);
+    check();
     const temporary = await realpath(await mkdtemp(join(tmpdir(), 'astro-catalogue-')));
     try {
       for (const [path, bytes] of Object.entries(sources)) {
@@ -278,8 +293,10 @@ export class AstroCatalogue {
       const sections = page.sections.map(section => ({ ...section, media: resolveSectionMedia(section, assets, base) }));
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
       await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
-      await this.runBuild({ root: temporary });
+      check();
+      await this.runBuild({ root: temporary, deadline });
       const files = await readOutput(join(temporary, 'dist'));
+      check();
       checkOutputPaths(files, own);
       assertNoSecrets(files, secrets);
       for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));

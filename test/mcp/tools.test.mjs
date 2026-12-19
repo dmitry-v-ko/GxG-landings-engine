@@ -107,6 +107,14 @@ test('execute never publishes platform files a build returns at the project root
   }
 });
 
+test('all builds of one publication share one deadline', async t => {
+  const deadlines = [];
+  const h = await harness(t, { budgetMs: 60000, buildDeadlines: deadlines });
+  const result = await h.http(EXECUTE, await h.execution(), { authorization: `Bearer ${await h.sign('service')}` });
+  assert.equal(result.body.status, 'succeeded');
+  assert.ok(deadlines.length >= 1 && deadlines.every(d => d === deadlines[0] && d > Date.now()));
+});
+
 test('[AC-18] post-dispatch failures are unknown and never redeploy automatically', async t => {
   const h = await harness(t);
   h.fixtures.deployError = new Error('secret-provider-response');

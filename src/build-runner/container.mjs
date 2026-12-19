@@ -1,5 +1,5 @@
 import { chmod, lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { closeSync, constants, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -18,20 +18,34 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const safePath = path => typeof path === 'string' && path.length <= 512 && path.split('/').every(part => segment.test(part));
 
-// Copy a regular-file tree; symlinks and special files are refused. `skip` names top-level entries left out.
-export async function copyTree(from, to, { skip = [], dirMode = 0o2750, fileMode = 0o640 } = {}) {
+// Read a regular file through one descriptor, refusing it before allocation if it exceeds `limit`.
+export async function readBounded(path, limit) {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > limit) throw new BuildError();
+    const bytes = Buffer.alloc(info.size + 1);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    if (bytesRead !== info.size) throw new BuildError();
+    return bytes.subarray(0, info.size);
+  } finally { await handle.close(); }
+}
+
+// Copy a regular-file tree; symlinks and special files are refused, and every size is checked before reading.
+// `skip` names top-level entries left out; `deadline` bounds the whole copy.
+export async function copyTree(from, to, { skip = [], dirMode = 0o2750, fileMode = 0o640, deadline = Infinity } = {}) {
   let total = 0, count = 0;
   const walk = async (source, target, top) => {
     await mkdir(target);
     await chmod(target, dirMode);
     for (const entry of await readdir(source, { withFileTypes: true })) {
       if (top && skip.includes(entry.name)) continue;
-      if (++count > maxFiles) throw new BuildError();
+      if (++count > maxFiles || Date.now() > deadline) throw new BuildError();
       const path = join(source, entry.name);
       if (entry.isDirectory()) await walk(path, join(target, entry.name), false);
       else if (entry.isFile()) {
-        const bytes = await readFile(path);
-        if ((total += bytes.length) > maxBytes) throw new BuildError();
+        const bytes = await readBounded(path, maxBytes - total);
+        total += bytes.length;
         await writeFile(join(target, entry.name), bytes);
         await chmod(join(target, entry.name), fileMode);
       } else throw new BuildError();
@@ -60,75 +74,79 @@ export function parseResult(bytes, id) {
 
 // The job's "alive" FIFO: the engine holds the read end, the builder's PID 1 opens the write end before any
 // catalogue code starts and keeps it until it exits. Its exit ends the container's PID namespace, so "no writer
-// left" proves that no process of that job survives. A build can only add writers, which delays, never forges, EOF.
+// left" proves that no process of that job survives. A build can only add writers or data, which delays, never
+// forges, the end. One bounded read per poll: `started` when the builder's mark arrives, `alive` unless EOF.
 function writers(fd) {
-  const buffer = Buffer.alloc(64);
-  let started = false;
-  for (;;) {
-    try { if (readSync(fd, buffer, 0, buffer.length, null) === 0) return { started, alive: false }; started = true; }
-    catch (error) { if (error.code === 'EAGAIN') return { started, alive: true }; throw error; }
-  }
-}
-
-async function readOnce(path) {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const info = await handle.stat();
-    if (!info.isFile() || info.size > maxResultBytes) throw new BuildError();
-    const bytes = Buffer.alloc(info.size + 1);
-    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
-    if (bytesRead !== info.size) throw new BuildError();
-    return bytes.subarray(0, info.size);
-  } finally { await handle.close(); }
+    const read = readSync(fd, Buffer.alloc(64), 0, 64, null);
+    return { started: read > 0, alive: read > 0 };
+  } catch (error) { if (error.code === 'EAGAIN') return { started: false, alive: true }; throw error; }
 }
 
 export class ContainerBuilder {
   #queue = Promise.resolve();
-  #live = null; // read end of a job whose builder was not yet seen to stop
 
   constructor({ jobsDirectory, resultsDirectory, timeoutMs = 120000, waitMs = 30000, pollMs = 200, mkfifo = '/usr/bin/mkfifo' } = {}) {
     if (!isAbsolute(jobsDirectory ?? '') || !isAbsolute(resultsDirectory ?? '') || !isAbsolute(mkfifo) || !(timeoutMs > 0)) throw new BuildError();
     Object.assign(this, { jobsDirectory, resultsDirectory, timeoutMs, waitMs, pollMs, mkfifo });
   }
 
-  // The builder takes one job at a time, so publications queue here.
-  runBuild({ root }) {
-    const job = this.#queue.then(() => this.#run(root));
+  // The builder takes one job at a time, so publications queue here. `deadline` (epoch ms) is the caller's
+  // end-to-end budget; time spent queued counts against it.
+  runBuild({ root, deadline = Infinity }) {
+    const job = this.#queue.then(() => this.#run(root, deadline));
     this.#queue = job.catch(() => {});
     return job;
   }
 
-  // Wait until no process of the previous job is left; until then no new job is issued and nothing is cleaned.
+  // Issue nothing while any earlier job, also one from before an engine restart, may still have a process:
+  // retire every claimable job, then wait until no job FIFO has a writer. Only then clear both directories.
   async #drain(deadline) {
-    while (this.#live) {
-      if (!writers(this.#live).alive) { closeSync(this.#live); this.#live = null; break; }
+    const jobs = this.jobsDirectory;
+    for (const name of await readdir(jobs)) if (jobName.test(name)) await rename(join(jobs, name), join(jobs, `.done-${name}`));
+    for (;;) {
+      let alive = false;
+      for (const name of await readdir(jobs)) {
+        let fd;
+        try { fd = openSync(join(jobs, name, 'alive'), constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW); }
+        catch { continue; }
+        try { alive ||= !fstatSync(fd).isFIFO() || writers(fd).alive; } finally { closeSync(fd); }
+      }
+      if (!alive) break;
       if (Date.now() > deadline) throw new BuildError();
       await sleep(this.pollMs);
     }
-    for (const directory of [this.jobsDirectory, this.resultsDirectory])
-      for (const name of await readdir(directory)) await rm(join(directory, name), { recursive: true, force: true });
+    for (const directory of [jobs, this.resultsDirectory])
+      for (const name of await readdir(directory)) {
+        if (Date.now() > deadline) throw new BuildError();
+        await rm(join(directory, name), { recursive: true, force: true });
+      }
   }
 
-  async #run(root) {
-    // One deadline for the whole job: the previous job's exit, pickup after the builder's restart, the build,
-    // reading and checking the result, and writing dist/.
-    const deadline = Date.now() + this.waitMs + this.timeoutMs;
+  async #run(root, budget) {
+    // One deadline for the whole job, never later than the caller's: earlier jobs' exit, preparation, pickup
+    // after the builder's restart, the build, reading and checking the result, and writing dist/.
+    const deadline = Math.min(budget, Date.now() + this.waitMs + this.timeoutMs);
     const check = () => { if (Date.now() > deadline) throw new BuildError(); };
     const id = randomUUID();
     const staging = join(this.jobsDirectory, `.${id}`);
     const job = join(this.jobsDirectory, id);
+    const retired = join(this.jobsDirectory, `.done-${id}`);
     const output = join(this.resultsDirectory, id);
     let fd = null, stopped = false, writing = false;
     try {
       if (!isAbsolute(root)) throw new BuildError();
+      check();
       await this.#drain(deadline);
-      await copyTree(root, staging, { skip: ['node_modules'] });
-      await run(this.mkfifo, ['-m', '0620', join(staging, 'alive')], { env: {}, timeout: 10000 });
+      await copyTree(root, staging, { skip: ['node_modules'], deadline });
+      check();
+      await run(this.mkfifo, ['-m', '0620', join(staging, 'alive')], { env: {}, timeout: Math.max(1, deadline - Date.now()) });
       await chmod(join(staging, 'alive'), 0o620);
       fd = openSync(join(staging, 'alive'), constants.O_RDONLY | constants.O_NONBLOCK);
       // This job's own answer location: the builder group may write here, never in the results root.
       await mkdir(output);
       await chmod(output, 0o2770);
+      check();
       await rename(staging, job);
       let started = false;
       for (;;) {
@@ -138,12 +156,12 @@ export class ContainerBuilder {
         check();
         await sleep(this.pollMs);
       }
-      // No new builder may open the job now; then the job must still have no writer.
-      await rm(job, { recursive: true, force: true });
+      // No builder may claim the job now; then the job must still have no writer.
+      await rename(job, retired);
       if (writers(fd).alive) throw new BuildError();
       stopped = true;
       check();
-      const files = parseResult(await readOnce(join(output, 'result.json')), id);
+      const files = parseResult(await readBounded(join(output, 'result.json'), maxResultBytes), id);
       check();
       const dist = join(root, 'dist');
       try { await lstat(dist); throw new BuildError(); }
@@ -158,13 +176,12 @@ export class ContainerBuilder {
       if (writing) await rm(join(root, 'dist'), { recursive: true, force: true }).catch(() => {});
       throw new BuildError();
     } finally {
+      // Cleanup is separate from the budget. A job not seen to stop stays retired with its FIFO, for the next
+      // drain (in this process or after a restart) to wait on.
+      if (fd !== null) closeSync(fd);
       await rm(staging, { recursive: true, force: true }).catch(() => {});
-      await rm(job, { recursive: true, force: true }).catch(() => {});
-      if (fd !== null && !stopped && writers(fd).alive) this.#live = fd;
-      else {
-        if (fd !== null) closeSync(fd);
-        await rm(output, { recursive: true, force: true }).catch(() => {});
-      }
+      await rename(job, retired).catch(() => {});
+      if (stopped) for (const path of [retired, output]) await rm(path, { recursive: true, force: true }).catch(() => {});
     }
   }
 }

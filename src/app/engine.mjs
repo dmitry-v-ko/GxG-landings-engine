@@ -94,10 +94,11 @@ export async function createEngine({ config, env = process.env, storageTransport
     ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...(publication ? config.clients.map(c => c.vercelTokenName) : []),
     ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));
   // runner "container": the engine never runs catalogue code; a separate unprivileged builder container does.
-  let runBuild;
+  let runBuild, budgetMs;
   if (config.build?.runner === 'container') {
     const builder = new ContainerBuilder(config.build);
     runBuild = input => builder.runBuild(input);
+    budgetMs = builder.waitMs + builder.timeoutMs;
   } else {
     const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
     runBuild = async ({ root }) => {
@@ -107,7 +108,7 @@ export async function createEngine({ config, env = process.env, storageTransport
         cwd: root, outputDirectory: join(root, 'dist') });
     };
   }
-  const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild });
+  const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild, budgetMs });
   const analytics = {
     trackingConfig({ tenant, clientId }) {
       const client = config.clients.find(c => c.tenant === tenant && c.clientId === clientId);

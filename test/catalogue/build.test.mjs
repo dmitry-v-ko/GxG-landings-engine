@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'parse5';
-import { readFile, writeFile, stat, readdir, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, stat, readdir, mkdir, mkdtemp, rm, truncate } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
+import { AstroCatalogue, checkHtml, snapshotLimits } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
 import { fixture } from './fixture.mjs';
 
@@ -214,4 +215,18 @@ test('a build may return only the page, hashed stylesheets and unchanged engine 
     const [theme] = (await readdir(join(root, 'dist'), { recursive: true })).filter(path => path.endsWith('/theme.css'));
     await writeFile(join(root, 'dist', theme), ':root{}');
   } }).build(fixture()), error => error.code === 'invalid_input' && /changed an engine file/.test(error.message));
+});
+
+test('the catalogue build has one end-to-end deadline and bounds the catalogue before reading it', async t => {
+  let runs = 0, passed;
+  await assert.rejects(new AstroCatalogue({ runBuild: async () => { runs++; } }).build(fixture(), { deadline: Date.now() - 1 }),
+    error => error.code === 'invalid_input' && /deadline/.test(error.message));
+  assert.equal(runs, 0);
+  await assert.rejects(new AstroCatalogue({ budgetMs: 60000, runBuild: async ({ deadline }) => { passed = deadline; throw Error('stop'); } }).build(fixture()), /stop/);
+  assert.ok(passed > Date.now() && passed <= Date.now() + 60000, 'the runner receives the same deadline');
+  const root = await mkdtemp(join(tmpdir(), 'catalogue-limits-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'huge.bin'), '');
+  await truncate(join(root, 'huge.bin'), snapshotLimits.bytes + 1);
+  assert.throws(() => new AstroCatalogue({ root }).list(), /too large/);
 });

@@ -98,8 +98,11 @@ needs no capability: it prepares the page tree as before, then
 
 Protocol, one job at a time (the engine queues its builds):
 
-1. **Previous job gone.** The engine issues nothing until no process of the
-   previous job is left (step 4); only then does it clear both directories.
+1. **Earlier jobs gone, also across engine restarts.** Before issuing, the engine
+   renames every claimable `jobs/<uuid>` to `jobs/.done-<uuid>` (the builder
+   claims only uuid names), then opens each job's `alive` FIFO and waits until
+   none has a writer. Nothing is kept in memory, so a restarted engine finds a
+   job its predecessor left running. Only then does it clear both directories.
 2. **Job.** The engine copies the tree without `node_modules` into
    `jobs/.<uuid>` (regular files only, at most 2000 entries and 64 MiB), adds
    the FIFO `alive` (mode 0620) and opens its read end, creates the job's own
@@ -116,7 +119,7 @@ Protocol, one job at a time (the engine queues its builds):
    (`{id, ok: true, files: {path: base64}}` or `{id, ok: false}`) and **exits**.
 4. **Stop confirmed.** PID 1's exit ends the container's PID namespace, so
    every process of the job is gone, and the FIFO has no writer left. The
-   engine accepts nothing before that: it then removes the job, checks once more
+   engine accepts nothing before that: it then retires the job, checks once more
    that no writer appeared, and only then reads the result. A build can open the
    FIFO too, which only keeps the job "alive": the job fails at its deadline and
    the next one waits. The container restarts with a fresh tmpfs.
@@ -126,10 +129,16 @@ Protocol, one job at a time (the engine queues its builds):
    at most. Anything else is `build_failed` and writes nothing. Accepted files
    become `dist/`.
 
-One deadline covers the whole job: waiting for the previous job to end, pickup
-after the builder's restart (`waitMs`, 30 s), the build, reading, checking and
-writing `dist/`. A job whose builder is still alive at the deadline fails and
-keeps its FIFO; the next job fails without being issued until it is gone.
+One deadline covers the whole publication: `AstroCatalogue` gets `budgetMs`
+(`waitMs` 30 s + `timeoutMs`) from the engine, starts it when a publication's
+first build begins and passes it through every step: the catalogue snapshot
+(at most 500 files, 16 MiB, sizes checked before reading), preparing the tree,
+the queue, waiting for earlier jobs, copying the job (sizes checked before
+reading, through one descriptor each), `mkfifo` (killed at the remaining
+budget), pickup, the build, reading the result and writing `dist/`. Each poll
+reads at most 64 bytes from a FIFO. When the budget runs out the job fails;
+cleanup then runs on its own, and a job not seen to stop stays retired with its
+FIFO for the next drain.
 
 The catalogue then accepts from any build (Linux sandbox or container) only
 `index.html` and Astro's hashed `_astro/*.css`; every other file must be one the
@@ -154,4 +163,7 @@ imports from `catalogue/`.
 
 `deploy/builder/rehearse.sh` rehearses this with local Docker: one real
 catalogue build, a builder that answers but keeps a process alive (refused, the
-next job waits, then succeeds after it is stopped), and probes of the confinement.
+next job waits, then succeeds after it is stopped), the engine killed during a
+build and restarted (the new process issues nothing until the old builder is
+stopped), and probes of the confinement. Keep `init: false` on the builder so
+the builder is the container's PID 1.
