@@ -151,3 +151,20 @@ test('[AC-28] promoting an unclear candidate is rejected before a production bui
     assert.equal(started, false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('intake refuses a symlinked candidate manifest and a symlinked intake directory', async () => {
+  const { symlink, rename } = await import('node:fs/promises');
+  const { scanIntake } = await import('../../intake/scan.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'intake-symlink-'));
+  try {
+    for (const directory of ['catalogue', 'intake']) await cp(new URL(`${directory}/`, repo), join(root, directory), { recursive: true });
+    const candidate = await addQuarantinedCandidate(root);
+    await rename(join(candidate, 'manifest.json'), join(root, 'outside.json'));
+    await symlink(join(root, 'outside.json'), join(candidate, 'manifest.json'));
+    await assert.rejects(scanIntake({ root }), /candidate manifest must be a regular file/);
+    await rm(candidate, { recursive: true });
+    await rename(join(root, 'intake'), join(root, 'real-intake'));
+    await symlink(join(root, 'real-intake'), join(root, 'intake'));
+    await assert.rejects(scanIntake({ root }), /intake must be a regular directory/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

@@ -17,6 +17,7 @@ export async function scanIntake({ root = defaultRoot } = {}) {
   const production = new Map(catalogue.blocks.flatMap(block => block.variants.map(manifest => [`${block.type}/${manifest.id}`, manifest])));
   const seen = new Set();
   const entries = [];
+  if (!(await lstat(join(root, 'intake'))).isDirectory()) invalid('intake', 'intake must be a regular directory');
   for (const dir of (await readdir(join(root, 'intake'), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (dir.isSymbolicLink()) invalid(`intake/${dir.name}`, 'card symlinks are forbidden');
     if (!dir.isDirectory()) continue;
@@ -34,6 +35,7 @@ export async function scanIntake({ root = defaultRoot } = {}) {
     seen.add(key);
     const published = production.has(key);
     if (published && card.source.licence_status === 'unclear') invalid(cardPath, 'unclear licence is forbidden in production');
+    if (!published && !(await lstat(join(base, 'manifest.json')).catch(() => null))?.isFile()) invalid(cardPath, 'candidate manifest must be a regular file');
     const manifest = published ? production.get(key) : await json(join(base, 'manifest.json'));
     if (manifest.id !== card.target.variant || manifest.type !== card.target.type || !isDeepStrictEqual(manifest.source, card.source)) invalid(cardPath, 'manifest source differs from card');
     if (!published && card.source.licence_status !== 'unclear') invalid(cardPath, 'review-only candidate must be explicitly unclear');
