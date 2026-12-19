@@ -79,7 +79,7 @@ runner at this boundary.
   Attribute values are limited to quoted strings, flags and plain prop access
   (including scoped map items). Template literals, computed attribute
   expressions and every directive, including Fragment `set:*`, are rejected.
-- `checks/` owns page, source and theme validation. CSS declarations accept
+- The engine's `src/adapters/catalogue/checks/` owns page, source and theme validation (engine code: the engine never imports from `catalogue/`). CSS declarations accept
   known token roles and structural/reset keywords only. Arbitrary lengths,
   colors, radii, variable fallbacks, token overrides and external URLs fail.
 - The profile schema owns client color, font, radius and effect roles. It has no

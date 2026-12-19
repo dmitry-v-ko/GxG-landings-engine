@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'parse5';
-import { readFile, writeFile, stat, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
+import { readFile, writeFile, stat, readdir, mkdir, mkdtemp, rm, truncate } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { AstroCatalogue, checkHtml, snapshotLimits } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
 import { fixture } from './fixture.mjs';
 
@@ -195,4 +196,50 @@ test('two token sets build the same page and cannot overwrite each other’s ass
   assert.ok(first[cssA].includes('--color-background:#ffffff'));
   assert.ok(second[cssB].includes('--color-background:#101010'));
   for (const path of Object.keys(first).filter(path => path.startsWith('_astro/'))) assert.deepEqual(first[path], second[path]);
+});
+
+test('a build may return only the page, hashed stylesheets and unchanged engine files', async () => {
+  const extra = {
+    'vercel.json': '{}', 'api/subscribe.js': 'export default () => {}', '_astro/page.abcdefgh.js': 'x', 'robots.txt': 'x',
+    'nested/index.html': '<h1>x</h1>', '_assets/0000000000000000000000000000000000000000000000000000000000000000/theme.css': 'x',
+  };
+  for (const [path, content] of Object.entries(extra)) {
+    await assert.rejects(new AstroCatalogue({ runBuild: async ({ root }) => {
+      await runAstroBuild({ root });
+      await mkdir(dirname(join(root, 'dist', path)), { recursive: true });
+      await writeFile(join(root, 'dist', path), content);
+    } }).build(fixture()), error => error.code === 'invalid_input' && /may not add/.test(error.message), path);
+  }
+  await assert.rejects(new AstroCatalogue({ runBuild: async ({ root }) => {
+    await runAstroBuild({ root });
+    const [theme] = (await readdir(join(root, 'dist'), { recursive: true })).filter(path => path.endsWith('/theme.css'));
+    await writeFile(join(root, 'dist', theme), ':root{}');
+  } }).build(fixture()), error => error.code === 'invalid_input' && /changed an engine file/.test(error.message));
+});
+
+test('the catalogue build has one end-to-end deadline and bounds the catalogue before reading it', async t => {
+  let runs = 0, passed;
+  await assert.rejects(new AstroCatalogue({ runBuild: async () => { runs++; } }).build(fixture(), { deadline: Date.now() - 1 }),
+    error => error.code === 'invalid_input' && /deadline/.test(error.message));
+  assert.equal(runs, 0);
+  await assert.rejects(new AstroCatalogue({ budgetMs: 60000, runBuild: async ({ deadline }) => { passed = deadline; throw Error('stop'); } }).build(fixture()), /stop/);
+  assert.ok(passed > Date.now() && passed <= Date.now() + 60000, 'the runner receives the same deadline');
+  const root = await mkdtemp(join(tmpdir(), 'catalogue-limits-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'huge.bin'), '');
+  await truncate(join(root, 'huge.bin'), snapshotLimits.bytes + 1);
+  assert.throws(() => new AstroCatalogue({ root }).list(), /too large/);
+});
+
+test('a build whose last checks finish after the deadline is refused', async () => {
+  let checked = false;
+  await assert.rejects(new AstroCatalogue({ runBuild: async ({ root, deadline }) => {
+    await runAstroBuild({ root });
+    const path = join(root, 'dist/index.html');
+    // A large but valid page makes the HTML checks after the build outlast the remaining 30 ms.
+    await writeFile(path, (await readFile(path, 'utf8')).replace('</main>', `<p>${'безопасный текст '.repeat(80000)}</p></main>`));
+    await new Promise(resolve => setTimeout(resolve, deadline - Date.now() - 30));
+    checked = true;
+  } }).build(fixture(), { deadline: Date.now() + 8000 }), error => error.code === 'invalid_input' && /deadline/.test(error.message));
+  assert.ok(checked, 'the build itself finished inside the budget');
 });

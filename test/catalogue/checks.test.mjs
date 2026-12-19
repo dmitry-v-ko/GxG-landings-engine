@@ -4,8 +4,8 @@ import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AstroCatalogue } from '../../src/adapters/catalogue/astro-catalogue.mjs';
-import { checkTheme, tokenSchema, themeCss } from '../../catalogue/checks/theme.mjs';
-import { checkVariant } from '../../catalogue/checks/variant.mjs';
+import { checkTheme, tokenSchema, themeCss } from '../../src/adapters/catalogue/checks/theme.mjs';
+import { checkVariant } from '../../src/adapters/catalogue/checks/variant.mjs';
 import { fixture } from './fixture.mjs';
 
 const catalogue = new AstroCatalogue();

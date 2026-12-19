@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stand } from '../fixtures/e2e/stand.mjs';
 import { execute, reconcile } from '../../src/mcp/publication.mjs';
+import { createEngine } from '../../src/app/engine.mjs';
 
 test('with publication disabled the engine starts without Vercel or PostHog credentials and ids, and is ready', async t => {
   const s = await stand(t, { profileSource: 'directory', publication: false });
@@ -39,4 +40,12 @@ test('the engine starts with a private PostHog read key file and lists bundle.me
     headers: { authorization: `Bearer ${s.env.HUB_GATEWAY_TOKEN}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
   assert.ok((await res.json()).result.tools.some(tool => tool.name === 'bundle.metrics.record'));
   await assert.rejects(stand(t, { profileSource: 'directory', publication: false, metricsKeyMode: 0o640 }), error => /secret file/.test(error.message) && !error.message.includes('phx_'));
+});
+
+test('the engine refuses to start when publication or its flag is missing or not a JSON boolean', async () => {
+  const clients = [{ tenant: 't-pilot', clientId: 'reverse' }];
+  await assert.rejects(createEngine({ config: { clients }, env: {} }), /publication\.enabled must be true or false/, 'no section');
+  for (const publication of [{ enabled: 0 }, { enabled: 1 }, { enabled: 'false' }, { enabled: null }, {}, null])
+    await assert.rejects(createEngine({ config: { clients, publication }, env: {} }), /publication\.enabled must be true or false/,
+      JSON.stringify(publication));
 });

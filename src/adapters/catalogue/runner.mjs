@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { invalid } from '../../../catalogue/checks/schema.mjs';
+import { invalid } from './checks/schema.mjs';
 
 const execute = promisify(execFile);
 

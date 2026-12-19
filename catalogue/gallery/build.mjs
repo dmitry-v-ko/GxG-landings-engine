@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { scanIntake } from '../../intake/scan.mjs';
 import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
-import { resolveSectionMedia } from '../media.mjs';
-import { checkPage } from '../checks/page.mjs';
-import { checkTheme, themeCss } from '../checks/theme.mjs';
-import { checkVariant } from '../checks/variant.mjs';
-import { checkStylesheet } from '../checks/stylesheet.mjs';
+import { resolveSectionMedia } from '../../src/adapters/catalogue/media.mjs';
+import { checkPage } from '../../src/adapters/catalogue/checks/page.mjs';
+import { checkTheme, themeCss } from '../../src/adapters/catalogue/checks/theme.mjs';
+import { checkVariant } from '../../src/adapters/catalogue/checks/variant.mjs';
+import { checkStylesheet } from '../../src/adapters/catalogue/checks/stylesheet.mjs';
 import { galleryThemes, sampleSection } from './samples.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));

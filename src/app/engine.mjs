@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BuildRunner, LinuxSandbox } from '../build-runner/index.mjs';
 import { prepareBuildDirectory } from '../build-runner/directory.mjs';
+import { ContainerBuilder } from '../build-runner/container.mjs';
 import { AstroCatalogue } from '../adapters/catalogue/astro-catalogue.mjs';
 import { HubCredentials } from '../adapters/hub/credentials.mjs';
 import { FileReplayStore } from '../adapters/hub/replay-store.mjs';
@@ -67,6 +68,9 @@ function profileSources(config, env, storageTransport) {
 export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
+  // Publication must be switched explicitly with a JSON boolean: a missing section or flag, 0, "false" or null must
+  // not open it (or look closed to an operator check).
+  if (typeof config.publication?.enabled !== 'boolean') throw new Error('publication.enabled must be true or false');
   const clientIds = new Set();
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.
@@ -98,21 +102,30 @@ export async function createEngine({ config, env = process.env, storageTransport
     return value;
   };
   const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
-  // config.publication.enabled === false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
+  // config.publication.enabled false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
   // and its execute refuse with effect_disabled before any intent, build or Vercel call. Pairs and the catalogue work.
-  const publication = config.publication?.enabled !== false;
+  const publication = config.publication.enabled;
   // bundles.metrics.readKeyFile: PostHog personal API key with query:read only; each client's project is posthogProjectId.
   const metricsKey = config.bundles?.metrics ? await secretFile(config.bundles.metrics.readKeyFile) : null;
   const secretValues = [...[config.gatewayTokenName, config.approval.privateKeyName,
     ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...(publication ? config.clients.map(c => c.vercelTokenName) : []),
     ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name)), ...(metricsKey ? [metricsKey] : [])];
-  const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
-  const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
-    await prepareBuildDirectory(root, config.build);
-    await runner.run({ command: process.execPath,
-      args: [fileURLToPath(new URL('../adapters/catalogue/worker.mjs', import.meta.url)), root],
-      cwd: root, outputDirectory: join(root, 'dist') });
-  } });
+  // runner "container": the engine never runs catalogue code; a separate unprivileged builder container does.
+  let runBuild, budgetMs;
+  if (config.build?.runner === 'container') {
+    const builder = new ContainerBuilder(config.build);
+    runBuild = input => builder.runBuild(input);
+    budgetMs = builder.waitMs + builder.timeoutMs;
+  } else {
+    const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
+    runBuild = async ({ root }) => {
+      await prepareBuildDirectory(root, config.build);
+      await runner.run({ command: process.execPath,
+        args: [fileURLToPath(new URL('../adapters/catalogue/worker.mjs', import.meta.url)), root],
+        cwd: root, outputDirectory: join(root, 'dist') });
+    };
+  }
+  const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild, budgetMs });
   const analytics = {
     trackingConfig({ tenant, clientId }) {
       const client = config.clients.find(c => c.tenant === tenant && c.clientId === clientId);

@@ -60,15 +60,21 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
   for (const key of ['primary', 'on_dark']) if (profile.logo?.[key]) paths.add(profile.logo[key]);
   const assets = { images: profile.images ?? [], logo: profile.logo, files: Object.fromEntries(await Promise.all([...paths].map(async path => [path, await snapshot.files(path)]))) };
   const files = {};
+  // One deadline for the whole publication: every variant's build shares it.
+  const deadline = catalogue.budgetMs ? Date.now() + catalogue.budgetMs : undefined;
   for (const page of args.variants) {
-    const output = await catalogue.build({ page, tokens: profile.tokens, assets, ...(tracking ? { tracking } : {}) });
+    const output = await catalogue.build({ page, tokens: profile.tokens, assets, ...(tracking ? { tracking } : {}) }, { deadline });
     for (const [path, bytes] of Object.entries(output)) {
       if (path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) throw new CoreError('invalid_input', 'Invalid build path');
+      // Only static page files may come from a build; platform files at the project root are the engine's alone.
+      if (path !== 'index.html' && !/^_(?:astro|assets|tracking)\//.test(path)) throw new CoreError('invalid_input', 'Invalid build path');
       const target = path === 'index.html' ? `h/${args.route_key ?? args.hypothesis.key}/${page.key}/index.html` : path;
       if (Object.hasOwn(files, target) && !Buffer.from(files[target]).equals(Buffer.from(bytes))) throw new CoreError('conflict', 'Conflicting build assets');
       files[target] = bytes;
     }
   }
+  // Last, right before the build is accepted for publication.
+  if (deadline !== undefined && Date.now() > deadline) throw new CoreError('temporarily_unavailable', 'Build deadline exceeded');
   return files;
 }
 

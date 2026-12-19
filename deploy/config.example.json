@@ -30,6 +30,9 @@
     "timeoutMs": 120000,
     "scratchRoot": "/var/lib/landing-engine-builds"
   },
+  "publication": {
+    "enabled": false
+  },
   "clients": [
     {
       "tenant": "t-pilot",

@@ -4,7 +4,7 @@ import { ajv, invalid, validate, profileSchema } from './schema.mjs';
 
 export const tokenSchema = { ...profileSchema.properties.tokens, $defs: profileSchema.$defs };
 const validateTokens = ajv.compile(tokenSchema);
-export const layoutTokens = JSON.parse(readFileSync(new URL('../tokens/layout.json', import.meta.url)));
+export const layoutTokens = JSON.parse(readFileSync(new URL('../../../../catalogue/tokens/layout.json', import.meta.url)));
 export const tokenRoles = new Set([
   ...Object.entries(tokenSchema.properties).flatMap(([group, schema]) => Object.keys(schema.properties).map(role => `--${group}-${role.replaceAll('_', '-')}`)),
   ...Object.keys(layoutTokens).map(role => `--${role}`),
