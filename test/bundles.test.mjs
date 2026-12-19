@@ -176,3 +176,11 @@ test("PostHog stats can group visits and leads by pair", () => {
   assert.match(QUERIES.pairs, /properties\.utm_content AS pair/);
   assert.equal(parseStatsArgs(["pairs"]).question, "pairs");
 });
+
+test("an existing pair id with a different hypothesis is a conflict, never a second link", async () => {
+  const store = new MemoryBundleStore();
+  await pair(store, { hypothesis: "first" });
+  await assert.rejects(pair(store, { hypothesis: "second" }), (e) => e.code === "conflict");
+  assert.equal(store.rows.length, 1);
+  assert.equal((await pair(store, { hypothesis: "first" })).existing, true);
+});

@@ -6,6 +6,8 @@ import { HubCredentials, MemoryReplayStore } from '../../../src/adapters/hub/cre
 import { HubAccess } from '../../../src/adapters/hub/access.mjs';
 import { createLandingServer } from '../../../src/mcp/server.mjs';
 import { canonicalHash } from '../../../src/core/canonical.mjs';
+import { MemoryBundleStore } from '../../../src/bundles.mjs';
+import { MemoryCreativeStorage } from '../../../src/creatives.mjs';
 
 export const request = () => JSON.parse(readFileSync(new URL('../core/request.json', import.meta.url)));
 export const catalogueData = () => JSON.parse(readFileSync(new URL('../core/catalogue.json', import.meta.url)));
@@ -53,7 +55,7 @@ export async function harness(t, options = {}) {
       return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
     },
   });
-  const profile = { client_id: 'reverse', version: 1, locales: ['ru', 'en'], images: [{ id: 'hero-phone', kind: 'screen' }], tokens: {}, fonts: [], logo: null };
+  const profile = { client_id: 'reverse', version: 1, locales: ['ru', 'en'], images: [{ id: 'hero-phone', kind: 'screen' }], tokens: {}, fonts: [], logo: options.logo === undefined ? null : options.logo };
   let created;
   const ports = {
     profileSource: {
@@ -70,6 +72,20 @@ export async function harness(t, options = {}) {
       findByIntent: async id => { calls.push(['publisher.find', id]); if (fixtures.findError) throw fixtures.findError; return fixtures.finding; },
     },
   };
+  // A fake renderer: a PNG signature followed by a hash of the page, so different text gives different bytes.
+  const store = new MemoryBundleStore();
+  const storage = new MemoryCreativeStorage();
+  ports.bundles = options.bundles === false ? undefined : {
+    store: { findPair: (...a) => { calls.push('store.findPair'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.findPair(...a); },
+      list: (...a) => { calls.push('store.list'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.list(...a); },
+      insert: row => { calls.push(['store.insert', row]); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.insert(row); } },
+    storage: { put: async (path, bytes) => { calls.push(['storage.put', path]); if (fixtures.storageError) throw fixtures.storageError; return storage.put(path, bytes); } },
+    renderer: { render: async ({ html, width, height }) => {
+      calls.push(['renderer.render', width, height]);
+      const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), createHash('sha256').update(html + (fixtures.renderDrift ?? '')).digest()]);
+      return { png, overflow: fixtures.overflow ?? [] };
+    } },
+  };
   const server = createLandingServer({ credentials, access, ...ports, readiness: {
     backend: async () => { calls.push('backend.ready'); return fixtures.backend; },
     approval: async () => { calls.push('approval.ready'); return fixtures.approval; },
@@ -82,7 +98,7 @@ export async function harness(t, options = {}) {
     const now = Math.floor(Date.now() / 1000);
     const defaults = kind === 'identity' ? { iss: 'gxg-identity-adapter', sub: identity.principal, tenant_id: identity.tenant_id }
       : { iss: kind === 'service' ? 'executor' : 'gxg-executor' };
-    return new SignJWT({ ...defaults, aud: 'landing-engine', iat: now, exp: now + 60, jti: randomUUID(), ...changes })
+    return new SignJWT({ ...defaults, aud: 'landing', iat: now, exp: now + 60, jti: randomUUID(), ...changes })
       .setProtectedHeader({ alg: 'EdDSA', typ: `gxg-${kind === 'execution' ? 'exec' : kind === 'service' ? 'svc' : 'identity'}+jwt`, kid: jwk.kid, ...header }).sign(signingKey);
   }
   async function http(path, body, headers = {}, method = 'POST') {
@@ -102,5 +118,11 @@ export async function harness(t, options = {}) {
       ahs: canonicalHash({ tool_key: 'landing.page.propose_publish', tool_version: '1.0.0', tenant_id: identity.tenant_id, connection_id: 'landing-pilot', resource_id: rid, args }), ...changes };
     return { intent_id: intentId, execution_id: executionId, args, execution_token: await sign('execution', claims) };
   }
-  return { base, http, call, sign, execution, gateway, key, wrong, jwk, calls, jwksCalls, fixtures, ports, credentials, created: () => created };
+  // Execution of an approved bundle or creative intent, as Hub's Executor would send it.
+  async function effectExecution(toolKey, args, idk = 'agent-key-0001', changes = {}) {
+    const claims = { sub: intentId, jti: executionId, ten: identity.tenant_id, req: identity.principal, tool: `${toolKey}@1.0.0`, con: 'landing-pilot', res: rid, idk,
+      ahs: canonicalHash({ tool_key: toolKey, tool_version: '1.0.0', tenant_id: identity.tenant_id, connection_id: 'landing-pilot', resource_id: rid, args }), ...changes };
+    return { intent_id: intentId, execution_id: claims.jti, args, execution_token: await sign('execution', claims) };
+  }
+  return { base, http, call, sign, execution, effectExecution, gateway, key, wrong, jwk, calls, jwksCalls, fixtures, ports, credentials, store, storage, created: () => created };
 }

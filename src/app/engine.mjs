@@ -15,6 +15,9 @@ import { VercelPublisher } from '../adapters/vercel/http.mjs';
 import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
 import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
+import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
+import { supabaseCreativeStorage } from '../adapters/creatives/supabase-storage.mjs';
+import { playwrightRenderer } from '../adapters/creatives/playwright.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -23,7 +26,7 @@ function namedValue(env, name) {
 }
 
 // Transports implement the provisional Hub storage boundary; no local fallback.
-export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
+export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox, renderer }) {
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!storageTransport?.createMcpClient || !storageTransport?.readTicket || !storageTransport?.ready)
     throw new Error('Hub storage transports and readiness probe are required');
@@ -57,7 +60,8 @@ export async function createEngine({ config, env = process.env, storageTransport
   };
   const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
   const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
-    ...config.storage.map(s => s.agentTokenName), ...config.clients.map(c => c.vercelTokenName)].map(name => namedValue(env, name));
+    ...config.storage.map(s => s.agentTokenName), ...config.clients.map(c => c.vercelTokenName),
+    ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));
   const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
   const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
     await prepareBuildDirectory(root, config.build);
@@ -81,7 +85,13 @@ export async function createEngine({ config, env = process.env, storageTransport
     }])), token: binding => namedValue(env, binding.tokenName), request,
   });
   const identities = new LandingIdentityStore(join(config.stateDirectory, 'publisher', 'identities'));
-  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities,
+  // Optional: bundle and creative tools need the platform Supabase (table landing_creative_bundles, private bucket).
+  const bundles = config.bundles && {
+    store: supabaseBundleStore({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), fetch: request }),
+    storage: supabaseCreativeStorage({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), bucket: config.bundles.bucket, fetch: request }),
+    renderer: renderer ?? playwrightRenderer(),
+  };
+  const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles,
     readiness: { backend: storageTransport.ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
       catch { return false; }

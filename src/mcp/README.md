@@ -24,7 +24,8 @@ Supply these dependencies to `createLandingServer`:
   issuer is `gxg-executor`; service JWT issuer is the registry's `executor`
   with kind `executor`. Service keys and their RFC 7638 thumbprints come from
   that registry, not the execution-token JWKS (AS-06/AS-06a). Audience is
-  `landing-engine`. Only EdDSA/Ed25519 is accepted, with a 60-second maximum
+  `landing`, the Hub connector id (changed from `landing-engine` on
+  2026-12-19 because Hub's manifest schema forbids hyphens). Only EdDSA/Ed25519 is accepted, with a 60-second maximum
   lifetime and five-second clock skew. Remote keys cache for ten minutes;
   redirects and token-supplied key URLs are never followed.
 - `access`: `new HubAccess({clients, bundle})`. Registry entries are
@@ -99,14 +100,68 @@ need the ContextForge stand check (gateway bearer on every upstream request),
 effect tools initially disabled, public-URL exception, production port wiring,
 and real readiness probes. No production service was contacted by these tests.
 
-There is also a Hub registration mismatch to resolve in T9: this design fixes
-JWT audience/service identity to `landing-engine`, while Hub's manifest schema
-allows only `[a-z][a-z0-9_]*` for `connector`. The schema-valid manifest here
-uses `landing`; Hub's policy compiler joins manifests to registry services by
-that field. Registering it unchanged under `landing-engine` therefore will not
-attach its tools. T9 must reconcile the Hub manifest identifier rule with the
-approved audience before registration; this PR does not silently change the
-design's audience or Hub's schema copies.
+The Hub registration mismatch noted for T9 is resolved: the connector id, the
+JWT audience and the issuer of the engine's service JWTs to the Approval
+Service (intent create and dispatch) are all `landing`, the Hub registry id
+(2026-12-19). The principal `agent:t-pilot:landing-engine` is unchanged.
+
+# Bundle and creative tools
+
+Published only when the composition supplies `bundles: {store, storage,
+renderer}`; without it the server lists the two landing tools and the
+bundle execute paths return 401. Core logic is in `src/bundles.mjs` and
+`src/creatives.mjs`; `src/mcp/bundles.mjs` only validates, builds intents and
+runs approved effects.
+
+| Tool | Class | Does | Executes via |
+| --- | --- | --- | --- |
+| `bundle.pairs.list` | `read` | Pairs of the client with the latest row of each run, newest first (`limit` ≤ 100, response ≤ 120 kB, `truncated` flag) | — |
+| `bundle.pair.create` | `write_reversible` | Validates one landing version and one creative version, returns `pair_id` and the ad `link` with `utm_source=meta`, `utm_medium=paid`, `utm_campaign=<hypothesis>`, `utm_content=<pair_id>`. The landing must be on the client's configured site | `bundle.pair.execute` → `createPair` |
+| `bundle.run.add` | `write_reversible` | Records one ad launch of a pair, or corrects one (`run`), with free-form `results`, `report_ref` and period; returns `run_id`, derived from the idempotency key | `bundle.run.execute` → `addRun` |
+| `creative.image.render` | `write_reversible` | Renders one 1080×1080 PNG from `headline`, `subline`, `cta` in style `glow-violet-square-1` with the logo and heading font of the pinned client profile; returns `{creative_id, files: [{path, sha256}]}` | `creative.image.execute` → upload to the private bucket `creatives` at `<client>/<creative_id>/<sha256>.png` |
+
+Policy is `not_required` for all three effects, so Hub's Executor calls the
+execute path right after the intent is created. The propose response already
+holds the final ids (pair id, run id, file path and hash are deterministic);
+the agent checks `effects.status` before relying on the write. The executed
+result carries the same id in `effect_ref`.
+
+Execution rechecks the grant and the bound target, validates and (for
+creatives) re-renders from the pinned profile **before** dispatch. Headless
+Chromium output is deterministic on one host, so a different hash refuses
+with `conflict` and nothing is uploaded. Any failure after dispatch is
+`outcome_unknown`. Rows carry no intent id, so reconcile answers `unknown` and
+a human resolves it; all three writes are idempotent (pair by content, run by
+key, file by hash), so repeating the proposal with the same key is safe.
+
+The pair id covers the landing and creative only. If that pair is already
+stored, `bundle.pair.create` returns the stored link when hypothesis, landing,
+creative and link match, and `conflict` otherwise, both at propose and before
+dispatch. Creative file paths must be `<client>/<creative_id>/<sha256>.png` of
+the same client and creative, as `creative.image.render` returns them.
+
+Chromium is launched with an allowlisted environment (`PATH`, `HOME`, temp,
+locale and fontconfig variables), never the engine's secrets. Supabase table
+and storage requests that carry the key refuse redirects.
+
+Inputs: `client_ref` selects the client; the table's `company` is
+`bundleCompany` from the client registry, or the client id. Integers only in
+`results` (the transport rejects floats, EFF-05): pass decimals as strings.
+Creative texts allow letters, digits, single spaces and basic punctuation,
+headline ≤ 70 characters on up to four lines, subline ≤ 110, button ≤ 24; text
+that does not fit the layout is refused with the field name. The page has no
+scripts and no network: fonts and logo are inlined as data URLs.
+
+Ports: the store is `supabaseBundleStore` (`src/adapters/bundles/supabase.mjs`)
+or `MemoryBundleStore`; storage is `supabaseCreativeStorage`
+(`src/adapters/creatives/supabase-storage.mjs`, `fetch` only, `x-upsert:
+false`, a duplicate counts as success) or `MemoryCreativeStorage`; the renderer
+is `playwrightRenderer` (`src/adapters/creatives/playwright.mjs`). In
+`createEngine` set `config.bundles = {supabaseUrl, serviceKeyName, bucket?}`;
+the service key is read by name and added to the redacted secret values.
+Playwright is a dev dependency today, so a host that enables these tools must
+install it with Chromium.
+
 # Persistent UTM requests
 
 `landing.page.propose_publish@1.0.0` adds opt-in `operation: new|republish`,

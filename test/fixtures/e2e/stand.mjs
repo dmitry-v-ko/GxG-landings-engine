@@ -64,7 +64,7 @@ export async function stand(t) {
     const now = Math.floor(Date.now() / 1000);
     const name = kind === 'identity' ? 'identity' : 'executor';
     const issuer = kind === 'identity' ? 'gxg-identity-adapter' : kind === 'execution' ? 'gxg-executor' : 'executor';
-    return new SignJWT({ iss: issuer, aud: 'landing-engine', iat: now, exp: now + 60, jti: randomUUID(), ...claims })
+    return new SignJWT({ iss: issuer, aud: 'landing', iat: now, exp: now + 60, jti: randomUUID(), ...claims })
       .setProtectedHeader({ alg: 'EdDSA', kid: jwks[name].kid, typ: `gxg-${kind === 'execution' ? 'exec' : kind === 'service' ? 'svc' : 'identity'}+jwt` }).sign(keys[name].privateKey);
   }
   async function execute(intent) {
@@ -107,10 +107,10 @@ export async function stand(t) {
         return res.writeHead(200).end(Buffer.concat(parts));
       }
       if (url.pathname === '/v1/intents' || url.pathname.startsWith('/v1/executions/')) {
-        await jwtVerify(req.headers.authorization?.slice(7), keys.engine.publicKey, { issuer: 'landing-engine', audience: 'approval-api', typ: 'gxg-svc+jwt', algorithms: ['EdDSA'] });
+        await jwtVerify(req.headers.authorization?.slice(7), keys.engine.publicKey, { issuer: 'landing', audience: 'approval-api', typ: 'gxg-svc+jwt', algorithms: ['EdDSA'] });
         const input = JSON.parse(await bytes(req));
         if (url.pathname === '/v1/intents') {
-          const identity = (await jwtVerify(input.requester.assertion, keys.identity.publicKey, { issuer: 'gxg-identity-adapter', audience: 'landing-engine' })).payload;
+          const identity = (await jwtVerify(input.requester.assertion, keys.identity.publicKey, { issuer: 'gxg-identity-adapter', audience: 'landing' })).payload;
           assert.equal(identity.sub, input.requester.principal);
           assert.equal(identity.tenant_id, input.requester.tenant_id);
           assert.equal(input.canonical_args_hash, canonicalHash({ tool_key: input.tool_key, tool_version: input.tool_version,
@@ -128,7 +128,7 @@ export async function stand(t) {
           intents.set(id, { ...input, id, status: 'approved' });
           return json(res, { intent_id: id, status: 'approved' });
         }
-        const claims = (await jwtVerify(input.execution_token, keys.executor.publicKey, { issuer: 'gxg-executor', audience: 'landing-engine', typ: 'gxg-exec+jwt' })).payload;
+        const claims = (await jwtVerify(input.execution_token, keys.executor.publicKey, { issuer: 'gxg-executor', audience: 'landing', typ: 'gxg-exec+jwt' })).payload;
         const intent = intents.get(claims.sub);
         assert.equal(url.pathname, `/v1/executions/${claims.jti}/dispatch`);
         assert.equal(intent.execution.execution_token, input.execution_token);

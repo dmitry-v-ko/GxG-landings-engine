@@ -17,7 +17,7 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
   async function call(query, options = {}) {
     let response;
     try {
-      response = await http(`${base}?${new URLSearchParams(query)}`, { ...options, headers: { ...headers, ...options.headers }, signal: AbortSignal.timeout(20000) });
+      response = await http(`${base}?${new URLSearchParams(query)}`, { ...options, redirect: "error", headers: { ...headers, ...options.headers }, signal: AbortSignal.timeout(20000) });
     } catch {
       throw Error("bundle: база недоступна");
     }
@@ -60,7 +60,7 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
           : { ...scope(row), kind: "eq.pair", pair_id: `eq.${row.pair_id}` };
         const [existing] = await call({ ...query, limit: "1" });
         if (!existing) throw error;
-        if (!sameOperation(existing, row)) throw Error("bundle: ключ идемпотентности уже использован с другими данными");
+        if (!sameOperation(existing, row)) throw Object.assign(Error("bundle: ключ идемпотентности уже использован с другими данными"), { code: "conflict" });
         return { ...existing, existing: true };
       }
     },

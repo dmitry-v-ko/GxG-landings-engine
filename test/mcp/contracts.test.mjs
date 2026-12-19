@@ -26,10 +26,22 @@ test('[AC-20] [AC-18] actual intent, execute and reconcile envelopes match Hub s
 });
 
 test('[AC-17] successful tool results validate against the advertised output schemas', async t => {
-  const h = await harness(t);
+  const h = await harness(t, { logo: { primary: 'logo/reverse.png' } });
   const listed = (await h.http('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, h.gateway)).body.result.tools;
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'paaaaaaaaaaaaaaaa', hypothesis: 'h', link: 'https://example.test/?utm_content=paaaaaaaaaaaaaaaa',
+    landing: { url: 'https://example.test/', version: 'v1' }, creative: { id: 'c', files: [{ path: 'c.png', sha256: 'a'.repeat(64) }] }, recorded_by: 'test' });
+  const args = {
+    'landing.catalog.list': { client_ref: 'reverse' },
+    'landing.page.propose_publish': request(),
+    'bundle.pairs.list': { client_ref: 'reverse' },
+    'bundle.pair.create': { client_ref: 'reverse', hypothesis: 'budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@1' },
+      creative: { id: 'cr-1', files: [{ path: `reverse/cr-1/${'b'.repeat(64)}.png`, sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001' },
+    'bundle.run.add': { client_ref: 'reverse', pair_id: 'paaaaaaaaaaaaaaaa', results: { spend: '12.50' }, idempotency_key: 'run-key-0001' },
+    'creative.image.render': { client_ref: 'reverse', style: 'glow-violet-square-1', headline: 'Знайте свой остаток', idempotency_key: 'render-key-01' },
+  };
   for (const tool of listed) {
-    const result = await h.call(tool.name, tool.name === 'landing.catalog.list' ? { client_ref: 'reverse' } : request());
+    const result = await h.call(tool.name, args[tool.name]);
+    assert.ok(!result.body.result.isError, `${tool.name}: ${result.text}`);
     const validate = ajv.compile(tool.outputSchema);
     assert.ok(validate(result.body.result.structuredContent), JSON.stringify(validate.errors));
   }

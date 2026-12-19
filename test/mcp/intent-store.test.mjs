@@ -4,7 +4,7 @@ import { generateKeyPair, jwtVerify } from 'jose';
 import { ApprovalServiceClient } from '../../src/adapters/hub/intent-store.mjs';
 import { intentId, executionId } from '../fixtures/mcp/harness.mjs';
 
-test('[AC-20] IntentStore signs each fixed-destination request and forwards the verified assertion', async () => {
+test('[AC-20] IntentStore signs intent create and dispatch as the Hub registry id landing and forwards the verified assertion', async () => {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
   const requests = [];
   const client = new ApprovalServiceClient({ baseUrl: 'https://approval.test', privateKey, fetch: async (url, init) => {
@@ -18,7 +18,7 @@ test('[AC-20] IntentStore signs each fixed-destination request and forwards the 
   const ids = [];
   for (const request of requests) {
     const jwt = request.init.headers.authorization.slice(7);
-    const { payload } = await jwtVerify(jwt, publicKey, { typ: 'gxg-svc+jwt', algorithms: ['EdDSA'], issuer: 'landing-engine', audience: 'approval-api' });
+    const { payload } = await jwtVerify(jwt, publicKey, { typ: 'gxg-svc+jwt', algorithms: ['EdDSA'], issuer: 'landing', audience: 'approval-api' });
     assert.equal(payload.exp - payload.iat, 60);
     ids.push(payload.jti);
     assert.equal(request.init.redirect, 'error');
