@@ -30,6 +30,7 @@ test('[AC-17] successful tool results validate against the advertised output sch
   const listed = (await h.http('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, h.gateway)).body.result.tools;
   await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'paaaaaaaaaaaaaaaa', hypothesis: 'h', link: 'https://example.test/?utm_content=paaaaaaaaaaaaaaaa',
     landing: { url: 'https://example.test/', version: 'v1' }, creative: { id: 'c', files: [{ path: 'c.png', sha256: 'a'.repeat(64) }] }, recorded_by: 'test' });
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'hypothesis', hypothesis: 'budget', statement: 's', target_metric: 'm', expected_change: '+1', status: 'draft', recorded_by: 'test' });
   const args = {
     'landing.catalog.list': { client_ref: 'reverse' },
     'landing.page.propose_publish': request(),
@@ -37,6 +38,9 @@ test('[AC-17] successful tool results validate against the advertised output sch
     'bundle.pair.create': { client_ref: 'reverse', hypothesis: 'budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@1' },
       creative: { id: 'cr-1', files: [{ path: `reverse/cr-1/${'b'.repeat(64)}.png`, sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001' },
     'bundle.run.add': { client_ref: 'reverse', pair_id: 'paaaaaaaaaaaaaaaa', results: { spend: '12.50' }, idempotency_key: 'run-key-0001' },
+    'bundle.hypotheses.list': { client_ref: 'reverse' },
+    'bundle.hypothesis.create': { client_ref: 'reverse', hypothesis: 'goals', statement: 'Goal framing lifts signups', target_metric: 'signup conversion', expected_change: '+20%', idempotency_key: 'hyp-key-0001' },
+    'bundle.hypothesis.update_status': { client_ref: 'reverse', hypothesis: 'budget', status: 'running', idempotency_key: 'hyp-key-0002' },
   };
   for (const tool of listed) {
     const result = await h.call(tool.name, args[tool.name]);

@@ -7,6 +7,7 @@ in GxG-hub will only link here once the owner approves it.
 
 | Data | Owner (single source of truth) | Form |
 | --- | --- | --- |
+| Hypothesis (key, statement, target metric, expected change, status) | bundle agent | same table, kind `hypothesis`; a status change is a new row |
 | Pair, run | bundle agent | table `public.landing_creative_bundles`, append-only, one row per record |
 | Landing page version | landing generator | published URL plus version (`code@commit/deployment`) |
 | Creative version | creative generator (GxG-creatives-engine, Hub connector `creative`, separate from this engine since 2026-12-19) | files under `bundles/creatives/<id>/` or, from its `creative.image.render`, in the private bucket `creatives` at `<client>/<id>/<sha256>.png`; sha256 in the pair |
@@ -25,7 +26,9 @@ funnel per pair.
 ## Path to the target process
 
 1. One Postgres table and CLI; the agent calls the CLI.
-2. Hypothesis and conclusion records; PostHog numbers per run window.
+2. Hypothesis records (`bundle.hypothesis.create`, `bundle.hypothesis.update_status`, `bundle.hypotheses.list`;
+   a pair needs a recorded hypothesis). PostHog numbers per run window are a proposal only
+   ([src/mcp/README.md](../../src/mcp/README.md#metrics-entry-proposal-not-decided)).
 3. The same actions as MCP tools behind Hub: `bundle.pairs.list`, `bundle.pair.create`, `bundle.run.add`
    ([src/mcp/README.md](../../src/mcp/README.md#bundle-tools)). Code is in place; enabling them needs Hub
    registration and a server deploy (owner approval). Creatives come from the separate creatives engine

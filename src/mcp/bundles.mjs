@@ -4,9 +4,13 @@ import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
 import { addRun, createPair, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { createHypothesis, planHypothesis, planStatus, summarizeHypotheses, updateHypothesisStatus } from '../hypotheses.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
 import pairInput from '../../schemas/bundle-pair-create.input.json' with { type: 'json' };
 import runInput from '../../schemas/bundle-run-add.input.json' with { type: 'json' };
+import hypothesesInput from '../../schemas/bundle-hypotheses-list.input.json' with { type: 'json' };
+import hypothesisInput from '../../schemas/bundle-hypothesis-create.input.json' with { type: 'json' };
+import statusInput from '../../schemas/bundle-hypothesis-update-status.input.json' with { type: 'json' };
 
 const VERSION = '1.0.0';
 const MAX_RESULTS_CHARS = 16384;
@@ -65,6 +69,12 @@ function pairPlan(canonical, binding, principal) {
   return planPair({ ...where(binding), hypothesis: canonical.hypothesis, landing: canonical.landing, creative: canonical.creative, recorded_by: principal });
 }
 
+// A pair tests a recorded hypothesis of the same client; legacy pairs imported from the git ledger are not rechecked.
+async function assertHypothesis(bundleStore, binding, hypothesis) {
+  if (!await store(() => bundleStore.findHypothesis(where(binding), hypothesis)))
+    throw new CoreError('not_found', 'Hypothesis not recorded for this client; create it with bundle.hypothesis.create', 'hypothesis');
+}
+
 // The stored pair is the truth: same content returns its link, different content under the same id is a conflict.
 async function storedPair(bundleStore, binding, row) {
   const existing = await store(() => bundleStore.findPair(where(binding), row.pair_id));
@@ -76,6 +86,7 @@ export async function proposePair(args, identity, binding, ports, signal) {
   validateSchema(args, pairInput);
   const canonical = normalize(omit(args, ['idempotency_key', 'business_task_id']));
   const row = pairPlan(canonical, binding, identity.principal);
+  await assertHypothesis(ports.bundles.store, binding, canonical.hypothesis);
   const existing = await storedPair(ports.bundles.store, binding, row);
   if (existing) row.link = existing.link;
   const fields = [
@@ -91,6 +102,7 @@ export async function proposePair(args, identity, binding, ports, signal) {
 export async function preparePair(args, binding, claims, ports) {
   validateSchema({ ...args, idempotency_key: claims.idk }, pairInput);
   const row = pairPlan(structuredClone(args), binding, claims.req);
+  await assertHypothesis(ports.bundles.store, binding, row.hypothesis);
   await storedPair(ports.bundles.store, binding, row);
   return async () => (await createPair(ports.bundles.store, row)).pair_id;
 }
@@ -133,6 +145,79 @@ export async function prepareRun(args, binding, claims, ports) {
     ad_ref: args.ad_ref, from: args.from, to: args.to, results: args.results, report_ref: args.report_ref, idempotency_key: claims.idk, recorded_by: claims.req })).run_id;
 }
 
+// Hypothesis -------------------------------------------------------------------------------------------------------
+
+export async function listHypotheses(args, binding, { store: bundleStore }) {
+  validateSchema(args, hypothesesInput);
+  const all = summarizeHypotheses(await store(() => bundleStore.list(where(binding))))
+    .filter(h => args.status === undefined || h.status === args.status);
+  const hypotheses = all.slice(0, args.limit ?? 50).map(h => defined({ hypothesis: h.hypothesis, statement: h.statement, target_metric: h.target_metric,
+    expected_change: h.expected_change, status: h.status, pair_ids: h.pair_ids, created_at: h.created_at, created_by: h.created_by,
+    recorded_at: h.recorded_at, recorded_by: h.recorded_by }));
+  while (hypotheses.length && Buffer.byteLength(JSON.stringify(hypotheses)) > 120000) hypotheses.pop();
+  return { hypotheses, truncated: hypotheses.length < all.length };
+}
+
+async function assertNewHypothesis(bundleStore, binding, hypothesis) {
+  if (await store(() => bundleStore.findHypothesis(where(binding), hypothesis))) throw new CoreError('conflict', 'Hypothesis already recorded', 'hypothesis');
+}
+
+export async function proposeHypothesis(args, identity, binding, ports, signal) {
+  validateSchema(args, hypothesisInput);
+  const canonical = normalize(omit(args, ['idempotency_key', 'business_task_id']));
+  planHypothesis({ ...where(binding), ...canonical, recorded_by: identity.principal });
+  await assertNewHypothesis(ports.bundles.store, binding, canonical.hypothesis);
+  const fields = [
+    { label: 'Hypothesis', value: canonical.hypothesis, kind: 'identifier' },
+    { label: 'Statement', value: canonical.statement, kind: 'multiline' },
+    { label: 'Target metric', value: canonical.target_metric, kind: 'text' },
+    { label: 'Expected change', value: canonical.expected_change, kind: 'text' },
+  ];
+  const { intent_id, status } = await submit(ports, intent('bundle.hypothesis.create', 'Record a hypothesis', canonical, fields, identity, binding, args), signal);
+  return { intent_id, status, hypothesis: canonical.hypothesis, hypothesis_status: 'draft' };
+}
+
+export async function prepareHypothesis(args, binding, claims, ports) {
+  validateSchema({ ...args, idempotency_key: claims.idk }, hypothesisInput);
+  const input = { ...where(binding), ...args, recorded_by: claims.req, idempotency_key: claims.idk };
+  planHypothesis(input);
+  await assertNewHypothesis(ports.bundles.store, binding, args.hypothesis);
+  return async () => (await createHypothesis(ports.bundles.store, input)).hypothesis;
+}
+
+async function currentHypothesis(bundleStore, binding, hypothesis) {
+  const current = await store(() => bundleStore.findHypothesis(where(binding), hypothesis));
+  if (!current) throw new CoreError('not_found', 'Hypothesis not found', 'hypothesis');
+  return current;
+}
+
+// A status the current record cannot move to is refused at propose and again before dispatch.
+const checkStatus = (current, status, recorded_by) => {
+  try { return planStatus(current, { status, recorded_by }); } catch (error) { throw new CoreError(error.code, 'Status change not allowed from ' + current.status, 'status'); }
+};
+
+export async function proposeStatus(args, identity, binding, ports, signal) {
+  validateSchema(args, statusInput);
+  const canonical = normalize(omit(args, ['idempotency_key', 'business_task_id']));
+  const current = await currentHypothesis(ports.bundles.store, binding, canonical.hypothesis);
+  checkStatus(current, canonical.status, identity.principal);
+  const fields = [
+    { label: 'Hypothesis', value: canonical.hypothesis, kind: 'identifier' },
+    { label: 'Status', value: `${current.status} → ${canonical.status}`, kind: 'text' },
+  ];
+  const { intent_id, status } = await submit(ports, intent('bundle.hypothesis.update_status', 'Change hypothesis status', canonical, fields, identity, binding, args), signal);
+  return { intent_id, status, hypothesis: canonical.hypothesis, hypothesis_status: canonical.status };
+}
+
+export async function prepareStatus(args, binding, claims, ports) {
+  validateSchema({ ...args, idempotency_key: claims.idk }, statusInput);
+  checkStatus(await currentHypothesis(ports.bundles.store, binding, args.hypothesis), args.status, claims.req);
+  return async () => {
+    const row = await updateHypothesisStatus(ports.bundles.store, { ...where(binding), hypothesis: args.hypothesis, status: args.status, recorded_by: claims.req, idempotency_key: claims.idk });
+    return `${row.hypothesis}:${row.status}`;
+  };
+}
+
 // Shared execution: grants and target are rechecked, all validation and rendering happen before dispatch,
 // and any failure after dispatch is reported as unknown without retry.
 export async function executeEffect(body, claims, access, ports, prepare) {
@@ -153,4 +238,6 @@ export async function executeEffect(body, claims, access, ports, prepare) {
 export const BUNDLE_EFFECTS = {
   'bundle.pair.execute': { tool: 'bundle.pair.create', prepare: preparePair },
   'bundle.run.execute': { tool: 'bundle.run.add', prepare: prepareRun },
+  'bundle.hypothesis.execute': { tool: 'bundle.hypothesis.create', prepare: prepareHypothesis },
+  'bundle.hypothesis_status.execute': { tool: 'bundle.hypothesis.update_status', prepare: prepareStatus },
 };

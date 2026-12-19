@@ -1,6 +1,7 @@
 // Bundles: a pair is one landing version plus one creative version; a run is one ad launch of a pair.
 // Storage is a port (`store`) so this logic knows nothing about the database behind it.
 import { createHash, randomBytes } from "node:crypto";
+import { latestHypothesis } from "./hypotheses.mjs";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -152,6 +153,9 @@ export class MemoryBundleStore {
   rows = [];
   async findPair(where, pair_id) {
     return this.rows.find((r) => r.kind === "pair" && r.client === where.client && r.company === where.company && r.pair_id === pair_id) ?? null;
+  }
+  async findHypothesis(where, hypothesis) {
+    return latestHypothesis(await this.list(where), hypothesis);
   }
   async list(where) {
     return this.rows.filter((r) => r.client === where.client && r.company === where.company);

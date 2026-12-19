@@ -74,6 +74,7 @@ export async function harness(t, options = {}) {
   const store = new MemoryBundleStore();
   ports.bundles = options.bundles === false ? undefined : {
     store: { findPair: (...a) => { calls.push('store.findPair'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.findPair(...a); },
+      findHypothesis: (...a) => { calls.push('store.findHypothesis'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.findHypothesis(...a); },
       list: (...a) => { calls.push('store.list'); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.list(...a); },
       insert: row => { calls.push(['store.insert', row]); return fixtures.storeError ? Promise.reject(fixtures.storeError) : store.insert(row); } },
   };

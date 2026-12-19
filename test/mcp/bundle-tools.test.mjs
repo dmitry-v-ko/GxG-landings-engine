@@ -14,6 +14,11 @@ const validResult = ajv.compile(schema('effect-result'));
 
 const pairArgs = (extra = {}) => ({ client_ref: 'reverse', hypothesis: 'reverse_budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@abc123' },
   creative: { id: 'cr-0123456789abcdef', files: [{ path: 'reverse/cr-0123456789abcdef/' + 'b'.repeat(64) + '.png', sha256: 'b'.repeat(64) }] }, idempotency_key: 'pair-key-0001', ...extra });
+const recorded = (h, hypothesis = 'reverse_budget', status = 'draft') => h.store.insert({ client: 'reverse', company: 'reverse', kind: 'hypothesis', hypothesis,
+  statement: 'Budget framing lifts signups', target_metric: 'signup conversion', expected_change: '+20%', status, recorded_by: 'test' });
+const omitIntent = ({ intent_id, ...rest }) => rest;
+// Canonical args of a pair proposal, as Hub would send them to execute.
+const normalizePair = ({ idempotency_key, business_task_id, ...args }) => args;
 const service = async h => ({ authorization: `Bearer ${await h.sign('service')}` });
 const structured = result => result.body.result.structuredContent;
 
@@ -25,6 +30,7 @@ async function approve(h, tool, args, changes = {}) {
 
 test('pair: propose returns the pair id and UTM link, creates a valid intent and writes nothing', async t => {
   const h = await harness(t);
+  await recorded(h);
   const { pair_id, link, intent_id } = structured(await h.call('bundle.pair.create', pairArgs()));
   assert.equal(intent_id, intentId);
   assert.match(pair_id, /^p[a-p]{16}$/);
@@ -34,26 +40,29 @@ test('pair: propose returns the pair id and UTM link, creates a valid intent and
   assert.equal(intent.tool_key, 'bundle.pair.create');
   assert.equal(intent.idempotency_key, 'pair-key-0001');
   assert.ok(!('idempotency_key' in intent.canonical_args));
-  assert.equal(h.store.rows.length, 0);
+  assert.equal(h.store.rows.filter(r => r.kind === 'pair').length, 0);
 });
 
 test('pair: execute rechecks grants, dispatches once, then stores the pair; a replayed token is refused', async t => {
   const h = await harness(t);
+  await recorded(h);
   const { proposed, execution } = await approve(h, 'bundle.pair.create', pairArgs());
   const result = await h.http('/internal/v1/execute/bundle.pair.execute', execution, await service(h));
   assert.equal(result.status, 200, result.text);
   assert.ok(validResult(result.body), JSON.stringify(validResult.errors));
   assert.deepEqual(result.body, { operation_id: intentId, status: 'succeeded', reconciliation_required: false, effect_ref: proposed.pair_id });
   assert.ok(h.calls.findIndex(c => c[0] === 'intent.dispatch') < h.calls.findIndex(c => c[0] === 'store.insert'));
-  assert.equal(h.store.rows[0].recorded_by, 'agent:t-pilot:test');
-  assert.equal(h.store.rows[0].link, proposed.link);
+  const stored = h.store.rows.filter(r => r.kind === 'pair');
+  assert.equal(stored[0].recorded_by, 'agent:t-pilot:test');
+  assert.equal(stored[0].link, proposed.link);
   const replay = await h.http('/internal/v1/execute/bundle.pair.execute', execution, await service(h));
   assert.equal(replay.status, 401, 'an execution token is single-use');
-  assert.equal(h.store.rows.length, 1);
+  assert.equal(h.store.rows.filter(r => r.kind === 'pair').length, 1);
 });
 
 test('pair: foreign landing sites, readers, wrong tool tokens and revoked grants never write', async t => {
   const h = await harness(t);
+  await recorded(h);
   const foreign = await h.call('bundle.pair.create', pairArgs({ landing: { url: 'https://evil.test/x/', version: 'v1' } }));
   assert.equal(structured(foreign).code, 'invalid_input');
   assert.equal(structured(foreign).details.field, 'landing.url');
@@ -63,6 +72,7 @@ test('pair: foreign landing sites, readers, wrong tool tokens and revoked grants
   const reader = await harness(t, { grant: ['read'] });
   assert.equal(structured(await reader.call('bundle.pair.create', pairArgs())).code, 'resource_forbidden');
   const revoked = await harness(t, { grant: ['read'] });
+  await recorded(revoked);
   const replay = await revoked.effectExecution('bundle.pair.create', execution.args);
   assert.equal((await revoked.http('/internal/v1/execute/bundle.pair.execute', replay, await service(revoked))).status, 403);
   assert.ok(![...h.calls, ...revoked.calls].some(c => c[0] === 'store.insert'));
@@ -72,6 +82,7 @@ test('run: needs an existing pair; execute records results under the approved id
   const h = await harness(t);
   const missing = await h.call('bundle.run.add', { client_ref: 'reverse', pair_id: 'paaaaaaaaaaaaaaaa', idempotency_key: 'run-key-0001' });
   assert.equal(structured(missing).code, 'not_found');
+  await recorded(h);
   const pair = await approve(h, 'bundle.pair.create', pairArgs());
   await h.http('/internal/v1/execute/bundle.pair.execute', pair.execution, await service(h));
   const args = { client_ref: 'reverse', pair_id: pair.proposed.pair_id, ad_ref: '120200000001', from: '2026-12-20', to: '2026-12-22',
@@ -111,25 +122,30 @@ test('list: a reader sees only its client and store failures stay secret-free', 
 
 test('pair: the same landing and creative under another hypothesis is a conflict at propose and execute; same content returns the stored link', async t => {
   const h = await harness(t);
+  await recorded(h, 'first');
+  await recorded(h, 'second');
   const first = await approve(h, 'bundle.pair.create', pairArgs({ hypothesis: 'first' }));
   await h.http('/internal/v1/execute/bundle.pair.execute', first.execution, await service(h));
   const conflict = structured(await h.call('bundle.pair.create', pairArgs({ hypothesis: 'second', idempotency_key: 'pair-key-0002' })));
   assert.equal(conflict.code, 'conflict');
   const same = structured(await h.call('bundle.pair.create', pairArgs({ hypothesis: 'first', idempotency_key: 'pair-key-0003' })));
-  assert.equal(same.link, h.store.rows[0].link);
+  assert.equal(same.link, h.store.rows.find(r => r.kind === 'pair').link);
   // An intent approved before the first pair was stored, executed afterwards, is refused before dispatch.
   const other = await harness(t);
+  await recorded(other, 'first');
+  await recorded(other, 'second');
   const late = await approve(other, 'bundle.pair.create', pairArgs({ hypothesis: 'second' }), { jti: '44444444-4444-4444-8444-444444444444' });
   const early = await approve(other, 'bundle.pair.create', pairArgs({ hypothesis: 'first', idempotency_key: 'pair-key-0004' }));
   await other.http('/internal/v1/execute/bundle.pair.execute', early.execution, await service(other));
   const refused = await other.http('/internal/v1/execute/bundle.pair.execute', late.execution, await service(other));
   assert.equal(refused.status, 409);
   assert.equal(other.calls.filter(c => c[0] === 'intent.dispatch').length, 1);
-  assert.deepEqual(other.store.rows.map(r => new URL(r.link).searchParams.get('utm_campaign')), ['first']);
+  assert.deepEqual(other.store.rows.filter(r => r.kind === 'pair').map(r => new URL(r.link).searchParams.get('utm_campaign')), ['first']);
 });
 
 test('pair: creative file paths must be <client>/<creative_id>/<sha256>.png of this client', async t => {
   const h = await harness(t);
+  await recorded(h);
   const sha = 'b'.repeat(64);
   for (const path of [`other/cr-0123456789abcdef/${sha}.png`, `reverse/cr-other/${sha}.png`, `reverse/../x/${sha}.png`, `reverse/cr-0123456789abcdef/${'c'.repeat(64)}.png`]) {
     const result = structured(await h.call('bundle.pair.create', pairArgs({ creative: { id: 'cr-0123456789abcdef', files: [{ path, sha256: sha }] } })));
@@ -143,4 +159,69 @@ test('Supabase table requests carrying the key refuse redirects', async () => {
   const http = async (url, init) => { seen.push(init.redirect); return new Response('[]', { status: 200 }); };
   await supabaseBundleStore({ url: 'https://project.supabase.test', key: 'k', fetch: http }).list({ client: 'reverse', company: 'reverse' });
   assert.deepEqual(seen, ['error']);
+});
+
+const hypothesisArgs = (extra = {}) => ({ client_ref: 'reverse', hypothesis: 'reverse_budget', statement: 'Budget framing lifts signups',
+  target_metric: 'signup conversion', expected_change: '+20%', idempotency_key: 'hyp-key-0001', ...extra });
+
+test('pair: a hypothesis without a record for this client is refused at propose and again before dispatch', async t => {
+  const h = await harness(t);
+  await h.store.insert({ client: 'other', company: 'other', kind: 'hypothesis', hypothesis: 'reverse_budget', statement: 's', target_metric: 'm', expected_change: 'e', status: 'draft', recorded_by: 'test' });
+  const refused = structured(await h.call('bundle.pair.create', pairArgs()));
+  assert.deepEqual([refused.code, refused.details?.field], ['not_found', 'hypothesis']);
+  assert.ok(!h.calls.includes('intent.create'));
+  const execution = await h.effectExecution('bundle.pair.create', normalizePair(pairArgs()), 'pair-key-0001');
+  assert.equal((await h.http('/internal/v1/execute/bundle.pair.execute', execution, await service(h))).status, 404);
+  assert.ok(!h.calls.some(c => c[0] === 'intent.dispatch' || c[0] === 'store.insert'));
+});
+
+test('hypothesis: propose writes nothing, execute records a draft by the requester; a second create is a conflict', async t => {
+  const h = await harness(t);
+  const { proposed, execution } = await approve(h, 'bundle.hypothesis.create', hypothesisArgs());
+  assert.deepEqual(omitIntent(proposed), { status: 'approved', hypothesis: 'reverse_budget', hypothesis_status: 'draft' });
+  const intent = h.created();
+  assert.ok(validIntent(intent), JSON.stringify(validIntent.errors));
+  assert.equal(h.store.rows.length, 0);
+  const result = await h.http('/internal/v1/execute/bundle.hypothesis.execute', execution, await service(h));
+  assert.deepEqual(result.body, { operation_id: intentId, status: 'succeeded', reconciliation_required: false, effect_ref: 'reverse_budget' });
+  const [row] = h.store.rows;
+  assert.deepEqual([row.kind, row.status, row.recorded_by, row.idempotency_key, row.target_metric], ['hypothesis', 'draft', 'agent:t-pilot:test', 'hyp-key-0001', 'signup conversion']);
+  const again = structured(await h.call('bundle.hypothesis.create', hypothesisArgs({ idempotency_key: 'hyp-key-0002' })));
+  assert.deepEqual([again.code, again.details?.field], ['conflict', 'hypothesis']);
+  const reader = await harness(t, { grant: ['read'] });
+  assert.equal(structured(await reader.call('bundle.hypothesis.create', hypothesisArgs())).code, 'resource_forbidden');
+});
+
+test('hypothesis: status moves forward through approved intents; a stale intent is refused before dispatch', async t => {
+  const h = await harness(t);
+  await recorded(h);
+  const unknown = structured(await h.call('bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'nope', status: 'running', idempotency_key: 'st-key-0001' }));
+  assert.deepEqual([unknown.code, unknown.details?.field], ['not_found', 'hypothesis']);
+  const skip = structured(await h.call('bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'confirmed', idempotency_key: 'st-key-0001' }));
+  assert.deepEqual([skip.code, skip.details?.field], ['conflict', 'status']);
+  assert.ok(!h.calls.includes('intent.create'));
+  const running = await approve(h, 'bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running', idempotency_key: 'st-key-0002' });
+  const stale = await approve(h, 'bundle.hypothesis.update_status', { client_ref: 'reverse', hypothesis: 'reverse_budget', status: 'running', idempotency_key: 'st-key-0003' },
+    { jti: '55555555-5555-4555-8555-555555555555' });
+  const done = await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', running.execution, await service(h));
+  assert.equal(done.body.effect_ref, 'reverse_budget:running');
+  const refused = await h.http('/internal/v1/execute/bundle.hypothesis_status.execute', stale.execution, await service(h));
+  assert.equal(refused.status, 409);
+  assert.equal(h.calls.filter(c => c[0] === 'intent.dispatch').length, 1);
+  const latest = h.store.rows.at(-1);
+  assert.deepEqual([latest.status, latest.statement, latest.recorded_by], ['running', 'Budget framing lifts signups', 'agent:t-pilot:test']);
+});
+
+test('hypotheses list: current status, creator, pairs and a status filter, scoped to the client', async t => {
+  const h = await harness(t, { grant: ['read'] });
+  await recorded(h, 'reverse_budget');
+  await recorded(h, 'reverse_budget', 'running');
+  await recorded(h, 'reverse_goals');
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'paaaaaaaaaaaaaaaa', hypothesis: 'reverse_budget' });
+  await h.store.insert({ client: 'other', company: 'other', kind: 'hypothesis', hypothesis: 'secret', status: 'draft' });
+  const listed = structured(await h.call('bundle.hypotheses.list', { client_ref: 'reverse' }));
+  assert.deepEqual(listed.hypotheses.map(x => [x.hypothesis, x.status, x.pair_ids]), [['reverse_goals', 'draft', []], ['reverse_budget', 'running', ['paaaaaaaaaaaaaaaa']]]);
+  assert.equal(listed.truncated, false);
+  const running = structured(await h.call('bundle.hypotheses.list', { client_ref: 'reverse', status: 'running', limit: 1 }));
+  assert.deepEqual(running.hypotheses.map(x => x.hypothesis), ['reverse_budget']);
 });
