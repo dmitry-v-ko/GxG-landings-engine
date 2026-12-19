@@ -121,10 +121,13 @@ file shape a pair accepts (below).
 | Tool | Class | Does | Executes via |
 | --- | --- | --- | --- |
 | `bundle.pairs.list` | `read` | Pairs of the client with the latest row of each run, newest first (`limit` ≤ 100, response ≤ 120 kB, `truncated` flag) | — |
-| `bundle.pair.create` | `write_reversible` | Validates one landing version and one creative version, returns `pair_id` and the ad `link` with `utm_source=meta`, `utm_medium=paid`, `utm_campaign=<hypothesis>`, `utm_content=<pair_id>`. The landing must be on the client's configured site | `bundle.pair.execute` → `createPair` |
+| `bundle.pair.create` | `write_reversible` | Validates one landing version and one creative version for a hypothesis recorded for the same client (otherwise `not_found` on `hypothesis`, at propose and before dispatch), returns `pair_id` and the ad `link` with `utm_source=meta`, `utm_medium=paid`, `utm_campaign=<hypothesis>`, `utm_content=<pair_id>`. The landing must be on the client's configured site | `bundle.pair.execute` → `createPair` |
 | `bundle.run.add` | `write_reversible` | Records one ad launch of a pair, or corrects one (`run`), with free-form `results`, `report_ref` and period; returns `run_id`, derived from the idempotency key | `bundle.run.execute` → `addRun` |
+| `bundle.hypotheses.list` | `read` | Hypotheses journal of the client: current record of each hypothesis (status, statement, target metric, expected change), who created it and when, and the `pair_ids` that test it, newest first (`status` filter, `limit` ≤ 100, `truncated` flag) | — |
+| `bundle.hypothesis.create` | `write_reversible` | Records a new hypothesis as `draft`: `hypothesis` (the key pairs use as `utm_campaign`), `statement`, `target_metric`, `expected_change`; `recorded_by` is the requesting principal. An existing key is a `conflict` | `bundle.hypothesis.execute` → `createHypothesis` |
+| `bundle.hypothesis.update_status` | `write_reversible` | Moves a hypothesis forward: `draft` → `running` or `rejected`, `running` → `confirmed` or `rejected`; `confirmed` and `rejected` are final. Any other move is a `conflict`, at propose and again before dispatch | `bundle.hypothesis_status.execute` → `updateHypothesisStatus` |
 
-Policy is `not_required` for both effects, so Hub's Executor calls the
+Policy is `not_required` for the pair and run effects, so Hub's Executor calls the
 execute path right after the intent is created. The propose response already
 holds the final ids (pair id and run id are deterministic); the agent checks
 `effects.status` before relying on the write. The executed result carries the
@@ -143,13 +146,74 @@ dispatch. Creative file paths must be `<client>/<creative_id>/<sha256>.png` of
 the same client and creative, as `creative.image.render` of the creatives
 engine returns them.
 
+## Hypotheses journal
+
+A hypothesis is a row of kind `hypothesis` in the same append-only table
+`landing_creative_bundles`. A status change is a new full row. The database
+numbers the rows of one hypothesis (`hypothesis_seq`) under a per-hypothesis
+lock, and the highest number is the current record; earlier rows are its
+history. `recorded_at` and `id` are assigned before that lock, so they never
+pick the current record.
+Statuses only move forward, so the database keeps at most one row per status of
+a hypothesis and at most one final row. Pairs keep the hypothesis key they
+already carry. Every new pair, from these tools or the CLI
+(`bundle hypothesis`, then `bundle pair`), goes through `createPair`, which
+refuses a key without a record for the same client and company; pairs imported
+from the old git ledger (`bundle import-ledger`) skip that check.
+
+The table needs a migration before these rows can be written:
+`supabase/migrations/20261219160000_landing_creative_bundles_hypotheses.sql` in
+dmitry-v-ko/gxg_agents_v2 ([PR #403](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/403), not applied). Until it is
+applied, `bundle.hypothesis.create` fails at the store, and `bundle.pair.create`
+refuses every hypothesis, because none is recorded. Apply the migration before
+deploying this engine version.
+
+## Metrics entry (proposal, not decided)
+
+The owner has not decided this yet; no code writes metrics. Proposed shape:
+
+- An agent records the PostHog result of a run with `bundle.run.add` correcting
+  that run (`run` = its id), so metrics stay on the run they measure and the
+  latest row wins as for any correction.
+- `results.posthog` holds the numbers the agent read, for the run window
+  (`from`..`to`) and the pair (`utm_content=<pair_id>`): `visitors`,
+  `cta_clicks`, `leads`, plus `query` (the `stats pairs` query name and window)
+  and `read_at`. Decimals are strings, as for any `results`.
+- `report_ref` is the source link: a saved PostHog insight or a shared
+  dashboard URL filtered to the pair and window, so a person can open the same
+  numbers. An entry without a link would be refused.
+- The hypothesis verdict stays a separate step: after reading the runs of its
+  pairs, an agent proposes `bundle.hypothesis.update_status` to `confirmed` or
+  `rejected`; a person approves it. Whether the verdict should also carry a
+  summary of the target metric against `expected_change` is open.
+
+Open questions for the owner: one entry per run or per day; whether metrics get
+their own row kind instead of `results.posthog`; whether an agent may write them
+without approval (today runs come only from a person, by Hub policy).
+
+## Copying the manifest to the Hub
+
+The Hub keeps a copy of this connector's manifest and schemas in GxG-hub at
+`deploy/railway/manifests/landing/`. After this change is merged, copy
+`gxg-manifest.yaml` there unchanged and copy every file it names into
+`deploy/railway/manifests/landing/schemas/`; for this change that adds
+`bundle-hypotheses-list.*`, `bundle-hypothesis-create.*` and
+`bundle-hypothesis-update-status.*` (input and output). Copy the files byte for
+byte; `test/mcp/contracts.test.mjs` validates this manifest against the Hub
+schema.
+
+Grants and approval policy for the three new tools (`unified_pdp.rules.json`,
+the approval policy of `bundle.hypothesis.execute` and
+`bundle.hypothesis_status.execute`) are a later step that needs the owner's
+approval; until then the Hub does not offer these tools to any agent.
+
 Supabase table requests that carry the key refuse redirects.
 
 Inputs: `client_ref` selects the client; the table's `company` is
 `bundleCompany` from the client registry, or the client id. Integers only in
 `results` (the transport rejects floats, EFF-05): pass decimals as strings.
 
-Ports: the store is `supabaseBundleStore` (`src/adapters/bundles/supabase.mjs`)
+Ports: the store (`list`, `findPair`, `findHypothesis`, `insert`) is `supabaseBundleStore` (`src/adapters/bundles/supabase.mjs`)
 or `MemoryBundleStore`. In `createEngine` set
 `config.bundles = {supabaseUrl, serviceKeyName}`; the service key is read by
 name and added to the redacted secret values.

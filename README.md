@@ -162,3 +162,7 @@ npm run -s stats -- proof --marker proof-12345  # дошло ли тестово
 Первая публикация через Vercel автоматически получила production alias нового проекта при незаданном target. После проверки создан отдельный staging-деплой; движок теперь явно задаёт `staging` по умолчанию. По [проверке от 23 ноября 2026](docs/PUBLIC-PREVIEW-2026-11-23.md), для Preview alias создано отдельное исключение защиты: его страницы открывались без входа; уникальный deployment hostname оставался защищённым. Project-wide SSO не менялся. Это зафиксированное состояние на дату проверки; перед передачей ссылки повторно проверяйте её анонимным запросом. Это демонстрационные страницы: получатель заявок пока не подключён.
 
 Результаты и ссылки: `docs/VERIFICATION.md`. Исходный репозиторий сохранён в `reference/` для сравнения, не включается в пакет деплоя.
+
+## Hypotheses and bundles journal
+
+Agents keep two journals through the Hub tools `bundle.*`: hypotheses (key, statement, target metric, expected change, status) and pairs of a landing and a creative with their ad runs. A pair needs a recorded hypothesis of the same client. Tools, the hypotheses table migration, the metrics entry proposal and how to copy the manifest to the Hub: [`src/mcp/README.md`](src/mcp/README.md#bundle-tools).

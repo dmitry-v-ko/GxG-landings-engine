@@ -1,7 +1,7 @@
 // Bundle store on the platform Postgres (table public.landing_creative_bundles) through Supabase REST.
 const TABLE = "landing_creative_bundles";
 const PAGE = 1000;
-const OPERATION = ["kind", "pair_id", "run_id", "platform", "ad_ref", "period_from", "period_to", "results", "report_ref", "hypothesis", "landing", "creative", "link"];
+const OPERATION = ["kind", "pair_id", "run_id", "platform", "ad_ref", "period_from", "period_to", "results", "report_ref", "hypothesis", "landing", "creative", "link", "statement", "target_metric", "expected_change", "status"];
 // Key order inside jsonb is not preserved, so compare values with sorted keys.
 const canonical = (v) =>
   Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
@@ -36,6 +36,11 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
       const [row] = await call({ ...scope(where), kind: "eq.pair", pair_id: `eq.${pair_id}`, limit: "1" });
       return row ?? null;
     },
+    // The current record of a hypothesis is its highest version, assigned by the database under a per-hypothesis lock.
+    async findHypothesis(where, hypothesis) {
+      const [row] = await call({ ...scope(where), kind: "eq.hypothesis", hypothesis: `eq.${hypothesis}`, order: "hypothesis_seq.desc", limit: "1" });
+      return row ?? null;
+    },
     async list(where) {
       // Keyset paging by id: a concurrent insert cannot shift a page boundary and repeat a row. The server may
       // cap a page below PAGE, so only an empty page ends the read. A row committed later with a lower id
@@ -54,12 +59,13 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
         return stored;
       } catch (error) {
         if (error.code !== "23505") throw error;
-        // A concurrent writer stored the same pair, or this exact operation was already recorded under its idempotency key.
+        // A concurrent writer stored the same pair or hypothesis status, or this exact operation was already recorded
+        // under its idempotency key; any other unique violation is a conflict.
         const query = row.idempotency_key
           ? { ...scope(row), idempotency_key: `eq.${row.idempotency_key}` }
           : { ...scope(row), kind: "eq.pair", pair_id: `eq.${row.pair_id}` };
         const [existing] = await call({ ...query, limit: "1" });
-        if (!existing) throw error;
+        if (!existing) throw Object.assign(Error("bundle: такая запись уже есть"), { code: "conflict" });
         if (!sameOperation(existing, row)) throw Object.assign(Error("bundle: ключ идемпотентности уже использован с другими данными"), { code: "conflict" });
         return { ...existing, existing: true };
       }

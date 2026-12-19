@@ -8,7 +8,7 @@ import { CoreError } from '../core/errors.mjs';
 import { AuthenticationError } from '../adapters/hub/credentials.mjs';
 import { safeError, toolResult } from './errors.mjs';
 import { propose, execute, reconcile, catalogueMetadata } from './publication.mjs';
-import { BUNDLE_EFFECTS, executeEffect, listPairs, proposePair, proposeRun } from './bundles.mjs';
+import { BUNDLE_EFFECTS, executeEffect, listHypotheses, listPairs, proposeHypothesis, proposePair, proposeRun, proposeStatus } from './bundles.mjs';
 import catalogInput from '../../schemas/landing-catalog.input.json' with { type: 'json' };
 import catalogOutput from '../../schemas/landing-catalog.output.json' with { type: 'json' };
 import publishInput from '../../schemas/landing-publish.input.json' with { type: 'json' };
@@ -19,6 +19,12 @@ import pairInput from '../../schemas/bundle-pair-create.input.json' with { type:
 import pairOutput from '../../schemas/bundle-pair-create.output.json' with { type: 'json' };
 import runInput from '../../schemas/bundle-run-add.input.json' with { type: 'json' };
 import runOutput from '../../schemas/bundle-run-add.output.json' with { type: 'json' };
+import hypothesesInput from '../../schemas/bundle-hypotheses-list.input.json' with { type: 'json' };
+import hypothesesOutput from '../../schemas/bundle-hypotheses-list.output.json' with { type: 'json' };
+import hypothesisInput from '../../schemas/bundle-hypothesis-create.input.json' with { type: 'json' };
+import hypothesisOutput from '../../schemas/bundle-hypothesis-create.output.json' with { type: 'json' };
+import statusInput from '../../schemas/bundle-hypothesis-update-status.input.json' with { type: 'json' };
+import statusOutput from '../../schemas/bundle-hypothesis-update-status.output.json' with { type: 'json' };
 
 const write = { readOnlyHint: false, destructiveHint: false };
 const landingTools = [
@@ -27,13 +33,19 @@ const landingTools = [
 ];
 const bundleTools = [
   { name: 'bundle.pairs.list', description: 'List landing and creative pairs with their latest ad run results for a granted client, newest first.', inputSchema: pairsInput, outputSchema: pairsOutput, annotations: { readOnlyHint: true } },
-  { name: 'bundle.pair.create', description: 'Save one landing version and one creative version as a pair; returns the pair id and the ad link with UTM tags. Executes after the intent is approved.', inputSchema: pairInput, outputSchema: pairOutput, annotations: write },
+  { name: 'bundle.hypotheses.list', description: 'List the hypotheses journal of a granted client: current status, target metric, expected change and the pairs that test each hypothesis, newest first.', inputSchema: hypothesesInput, outputSchema: hypothesesOutput, annotations: { readOnlyHint: true } },
+  { name: 'bundle.hypothesis.create', description: 'Record a new hypothesis of a client as a draft: key (later the pair utm_campaign), statement, target metric and expected change. Executes after the intent is approved.', inputSchema: hypothesisInput, outputSchema: hypothesisOutput, annotations: write },
+  { name: 'bundle.hypothesis.update_status', description: 'Move a hypothesis forward: draft to running or rejected, running to confirmed or rejected. Executes after the intent is approved.', inputSchema: statusInput, outputSchema: statusOutput, annotations: write },
+  { name: 'bundle.pair.create', description: 'Save one landing version and one creative version as a pair for a recorded hypothesis; returns the pair id and the ad link with UTM tags. Executes after the intent is approved.', inputSchema: pairInput, outputSchema: pairOutput, annotations: write },
   { name: 'bundle.run.add', description: 'Record one ad launch of a pair, or correct a run with results and a report link. Executes after the intent is approved.', inputSchema: runInput, outputSchema: runOutput, annotations: write },
 ];
 const handlers = {
   'landing.catalog.list': { action: 'read', run: ({ args, ports }) => { validateSchema(args, catalogInput); return catalogueMetadata(ports.catalogue); } },
   'landing.page.propose_publish': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => propose(args, identity, binding, ports, signal) },
   'bundle.pairs.list': { action: 'read', run: ({ args, binding, ports }) => listPairs(args, binding, ports.bundles) },
+  'bundle.hypotheses.list': { action: 'read', run: ({ args, binding, ports }) => listHypotheses(args, binding, ports.bundles) },
+  'bundle.hypothesis.create': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeHypothesis(args, identity, binding, ports, signal) },
+  'bundle.hypothesis.update_status': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeStatus(args, identity, binding, ports, signal) },
   'bundle.pair.create': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposePair(args, identity, binding, ports, signal) },
   'bundle.run.add': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeRun(args, identity, binding, ports, signal) },
 };
@@ -66,7 +78,7 @@ function json(res, status, value) {
 // bundles = {store} is optional; without it the bundle tools are not published.
 export function createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist, readiness }) {
   if (!credentials || !access || !profileSource || !catalogue || !intentStore || !publisher || !readiness?.backend || !readiness?.approval) throw new Error('All engine ports and readiness probes are required');
-  if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.insert)) throw new Error('Bundle store is required');
+  if (bundles && (!bundles.store?.list || !bundles.store?.findPair || !bundles.store?.findHypothesis || !bundles.store?.insert)) throw new Error('Bundle store is required');
   const ports = { profileSource, catalogue, analytics, intentStore, publisher, identities, bundles, waitlist };
   const tools = bundles ? [...landingTools, ...bundleTools] : landingTools;
   const effects = {

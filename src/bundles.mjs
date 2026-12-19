@@ -1,6 +1,7 @@
 // Bundles: a pair is one landing version plus one creative version; a run is one ad launch of a pair.
 // Storage is a port (`store`) so this logic knows nothing about the database behind it.
 import { createHash, randomBytes } from "node:crypto";
+import { latestHypothesis, requireHypothesis } from "./hypotheses.mjs";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,8 +74,11 @@ export function samePair(stored, row) {
   return ["hypothesis", "landing", "creative", "link"].every((k) => JSON.stringify(sorted(stored[k] ?? null)) === JSON.stringify(sorted(row[k] ?? null)));
 }
 
+// The shared write path for new pairs (MCP and CLI): a pair tests a hypothesis recorded for the same client and
+// company. Historical pairs enter only through importLedgerPairs, which does not require a record.
 export async function createPair(store, input) {
   const row = planPair(input);
+  await requireHypothesis(store, row, row.hypothesis);
   const existing = await store.findPair(row, row.pair_id);
   if (existing && !samePair(existing, row)) fail("bundle: пара с этим лендингом и креативом уже сохранена с другими данными", "conflict");
   if (existing) return { ...existing, existing: true };
@@ -153,11 +157,16 @@ export class MemoryBundleStore {
   async findPair(where, pair_id) {
     return this.rows.find((r) => r.kind === "pair" && r.client === where.client && r.company === where.company && r.pair_id === pair_id) ?? null;
   }
+  async findHypothesis(where, hypothesis) {
+    return latestHypothesis(await this.list(where), hypothesis);
+  }
   async list(where) {
     return this.rows.filter((r) => r.client === where.client && r.company === where.company);
   }
   async insert(row) {
     const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
+    // As the database trigger does: the version of a hypothesis row is the previous one plus one.
+    if (row.kind === "hypothesis") stored.hypothesis_seq = ((await this.findHypothesis(row, row.hypothesis))?.hypothesis_seq ?? 0) + 1;
     this.rows.push(stored);
     return stored;
   }
