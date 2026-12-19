@@ -47,6 +47,12 @@ test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritativ
     assert.equal(event.properties.utm_source, 'other');
     assert.equal(event.properties.utm_medium, 'email');
     assert.ok(!JSON.stringify(page.events()).includes('surname'));
+    // A channel source equal to the hypothesis key is still not a trusted channel.
+    const asHypothesis = new URL(url);
+    asHypothesis.searchParams.set('utm_source', input.hypothesis.key);
+    const hypothesisPage = openPage(files, { query: asHypothesis.search });
+    hypothesisPage.choose('yes');
+    assert.equal(hypothesisPage.events()[0].properties.utm_source, 'other');
     events.push(event);
     const unsafe = openPage(files, { query: '?utm_source=person@example.test&utm_medium=79161234567' });
     unsafe.choose('yes');

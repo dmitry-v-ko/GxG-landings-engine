@@ -24,9 +24,9 @@ left empty on purpose.
 - On success the API answers `{ ok: true, saved: "loops" }` and the page sends a separate PostHog/GA
   event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). Analytics never
   gets `utm_term` or `utm_content`. `utm_source`, `utm_medium` and `utm_campaign` are sent only when the
-  value is a known identifier of the page (`data-utm-known`: the engine's own campaign of the page and the
-  trusted `data/settings.json` → `analyticsUtmValues`, up to 50 distinct values); any other value is sent
-  as `other`. Channel source and medium from a Hub request stay in the link (and reach Loops) but count for
+  value is trusted: `utm_source` and `utm_medium` only from `data/settings.json` → `analyticsUtmValues`
+  (`data-utm-known`, up to 50 distinct values); `utm_campaign` also from the page's own campaign and
+  hypothesis identifiers (`data-utm-campaigns`). Any other value is sent as `other`. Channel source and medium from a Hub request stay in the link (and reach Loops) but count for
   analytics only when listed in `analyticsUtmValues`. A bundle
   pair id (`p` + 16 letters a–p in `utm_content`) is sent as `pair_id`. Loops still receives the full UTM. It is sent only
   after the visitor accepted analytics, like every other event.

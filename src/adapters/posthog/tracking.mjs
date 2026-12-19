@@ -45,8 +45,8 @@ export function trackingAttributes(config, page) {
   // The limit applies to the trusted settings list itself, after removing duplicates.
   const known = [...new Set(list)];
   if (known.length > 50) invalidInput('tracking/utm_known', 'up to 50 UTM identifiers are allowed');
-  // Analytics repeats a UTM value only when it is one of these: this landing's engine campaign and the settings list.
-  const utmKnown = [...new Set([config.utm_campaign ?? config.hypothesis_key, config.hypothesis_key, ...known])].join(' ');
+  // utm_source and utm_medium: only the trusted settings list. utm_campaign: also this landing's own identifiers.
+  const campaigns = [...new Set([config.utm_campaign ?? config.hypothesis_key, config.hypothesis_key])].join(' ');
   return {
     'data-catalogue-tracking': 'true', 'data-client-id': config.client_id,
     'data-hypothesis-key': config.hypothesis_key, 'data-variant': page.key,
@@ -57,7 +57,7 @@ export function trackingAttributes(config, page) {
     'data-section-variants': JSON.stringify(page.sections.map(s => `${s.type}/${s.variant}`)),
     'data-environment': environment, 'data-posthog-host': host, 'data-posthog-key': projectKey,
     'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.utm_campaign ?? config.hypothesis_key,
-    'data-preview': 'false', 'data-demo': String(config.demo === true), 'data-utm-known': utmKnown,
+    'data-preview': 'false', 'data-demo': String(config.demo === true), 'data-utm-known': known.join(' '), 'data-utm-campaigns': campaigns,
   };
 }
 

@@ -19,10 +19,13 @@
     section_variants: JSON.parse(body.dataset.sectionVariants),
   } : null;
   // Links can carry an email, a phone, a name or other free text. Analytics gets utm_source, utm_medium
-  // and utm_campaign only when the value is a known identifier of this page (data-utm-known), else "other";
+  // only from the trusted settings list (data-utm-known), utm_campaign also from this page's own campaign
+  // identifiers (data-utm-campaigns); anything else is "other";
   // utm_term and utm_content never. A bundle pair id is a generated token and goes as pair_id.
   // The lead form still sends the full UTM to the lead receiver.
-  const known = new Set((body.dataset.utmKnown || "").split(" ").filter(Boolean));
+  const list = (value) => (value || "").split(" ").filter(Boolean);
+  const known = new Set(list(body.dataset.utmKnown)),
+    campaigns = new Set([...known, ...list(body.dataset.utmCampaigns)]);
   const utm = {},
     safeUtm = {};
   const params = new URLSearchParams(location.search);
@@ -36,7 +39,7 @@
     if (params.has(k)) {
       utm[k] = params.get(k).slice(0, 150);
       if (["utm_source", "utm_medium", "utm_campaign"].includes(k))
-        safeUtm[k] = known.has(params.get(k)) ? params.get(k) : "other";
+        safeUtm[k] = (k === "utm_campaign" ? campaigns : known).has(params.get(k)) ? params.get(k) : "other";
     }
   if (/^p[a-p]{16}$/.test(params.get("utm_content") || "")) safeUtm.pair_id = params.get("utm_content");
   const analyticsId = catalogue ? "" : body.dataset.analytics;

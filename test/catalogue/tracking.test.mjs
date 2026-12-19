@@ -42,6 +42,16 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
   assert.equal(p.requests.find(r => r.url === '/api/subscribe').body.email, 'person@example.com');
 });
 
+test('[AC-12] a channel source equal to the hypothesis key reaches analytics as other', async () => {
+  const files = await build();
+  const p = openPage(files, { query: '?utm_source=ex-spend&utm_medium=ex-spend&utm_campaign=ex-spend' });
+  p.choose('yes');
+  const [view] = p.events();
+  assert.equal(view.properties.utm_source, 'other');
+  assert.equal(view.properties.utm_medium, 'other');
+  assert.equal(view.properties.utm_campaign, 'ex-spend');
+});
+
 test('[AC-12] catalogue consent, withdrawal, blocked storage and failed leads preserve privacy', async () => {
   const files = await build();
   for (const options of [{}, { writable: false }, { storage: false }]) {

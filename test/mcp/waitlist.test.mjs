@@ -118,7 +118,7 @@ test('50 trusted settings values plus request channel values never fail a public
   const known = trackingAttributes(tracking, { key: 'a', sections: [] })['data-utm-known'].split(' ');
   for (const value of [execution.args.channel_context?.source, execution.args.channel_context?.medium, execution.args.utm_campaign].filter(Boolean))
     if (!fifty.includes(value) && value !== tracking.hypothesis_key) assert.ok(!known.includes(value), value);
-  assert.equal(trackingAttributes({ ...tracking, utm_known: [...fifty, ...fifty] }, { key: 'a', sections: [] })['data-utm-known'].split(' ').length, 51);
+  assert.equal(trackingAttributes({ ...tracking, utm_known: [...fifty, ...fifty] }, { key: 'a', sections: [] })['data-utm-known'].split(' ').length, 50);
 });
 
 test('a Hub handler without client leadDelivery refuses before any transport, even with LEAD_WEBHOOK_URL', async t => {

@@ -67,7 +67,8 @@ function open({
           analytics: "",
           posthogKey: "phc_test",
           posthogHost: "https://eu.i.posthog.com",
-          utmKnown: "tg meta paid h1 reverse_budget",
+          utmKnown: "tg meta paid",
+          utmCampaigns: "h1 reverse_budget",
           ...data,
         },
       },
@@ -267,6 +268,10 @@ test("analytics gets only known UTM identifiers or other; never utm_term or utm_
     assert.equal(props.utm_term, undefined);
     assert.equal(props.utm_content, undefined);
   }
+  // Campaign identifiers count only for utm_campaign: as a source or medium they are "other".
+  assert.equal(sent("?utm_source=reverse_budget").utm_source, "other");
+  assert.equal(sent("?utm_medium=h1").utm_medium, "other");
+  assert.equal(sent("?utm_campaign=meta").utm_campaign, "meta");
   assert.equal(sent("?utm_content=pabcdefghijklmnop").pair_id, "pabcdefghijklmnop");
   assert.equal(sent("?utm_content=example.surname").pair_id, undefined);
   assert.equal(open({ data: { utmKnown: undefined }, query: "?utm_source=meta", stored: { "reverse-analytics": "yes" } }).events()[0].properties.utm_source, "other");

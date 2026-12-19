@@ -63,11 +63,12 @@ export async function build({
       );
     return html;
   });
-  // Analytics may only repeat UTM values the page knows: every version's campaign and the settings list.
-  const utmKnown = [...new Set([...rows.map((r) => r.utm_campaign), ...(settings.analyticsUtmValues ?? [])])]
-    .filter((v) => UTM_VALUE.test(v ?? ""));
+  // Analytics repeats utm_source and utm_medium only from the settings list; utm_campaign also from the
+  // versions' campaigns.
+  const utmList = (values) => [...new Set(values)].filter((v) => UTM_VALUE.test(v ?? "")).join(" ");
+  const utmAttributes = `data-utm-known="${escapeHTML(utmList(settings.analyticsUtmValues ?? []))}" data-utm-campaigns="${escapeHTML(utmList(rows.map((r) => r.utm_campaign)))}"`;
   for (let i = 0; i < rendered.length; i++)
-    rendered[i] = rendered[i].replace(/<body\b/, `<body data-utm-known="${escapeHTML(utmKnown.join(" "))}"`);
+    rendered[i] = rendered[i].replace(/<body\b/, `<body ${utmAttributes}`);
   const warnings = assertTracking(
     selected.map((row, i) => ({ row, html: rendered[i] })),
     { settings: tracked, target },
