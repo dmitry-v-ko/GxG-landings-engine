@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { statSync, readdirSync, lstatSync } from 'node:fs';
+import { statSync, readdirSync, lstatSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { runOneJob } from '../../src/build-runner/builder.mjs';
 import { join } from 'node:path';
 import { createEngine } from '../../src/app/engine.mjs';
 import { stand } from '../fixtures/e2e/stand.mjs';
@@ -14,7 +16,7 @@ test('[AC-30] production composition refuses an injected non-production sandbox'
 test('[AC-30] production start refuses test runner configuration even with NODE_ENV=test', () => {
   const result = spawnSync(process.execPath, ['src/app/start.mjs'], { env: { NODE_ENV: 'test', LANDING_BUILD_RUNNER: 'test' }, encoding: 'utf8' });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Production start requires the Linux sandbox/);
+  assert.match(result.stderr, /Production start requires an isolated build runner/);
 });
 
 test('[AC-30] engine grants the build group private read/write access before launching Astro', async t => {
@@ -46,6 +48,18 @@ test('[AC-30] engine grants the build group private read/write access before lau
   };
   const files = await s.catalogue.build(fixture());
   assert.ok(inspected, 'permission checks ran at the sandbox boundary');
+  assert.match(files['index.html'].toString(), /<h1[ >]/);
+});
+
+test('with build runner "container" the engine hands the page to the builder and never launches a sandbox', async t => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'engine-builder-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const [jobsDirectory, resultsDirectory, workDirectory] = ['jobs', 'results', 'work'].map(name => join(base, name));
+  for (const path of [jobsDirectory, resultsDirectory, workDirectory]) mkdirSync(path);
+  const s = await stand(t, { build: { runner: 'container', jobsDirectory, resultsDirectory, timeoutMs: 120000 } });
+  const [files, ok] = await Promise.all([s.catalogue.build(fixture()), runOneJob({ jobsDirectory, resultsDirectory, workDirectory, pollMs: 50 })]);
+  assert.equal(ok, true);
+  assert.equal(s.sandbox.launches, 0);
   assert.match(files['index.html'].toString(), /<h1[ >]/);
 });
 

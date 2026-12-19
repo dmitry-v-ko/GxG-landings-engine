@@ -27,7 +27,7 @@ const json = (res, value, status = 200) => {
 const bytes = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks); };
 const pem = key => key.export({ type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem' });
 
-export async function stand(t, { profileSource = 'hub', profileDirectories, publication = true } = {}) {
+export async function stand(t, { profileSource = 'hub', profileDirectories, publication = true, build } = {}) {
   const oldMode = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   t.after(() => { if (oldMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldMode; });
@@ -193,7 +193,7 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
   }
   const request = (url, options) => fetch(mapUrl(url), options);
   const config = {
-    build: { uid: process.getuid(), gid: process.getgid() },
+    build: build ?? { uid: process.getuid(), gid: process.getgid() },
     stateDirectory: join(directory, 'state'), gatewayTokenName: 'HUB_GATEWAY_TOKEN',
     hubJwksUrl: 'https://hub.example.test/jwks/identity', executorJwksUrl: 'https://hub.example.test/jwks/executor',
     bundle: { bundlePath: join(directory, 'bundle.json'), signaturePath: join(directory, 'bundle.sig'), trustedKeyNames: { stand: 'HUB_BUNDLE_PUBLIC_KEY' } },

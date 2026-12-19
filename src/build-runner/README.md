@@ -83,3 +83,47 @@ requests. Dependencies are installed once, not during each publication.
 
 T2 owns the real root `package-lock.json`; T11 owns the deploy runbook/script
 calling this installer. This task does not edit either owner's paths.
+
+## Container builder (no privileges)
+
+For an engine that runs in a container (the Hub rollout), `config.build.runner:
+"container"` replaces the Linux sandbox. The engine never runs catalogue code and
+needs no capability: it prepares the page tree as before, then
+`ContainerBuilder` (`container.mjs`) hands it to a separate builder container.
+
+```json
+"build": { "runner": "container", "jobsDirectory": "/var/lib/landing-build/jobs",
+           "resultsDirectory": "/var/lib/landing-build/results", "timeoutMs": 120000 }
+```
+
+Protocol, one job at a time (the engine queues its builds):
+
+1. The engine clears both directories (only one engine uses them), copies the
+   tree without `node_modules` into `jobs/.<uuid>`, refusing symlinks, special
+   files and more than 64 MiB, and renames it to `jobs/<uuid>`.
+2. The builder (`builder.mjs`, the container's command) picks the job, copies it
+   into its tmpfs work directory, links its own read-only `node_modules` and
+   runs the Astro worker with an empty environment, the network tripwire and
+   Node's permission model: file writes only inside the work directory, no
+   subprocesses or workers (Astro 7 needs native addons only). It kills the
+   build's process group at `timeoutMs`.
+3. The builder writes `results/<uuid>.json` atomically: `{id, ok: true, files:
+   {path: base64}}` or `{id, ok: false}`, then **exits**. The container restarts
+   with a fresh tmpfs, so no file or process from one build reaches the next.
+4. The engine waits up to `waitMs` (30 s, for the restart) plus `timeoutMs`,
+   then accepts only an exact result: the same id, `ok: true`, at least one
+   file, safe relative paths, canonical base64, 64 MiB at most. Anything else,
+   or no answer, is `build_failed` and writes nothing. Accepted files become
+   `dist/` and pass the catalogue's usual secret and HTML checks.
+
+The container is the OS boundary: `network_mode: none`, its own uid with no
+passwd entry needed, read-only root, a tmpfs work directory, `cap_drop: ALL`,
+`no-new-privileges`, CPU/memory/pid limits, the jobs directory read-only and no
+engine secret mounted. Shared directories: `jobs` owned by the engine uid with
+the build group, mode `2750`; `results` mode `2770`; the engine joins the build
+group to read results. Native addons run outside Node's permission model, so a
+build could still write into `results/`; it can only spoil its own answer, which
+the engine validates like any other.
+
+`deploy/builder/rehearse.sh` rehearses this with local Docker: one real
+catalogue build through the builder container, then probes of its confinement.
