@@ -11,6 +11,7 @@ import { SignedBundle } from '../adapters/hub/bundle.mjs';
 import { HubAccess } from '../adapters/hub/access.mjs';
 import { ApprovalServiceClient } from '../adapters/hub/intent-store.mjs';
 import { HubStorageProfileSource } from '../adapters/profile/hub-storage-profile-source.mjs';
+import { DirectoryProfileSource } from '../adapters/profile/directory-profile-source.mjs';
 import { VercelPublisher } from '../adapters/vercel/http.mjs';
 import { PostHogTracking } from '../adapters/posthog/tracking.mjs';
 import { createLandingServer } from '../mcp/server.mjs';
@@ -23,12 +24,34 @@ function namedValue(env, name) {
   return env[name];
 }
 
-// Transports implement the provisional Hub storage boundary; no local fallback.
-export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
-  if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
+function profileSources(config, env, storageTransport) {
+  const sources = new Map();
+  if (config.profileSource === 'directory') {
+    if (!Array.isArray(config.profileDirectories)) throw new Error('Profile directories are required');
+    const directories = config.profileDirectories.map(({ tenant, root }) => {
+      const source = new DirectoryProfileSource({ root, tenant,
+        clients: config.clients.filter(client => client.tenant === tenant).map(client => client.clientId) });
+      sources.set(tenant, source);
+      return source;
+    });
+    return { sources, ready: async () => (await Promise.all(directories.map(d => d.ready()))).every(Boolean) };
+  }
+  if (config.profileSource !== 'hub') throw new Error('profileSource must be "directory" or "hub"');
   if (!storageTransport?.createMcpClient || !storageTransport?.readTicket || !storageTransport?.ready)
     throw new Error('Hub storage transports and readiness probe are required');
+  for (const storage of config.storage) sources.set(storage.tenant, new HubStorageProfileSource({
+    ...storage, config: { get HUB_AGENT_TOKEN() { return namedValue(env, storage.agentTokenName); } },
+    createMcpClient: storageTransport.createMcpClient, readTicket: storageTransport.readTicket,
+  }));
+  return { sources, ready: storageTransport.ready };
+}
+
+// Client profiles come from a mounted directory (profileSource "directory") or, later, from Hub storage ("hub"),
+// where transports implement the provisional Hub storage boundary. No fallback between them.
+export async function createEngine({ config, env = process.env, storageTransport, request = fetch, sandbox }) {
+  if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
+  const { sources, ready } = profileSources(config, env, storageTransport);
   const clientIds = new Set();
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.
@@ -47,10 +70,6 @@ export async function createEngine({ config, env = process.env, storageTransport
     replayStore: new FileReplayStore(join(config.stateDirectory, 'replay')), fetch: request,
   });
   const access = new HubAccess({ clients: config.clients, bundle });
-  const sources = new Map(config.storage.map(storage => [storage.tenant, new HubStorageProfileSource({
-    ...storage, config: { get HUB_AGENT_TOKEN() { return namedValue(env, storage.agentTokenName); } },
-    createMcpClient: storageTransport.createMcpClient, readTicket: storageTransport.readTicket,
-  })]));
   const source = query => {
     const value = sources.get(query.tenant);
     if (!value) throw new Error('Tenant storage is not configured');
@@ -58,7 +77,7 @@ export async function createEngine({ config, env = process.env, storageTransport
   };
   const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
   const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
-    ...config.storage.map(s => s.agentTokenName), ...config.clients.map(c => c.vercelTokenName),
+    ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...config.clients.map(c => c.vercelTokenName),
     ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));
   const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
   const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
@@ -88,7 +107,7 @@ export async function createEngine({ config, env = process.env, storageTransport
     store: supabaseBundleStore({ url: config.bundles.supabaseUrl, key: namedValue(env, config.bundles.serviceKeyName), fetch: request }),
   };
   const server = createLandingServer({ credentials, access, profileSource, catalogue, analytics, intentStore, publisher, identities, bundles,
-    readiness: { backend: storageTransport.ready, approval: async () => {
+    readiness: { backend: ready, approval: async () => {
       try { return (await request(new URL('/healthz', config.approval.baseUrl), { redirect: 'error', signal: AbortSignal.timeout(3000) })).ok; }
       catch { return false; }
     } },

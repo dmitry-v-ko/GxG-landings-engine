@@ -27,7 +27,7 @@ const json = (res, value, status = 200) => {
 const bytes = async req => { const chunks = []; for await (const chunk of req) chunks.push(chunk); return Buffer.concat(chunks); };
 const pem = key => key.export({ type: key.type === 'private' ? 'pkcs8' : 'spki', format: 'pem' });
 
-export async function stand(t) {
+export async function stand(t, { profileSource = 'hub' } = {}) {
   const oldMode = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   t.after(() => { if (oldMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldMode; });
@@ -198,6 +198,7 @@ export async function stand(t) {
     hubJwksUrl: 'https://hub.example.test/jwks/identity', executorJwksUrl: 'https://hub.example.test/jwks/executor',
     bundle: { bundlePath: join(directory, 'bundle.json'), signaturePath: join(directory, 'bundle.sig'), trustedKeyNames: { stand: 'HUB_BUNDLE_PUBLIC_KEY' } },
     approval: { baseUrl: 'https://approval.example.test', privateKeyName: 'HUB_SERVICE_PRIVATE_KEY' },
+    profileSource, profileDirectories: [{ tenant, root: fileURLToPath(new URL('../profiles/clients/', import.meta.url)) }],
     storage: [{ tenant, space: 'profiles', mcpUrl: 'https://hub.example.test/servers/storage/mcp', agentTokenName: 'HUB_AGENT_TOKEN' }],
     clients: [{ tenant, clientId: 'reverse', connectionId: 'landing-pilot', baseUrl: site, projectId: 'prj_Stand', orgId: 'team_Stand',
       vercelTokenName: 'VERCEL_TOKEN', posthogProjectKeyName: 'POSTHOG_PROJECT_KEY' }],

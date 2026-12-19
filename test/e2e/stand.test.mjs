@@ -73,3 +73,12 @@ test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends
   assert.equal(view.properties.intent_id, result.intent_id);
   assert.deepEqual(external, []);
 });
+
+test('with profileSource directory the agent proposes from the mounted profile and Hub storage is never called', async t => {
+  const s = await stand(t, { profileSource: 'directory' });
+  const { status, body } = await s.call(s.input);
+  assert.equal(status, 200, JSON.stringify(body));
+  const result = body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+  assert.ok(result.intent_id, JSON.stringify(result));
+  assert.deepEqual(s.storage.calls, []);
+});
