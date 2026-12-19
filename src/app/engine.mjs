@@ -19,6 +19,7 @@ import { LandingIdentityStore } from '../adapters/landing-identity.mjs';
 import { supabaseBundleStore } from '../adapters/bundles/supabase.mjs';
 import { validateLeadDelivery } from '../loops.mjs';
 import { landingSettings } from '../waitlist.mjs';
+import { CoreError } from '../core/errors.mjs';
 
 function namedValue(env, name) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name ?? '') || typeof env[name] !== 'string' || !env[name])
@@ -85,8 +86,11 @@ export async function createEngine({ config, env = process.env, storageTransport
     return value;
   };
   const profileSource = { latest: query => source(query).latest(query), get: query => source(query).get(query) };
+  // config.publication.enabled === false: no Vercel token, ids or PostHog key are needed; landing.page.propose_publish
+  // and its execute refuse with effect_disabled before any intent, build or Vercel call. Pairs and the catalogue work.
+  const publication = config.publication?.enabled !== false;
   const secretValues = [config.gatewayTokenName, config.approval.privateKeyName,
-    ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...config.clients.map(c => c.vercelTokenName),
+    ...(config.profileSource === 'hub' ? config.storage.map(s => s.agentTokenName) : []), ...(publication ? config.clients.map(c => c.vercelTokenName) : []),
     ...(config.bundles ? [config.bundles.serviceKeyName] : [])].map(name => namedValue(env, name));
   const runner = new BuildRunner({ sandbox: sandbox ?? new LinuxSandbox(config.build), secretValues });
   const catalogue = new AstroCatalogue({ env: {}, secretValues, runBuild: async ({ root }) => {
@@ -105,11 +109,15 @@ export async function createEngine({ config, env = process.env, storageTransport
   };
   const intentStore = new ApprovalServiceClient({ baseUrl: config.approval.baseUrl,
     privateKey: createPrivateKey(namedValue(env, config.approval.privateKeyName)), fetch: request });
-  const publisher = new VercelPublisher({ stateDirectory: join(config.stateDirectory, 'publisher'),
+  const publisher = publication ? new VercelPublisher({ stateDirectory: join(config.stateDirectory, 'publisher'),
     bindings: Object.fromEntries(config.clients.map(c => [c.clientId, {
       baseUrl: c.baseUrl, projectId: c.projectId, orgId: c.orgId, tokenName: c.vercelTokenName,
     }])), token: binding => namedValue(env, binding.tokenName), request,
-  });
+  }) : {
+    disabled: true,
+    deploy() { throw new CoreError('effect_disabled', 'Landing publication is disabled on this engine'); },
+    findByIntent: async () => null, // nothing is ever published, so a reconcile finds not_executed
+  };
   const identities = new LandingIdentityStore(join(config.stateDirectory, 'publisher', 'identities'));
   // Optional: bundle tools need the platform Supabase (table landing_creative_bundles).
   const bundles = config.bundles && {
