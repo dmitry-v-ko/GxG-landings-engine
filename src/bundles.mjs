@@ -1,21 +1,34 @@
-// Bundle ledger: a pair is one landing version plus one creative version; runs are ad-platform
-// launches of a pair with their results. The ledger is append-only JSON Lines, so history is kept in git.
-import { createHash } from "node:crypto";
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+// Bundles: a pair is one landing version plus one creative version; a run is one ad launch of a pair.
+// Storage is a port (`store`) so this logic knows nothing about the database behind it.
+import { createHash, randomBytes } from "node:crypto";
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const METRICS = ["spend", "impressions", "reach", "clicks", "link_clicks", "leads"];
-
-export const ledgerPath = (root, client) => {
-  if (!SLUG.test(client ?? "")) throw Error("bundle: неверный клиент");
-  return join(root, "clients", client, "bundles", "ledger.jsonl");
-};
 
 // Letters only: the landing page drops UTM values that look like a phone number.
 const letters = (hex, n) =>
   [...hex.slice(0, n)].map((c) => "abcdefghijklmnop"[parseInt(c, 16)]).join("");
+
+// JavaScript numbers lose digits beyond 15-17 significant ones; such values are refused, not rounded.
+const significant = (text) => text.replace(/^-/, "").replace(/e.*$/i, "").replace(".", "").replace(/^0+/, "").replace(/0+$/, "").length;
+export function parseResults(text) {
+  try {
+    return JSON.parse(text, (key, value, context) => {
+      const source = context?.source ?? "";
+      const digits = significant(source);
+      if (typeof value === "number" && (!Number.isFinite(value)
+        || (/^-?\d+$/.test(source) ? !Number.isSafeInteger(value) : digits > 15)
+        // Underflow: a non-zero literal that became zero or a subnormal number.
+        || (digits > 0 && Math.abs(value) < Number.MIN_VALUE * 2 ** 52)))
+        throw Error("precision");
+      return value;
+    });
+  } catch (e) {
+    throw Error(e.message === "precision"
+      ? "bundle: число в результатах слишком длинное и потеряет точность; передайте его строкой"
+      : "bundle: --results должен быть JSON");
+  }
+}
 
 export function pairId(landing, creative) {
   const key = JSON.stringify([landing.url, landing.version, creative.id, creative.files.map((f) => f.sha256)]);
@@ -30,105 +43,96 @@ export function pairLink(landing, { pair_id, hypothesis, source = "meta", medium
   return url.toString();
 }
 
-export async function readLedger(root, client) {
-  let text = "";
-  try {
-    text = await readFile(ledgerPath(root, client), "utf8");
-  } catch (e) {
-    if (e.code !== "ENOENT") throw e;
-  }
-  return text.split("\n").filter(Boolean).map((line, i) => {
-    try {
-      return JSON.parse(line);
-    } catch {
-      throw Error(`bundle: повреждена строка ${i + 1} журнала`);
-    }
-  });
+function scope({ client, company }) {
+  if (!SLUG.test(client ?? "")) throw Error("bundle: неверный клиент");
+  if (!SLUG.test(company ?? "")) throw Error("bundle: неверная компания");
+  return { client, company };
 }
 
-async function append(root, client, record) {
-  const path = ledgerPath(root, client);
-  await mkdir(dirname(path), { recursive: true });
-  await appendFile(path, JSON.stringify(record) + "\n");
-  return record;
-}
-
-export async function createPair(root, { client, hypothesis, landing, creative, now = new Date() }) {
+export async function createPair(store, { client, company, hypothesis, landing, creative, recorded_by }) {
+  const where = scope({ client, company });
   if (!SLUG.test(hypothesis ?? "")) throw Error("bundle: неверная гипотеза");
   if (!landing?.url || !landing?.version) throw Error("bundle: нужны адрес и версия лендинга");
   if (!SLUG.test(creative?.id ?? "") || !creative.files?.length) throw Error("bundle: нужен креатив с файлами");
   for (const f of creative.files)
     if (!/^[a-f0-9]{64}$/.test(f.sha256 ?? "")) throw Error("bundle: у файла креатива нет sha256");
   const pair_id = pairId(landing, creative);
-  const existing = (await readLedger(root, client)).find((r) => r.type === "pair" && r.pair_id === pair_id);
+  const row = { ...where, kind: "pair", pair_id, hypothesis, landing, creative, link: pairLink(landing, { pair_id, hypothesis }), recorded_by };
+  const existing = await store.findPair(where, pair_id);
   if (existing) return { ...existing, existing: true };
-  return append(root, client, {
-    type: "pair",
-    pair_id,
-    client,
-    hypothesis,
-    landing,
-    creative,
-    link: pairLink(landing, { pair_id, hypothesis }),
-    created_at: now.toISOString(),
-  });
+  return store.insert(row);
 }
 
-export async function addRun(root, { client, pair_id, platform = "meta", ad_id, from, to, results = {}, source, now = new Date() }) {
-  const ledger = await readLedger(root, client);
-  if (!ledger.some((r) => r.type === "pair" && r.pair_id === pair_id)) throw Error("bundle: пара не найдена");
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(ad_id ?? "")) throw Error("bundle: неверный номер объявления");
-  if (!DATE.test(from ?? "") || (to !== undefined && !DATE.test(to)) || (to && to < from))
+// Results and the report format are not fixed yet: results is any JSON object, report_ref points at the original.
+export async function addRun(store, { client, company, pair_id, run, platform = "meta", ad_ref, from, to, results, report_ref, idempotency_key, recorded_by }) {
+  const where = scope({ client, company });
+  if (!(await store.findPair(where, pair_id))) throw Error("bundle: пара не найдена");
+  if (!/^[a-z0-9_-]{1,40}$/.test(platform)) throw Error("bundle: неверная площадка");
+  if ((from && !DATE.test(from)) || (to && !DATE.test(to)) || (from && to && to < from))
     throw Error("bundle: даты в формате ГГГГ-ММ-ДД, конец не раньше начала");
-  const clean = {};
-  for (const [k, v] of Object.entries(results)) {
-    if (!METRICS.includes(k)) throw Error("bundle: неизвестная метрика " + k);
-    if (!Number.isFinite(v) || v < 0) throw Error("bundle: метрика должна быть неотрицательным числом: " + k);
-    clean[k] = v;
-  }
-  const n = ledger.filter((r) => r.type === "run" && r.pair_id === pair_id).length + 1;
-  return append(root, client, {
-    type: "run",
-    run_id: `${pair_id}-r${n}`,
-    pair_id,
-    platform,
-    ad_id,
-    from,
-    ...(to ? { to } : {}),
-    results: clean,
-    source: source ?? "manual",
-    recorded_at: now.toISOString(),
-  });
+  if (results === null || (results !== undefined && JSON.stringify(results) === undefined))
+    throw Error("bundle: результаты должны быть значением JSON");
+  if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) throw Error("bundle: ссылка на отчёт должна быть https");
+  // A new run gets a random suffix, so parallel writers never share a run id; --run names an existing run to correct it.
+  let run_id = run;
+  if (run_id === undefined)
+    run_id = `${pair_id}-r${idempotency_key ? createHash("sha256").update(idempotency_key).digest("hex").slice(0, 12) : randomBytes(6).toString("hex")}`;
+  else if (!/^[A-Za-z0-9_-]{1,80}$/.test(run_id) || !run_id.startsWith(pair_id + "-"))
+    throw Error("bundle: номер прогона должен начинаться с номера пары");
+  else if (!(await store.list(where)).some((r) => r.kind === "run" && r.pair_id === pair_id && r.run_id === run_id))
+    throw Error("bundle: прогон для исправления не найден");
+  const row = { ...where, kind: "run", pair_id, run_id, platform, recorded_by };
+  for (const [k, v] of Object.entries({ ad_ref, period_from: from, period_to: to, results, report_ref, idempotency_key }))
+    if (v !== undefined) row[k] = v;
+  return store.insert(row);
 }
 
-// A later run record for the same ad and dates supersedes an earlier one; nothing is deleted.
-export function summarize(ledger) {
-  return ledger
-    .filter((r) => r.type === "pair")
+// The latest row of a run, by (recorded_at, id), supersedes earlier ones; earlier rows stay in the table as history.
+// recorded_at is compared as the store returns it, so the database's microsecond precision is kept.
+const later = (a, b) => a.recorded_at > b.recorded_at || (a.recorded_at === b.recorded_at && a.id > b.id);
+export function summarize(rows) {
+  return rows
+    .filter((r) => r.kind === "pair")
     .map((pair) => {
       const latest = new Map();
-      for (const run of ledger.filter((r) => r.type === "run" && r.pair_id === pair.pair_id))
-        latest.set(`${run.ad_id}|${run.from}|${run.to ?? ""}`, run);
+      for (const run of rows.filter((r) => r.kind === "run" && r.pair_id === pair.pair_id))
+        if (!latest.has(run.run_id) || later(run, latest.get(run.run_id))) latest.set(run.run_id, run);
       return { ...pair, runs: [...latest.values()] };
     });
 }
 
-// Ads Manager export (English column names). Summary rows without an ad ID are skipped.
-const CSV_METRICS = [
-  ["spend", (h) => h.startsWith("Amount spent")],
-  ["impressions", (h) => h === "Impressions"],
-  ["reach", (h) => h === "Reach"],
-  ["clicks", (h) => h === "Clicks (all)"],
-  ["link_clicks", (h) => h === "Link clicks"],
-  ["leads", (h) => h === "Leads"],
-];
-export function runFromAdsManager(rows, ad_id) {
-  const row = rows.find((r) => r["Ad ID"] === ad_id);
-  if (!row) throw Error("bundle: в выгрузке нет объявления " + ad_id);
-  const results = {};
-  for (const [metric, match] of CSV_METRICS) {
-    const header = Object.keys(row).find(match);
-    if (header && row[header] !== "") results[metric] = Number(row[header].replace(/\s/g, "").replace(",", "."));
+// One-time move of the earlier git ledger into the table: same pair ids and original timestamps.
+export async function importLedgerPairs(store, lines, { company }) {
+  const imported = [];
+  for (const line of lines.filter(Boolean)) {
+    const old = JSON.parse(line);
+    if (old.type !== "pair") throw Error("bundle: в старом журнале ожидались только пары");
+    const where = scope({ client: old.client, company });
+    if (pairId(old.landing, old.creative) !== old.pair_id) throw Error("bundle: номер пары не совпадает с её содержимым");
+    const existing = await store.findPair(where, old.pair_id);
+    if (existing) {
+      imported.push({ ...existing, existing: true });
+      continue;
+    }
+    imported.push(await store.insert({ ...where, kind: "pair", pair_id: old.pair_id, hypothesis: old.hypothesis,
+      landing: old.landing, creative: old.creative, link: old.link, recorded_by: "git-ledger-import", recorded_at: old.created_at }));
   }
-  return { ad_id, from: row["Reporting starts"], to: row["Reporting ends"] || undefined, results, source: "ads_manager_csv" };
+  return imported;
+}
+
+export const showBundles = async (store, where) => summarize(await store.list(scope(where)));
+
+export class MemoryBundleStore {
+  rows = [];
+  async findPair(where, pair_id) {
+    return this.rows.find((r) => r.kind === "pair" && r.client === where.client && r.company === where.company && r.pair_id === pair_id) ?? null;
+  }
+  async list(where) {
+    return this.rows.filter((r) => r.client === where.client && r.company === where.company);
+  }
+  async insert(row) {
+    const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
+    this.rows.push(stored);
+    return stored;
+  }
 }

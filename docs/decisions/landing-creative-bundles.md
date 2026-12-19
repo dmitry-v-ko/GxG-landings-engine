@@ -1,16 +1,16 @@
 # Landing and creative bundles
 
-Status: proposed (2026-12-19), first slice built. Local to the landing engine; the system-wide architecture
+Status: storage decided by the owner on 2026-12-19 (one Postgres table, free-form JSONB results); the rest is proposed. Local to the landing engine; the system-wide architecture
 in GxG-hub will only link here once the owner approves it.
 
 ## Roles and sources of truth
 
 | Data | Owner (single source of truth) | Form |
 | --- | --- | --- |
-| Hypothesis, pair, run, conclusion | bundle agent | `clients/<client>/bundles/ledger.jsonl`, append-only |
+| Pair, run | bundle agent | table `public.landing_creative_bundles`, append-only, one row per record |
 | Landing page version | landing generator | published URL plus version (`code@commit/deployment`) |
 | Creative version | creative generator | files under `bundles/creatives/<id>/` with sha256 in the pair |
-| Spend, impressions, clicks | Meta ad account | Ads Manager export, imported into a run |
+| Spend, impressions, clicks | Meta ad account | report linked from a run (`report_ref`); parsed into free-form `results` once the first real report fixes the format |
 | Visits, CTA clicks, leads | PostHog | events tagged `utm_content=<pair id>` |
 
 A new landing or creative version is a new pair. A repeated launch is a new run. A corrected run is a new
@@ -24,9 +24,9 @@ funnel per pair.
 
 ## Path to the target process
 
-1. Ledger and CLI; the agent calls the CLI (this change).
+1. One Postgres table and CLI; the agent calls the CLI.
 2. Hypothesis and conclusion records; PostHog numbers per run window.
 3. The same actions as MCP tools behind Hub (needs registration and a server deploy: owner approval).
 4. Read-only Meta Marketing API key so the agent reads results itself.
-5. Move the ledger to shared storage when the system architecture is approved; each line is a
-   self-contained record.
+5. Budget limits per hypothesis, segment, channel, pair and run (owner criteria of 2026-12-19) belong to
+   the experiments module of the system architecture, not to this table.

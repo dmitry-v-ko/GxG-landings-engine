@@ -35,7 +35,7 @@ export const BLOCKS = [
   "closing",
 ];
 const POSTHOG_HOSTS = [EU_HOST, "https://us.i.posthog.com"];
-export function parseCSV(input, fields = FIELDS) {
+export function parseCSV(input) {
   const text = String(input)
     .replace(/^\uFEFF/, "")
     .replace(/\r\n/g, "\n");
@@ -82,10 +82,10 @@ export function parseCSV(input, fields = FIELDS) {
   const headers = lines.shift();
   if (!headers?.length || new Set(headers).size !== headers.length)
     throw Error("CSV: empty or duplicate headers");
-  if (fields && headers.some((h) => !fields.includes(h)))
+  if (headers.some((h) => !FIELDS.includes(h)))
     throw Error(
       "CSV: unknown columns: " +
-        headers.filter((h) => !fields.includes(h)).join(", "),
+        headers.filter((h) => !FIELDS.includes(h)).join(", "),
     );
   return lines
     .filter((r) => r.some(Boolean))

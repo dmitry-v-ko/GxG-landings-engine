@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { parseCSV } from "./engine.mjs";
-import { addRun, createPair, readLedger, runFromAdsManager, summarize } from "./bundles.mjs";
+import { addRun, createPair, importLedgerPairs, parseResults, showBundles } from "./bundles.mjs";
 
 function options(args, allowed) {
   const o = {};
@@ -15,28 +14,48 @@ function options(args, allowed) {
   return o;
 }
 const one = (o, k) => o[k]?.[0];
+const who = () => process.env.BUNDLE_RECORDED_BY || "landing-engine-cli";
 
-export async function bundleCommand(root, [sub, ...args]) {
+export async function bundleCommand(store, [sub, ...args]) {
   if (sub === "pair") {
-    const o = options(args, ["client", "hypothesis", "landing-url", "landing-version", "creative-id", "creative-file"]);
+    const o = options(args, ["client", "company", "hypothesis", "landing-url", "landing-version", "creative-id", "creative-file", "creative-location"]);
     const files = [];
     for (const path of o["creative-file"] ?? [])
       files.push({ name: basename(path), sha256: createHash("sha256").update(await readFile(path)).digest("hex") });
-    return createPair(root, {
+    return createPair(store, {
       client: one(o, "client"),
+      company: one(o, "company"),
       hypothesis: one(o, "hypothesis"),
       landing: { url: one(o, "landing-url"), version: one(o, "landing-version") },
-      creative: { id: one(o, "creative-id"), files },
+      creative: { id: one(o, "creative-id"), files, ...(o["creative-location"] ? { location: one(o, "creative-location") } : {}) },
+      recorded_by: who(),
     });
   }
   if (sub === "run") {
-    const o = options(args, ["client", "pair", "ad-id", "from", "to", "csv", ...["spend", "impressions", "reach", "clicks", "link_clicks", "leads"]]);
-    const base = { client: one(o, "client"), pair_id: one(o, "pair") };
-    if (o.csv) return addRun(root, { ...base, ...runFromAdsManager(parseCSV(await readFile(one(o, "csv"), "utf8"), null), one(o, "ad-id")) });
-    const results = {};
-    for (const k of ["spend", "impressions", "reach", "clicks", "link_clicks", "leads"]) if (o[k]) results[k] = Number(one(o, k));
-    return addRun(root, { ...base, ad_id: one(o, "ad-id"), from: one(o, "from"), to: one(o, "to"), results });
+    const o = options(args, ["client", "company", "pair", "run", "platform", "ad", "from", "to", "results", "report", "idempotency-key"]);
+    const results = o.results ? parseResults(one(o, "results")) : undefined;
+    return addRun(store, {
+      client: one(o, "client"),
+      company: one(o, "company"),
+      pair_id: one(o, "pair"),
+      run: one(o, "run"),
+      platform: one(o, "platform"),
+      ad_ref: one(o, "ad"),
+      from: one(o, "from"),
+      to: one(o, "to"),
+      results,
+      report_ref: one(o, "report"),
+      idempotency_key: one(o, "idempotency-key"),
+      recorded_by: who(),
+    });
   }
-  if (sub === "show") return summarize(await readLedger(root, one(options(args, ["client"]), "client")));
-  throw Error("bundle: pair | run | show");
+  if (sub === "show") {
+    const o = options(args, ["client", "company"]);
+    return showBundles(store, { client: one(o, "client"), company: one(o, "company") });
+  }
+  if (sub === "import-ledger") {
+    const o = options(args, ["file", "company"]);
+    return importLedgerPairs(store, (await readFile(one(o, "file"), "utf8")).split("\n"), { company: one(o, "company") });
+  }
+  throw Error("bundle: pair | run | show | import-ledger");
 }
