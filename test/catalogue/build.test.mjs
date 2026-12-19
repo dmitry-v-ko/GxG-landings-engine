@@ -230,3 +230,16 @@ test('the catalogue build has one end-to-end deadline and bounds the catalogue b
   await truncate(join(root, 'huge.bin'), snapshotLimits.bytes + 1);
   assert.throws(() => new AstroCatalogue({ root }).list(), /too large/);
 });
+
+test('a build whose last checks finish after the deadline is refused', async () => {
+  let checked = false;
+  await assert.rejects(new AstroCatalogue({ runBuild: async ({ root, deadline }) => {
+    await runAstroBuild({ root });
+    const path = join(root, 'dist/index.html');
+    // A large but valid page makes the HTML checks after the build outlast the remaining 30 ms.
+    await writeFile(path, (await readFile(path, 'utf8')).replace('</main>', `<p>${'безопасный текст '.repeat(80000)}</p></main>`));
+    await new Promise(resolve => setTimeout(resolve, deadline - Date.now() - 30));
+    checked = true;
+  } }).build(fixture(), { deadline: Date.now() + 8000 }), error => error.code === 'invalid_input' && /deadline/.test(error.message));
+  assert.ok(checked, 'the build itself finished inside the budget');
+});

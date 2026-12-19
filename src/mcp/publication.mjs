@@ -73,6 +73,8 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
       files[target] = bytes;
     }
   }
+  // Last, right before the build is accepted for publication.
+  if (deadline !== undefined && Date.now() > deadline) throw new CoreError('temporarily_unavailable', 'Build deadline exceeded');
   return files;
 }
 

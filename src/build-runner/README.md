@@ -132,11 +132,15 @@ Protocol, one job at a time (the engine queues its builds):
 One deadline covers the whole publication: `AstroCatalogue` gets `budgetMs`
 (`waitMs` 30 s + `timeoutMs`) from the engine, starts it when a publication's
 first build begins and passes it through every step: the catalogue snapshot
-(at most 500 files, 16 MiB, sizes checked before reading), preparing the tree,
+(at most 500 files, 16 MiB, sizes checked before reading, each file read through
+one descriptor), preparing the tree,
 the queue, waiting for earlier jobs, copying the job (sizes checked before
 reading, through one descriptor each), `mkfifo` (killed at the remaining
 budget), pickup, the build, reading the result and writing `dist/`. Each poll
-reads at most 64 bytes from a FIFO. When the budget runs out the job fails;
+reads at most 64 bytes from a FIFO. A request whose budget ends while it waits
+in the queue leaves at its deadline and is never issued. The deadline is checked
+last, right before the catalogue and then publication accept a result; anything
+that finishes later is refused. When the budget runs out the job fails;
 cleanup then runs on its own, and a job not seen to stop stays retired with its
 FIFO for the next drain.
 

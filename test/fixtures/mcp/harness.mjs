@@ -61,7 +61,7 @@ export async function harness(t, options = {}) {
       latest: async () => { calls.push('profile.latest'); return 1; },
       get: async query => { calls.push(['profile.get', query]); return { profile, checksum: 'a'.repeat(64), files: async path => Buffer.from(path) }; },
     },
-    catalogue: { list: async () => { calls.push('catalogue.list'); const data = catalogueData(); return { version: data.catalogue_version, layouts: data.layouts, blocks: data.types }; }, budgetMs: options.budgetMs, build: async (input, { deadline } = {}) => { calls.push(['catalogue.build', input]); options.buildDeadlines?.push(deadline); return options.buildOutput ?? { 'index.html': Buffer.from('safe') }; } },
+    catalogue: { list: async () => { calls.push('catalogue.list'); const data = catalogueData(); return { version: data.catalogue_version, layouts: data.layouts, blocks: data.types }; }, budgetMs: options.budgetMs, build: async (input, { deadline } = {}) => { calls.push(['catalogue.build', input]); options.buildDeadlines?.push(deadline); if (options.buildDelayMs) await new Promise(r => setTimeout(r, options.buildDelayMs)); return options.buildOutput ?? { 'index.html': Buffer.from('safe') }; } },
     intentStore: {
       create: async intent => { calls.push('intent.create'); if (fixtures.intentError) throw fixtures.intentError; created = intent; return { intent_id: intentId, status: 'approved' }; },
       dispatch: async (id, token) => { calls.push(['intent.dispatch', id, token]); if (fixtures.dispatchError) throw fixtures.dispatchError; return { dispatch_deadline: new Date(Date.now() + 180000).toISOString() }; },

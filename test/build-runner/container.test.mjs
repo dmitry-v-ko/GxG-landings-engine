@@ -237,3 +237,16 @@ test('a real catalogue page builds through the builder protocol', async t => {
   assert.equal(ok, true);
   assert.match(files['index.html'].toString(), /<h1[ >]/);
 });
+
+test('a request whose budget ends in the queue leaves at its deadline and is never issued', async t => {
+  const { dirs, engine, forger } = await setup(t, { timeoutMs: 1500, waitMs: 500 });
+  const first = engine.runBuild({ root: dirs.root });
+  const holder = await forger(async () => {}, { exit: false });
+  const started = Date.now();
+  await assert.rejects(engine.runBuild({ root: dirs.root, deadline: Date.now() + 100 }), { code: 'build_failed' });
+  assert.ok(Date.now() - started < 300, `left the queue after ${Date.now() - started} ms`);
+  closeSync(holder.alive);
+  await assert.rejects(first, { code: 'build_failed' });
+  await sleep(300);
+  assert.deepEqual((await readdir(dirs.jobs)).filter(name => !name.startsWith('.')), [], 'the expired request was never issued');
+});

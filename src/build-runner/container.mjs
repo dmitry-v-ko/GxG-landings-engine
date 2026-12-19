@@ -93,10 +93,23 @@ export class ContainerBuilder {
 
   // The builder takes one job at a time, so publications queue here. `deadline` (epoch ms) is the caller's
   // end-to-end budget; time spent queued counts against it.
-  runBuild({ root, deadline = Infinity }) {
-    const job = this.#queue.then(() => this.#run(root, deadline));
-    this.#queue = job.catch(() => {});
-    return job;
+  // A request whose budget ends while it waits leaves the queue and is never issued.
+  async runBuild({ root, deadline = Infinity }) {
+    const previous = this.#queue;
+    let release;
+    this.#queue = previous.then(() => new Promise(resolve => { release = resolve; }));
+    let timer;
+    try {
+      const turn = await Promise.race([previous.then(() => true), new Promise(resolve => {
+        if (deadline !== Infinity) timer = setTimeout(resolve, Math.max(0, deadline - Date.now()), false);
+      })]);
+      if (!turn || Date.now() > deadline) throw new BuildError();
+      return await this.#run(root, deadline);
+    } finally {
+      clearTimeout(timer);
+      // The next request still waits for `previous` too, so leaving early never lets it overtake a running job.
+      previous.then(() => release());
+    }
   }
 
   // Issue nothing while any earlier job, also one from before an engine restart, may still have a process:

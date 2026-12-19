@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, lstatSync } from 'node:fs';
+import { readdirSync, lstatSync, openSync, fstatSync, readSync, closeSync, constants } from 'node:fs';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -38,6 +38,18 @@ const manifestValidator = ajv.compile({
   },
 });
 
+// One descriptor, at most `size` bytes read: a file that is not the regular file of that size is refused.
+function readAtMost(path, size, field) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size !== size) invalid(field, 'catalogue file changed while read');
+    const bytes = Buffer.alloc(size + 1);
+    if (readSync(fd, bytes, 0, size + 1, 0) !== size) invalid(field, 'catalogue file changed while read');
+    return bytes.subarray(0, size);
+  } finally { closeSync(fd); }
+}
+
 export const snapshotLimits = { files: 500, bytes: 16 * 1024 * 1024 };
 
 function snapshot(root) {
@@ -53,8 +65,7 @@ function snapshot(root) {
       else if (stat.isFile()) {
         // Sizes are checked before anything is read into memory.
         if ((total += stat.size) > snapshotLimits.bytes) invalid('catalogue', 'catalogue is too large');
-        files[relative] = readFileSync(join(root, relative));
-        if (files[relative].length !== stat.size) invalid(relative, 'catalogue file changed while read');
+        files[relative] = readAtMost(join(root, relative), stat.size, relative);
       }
       else invalid(relative, 'unsupported catalogue file');
     }
@@ -303,6 +314,8 @@ export class AstroCatalogue {
       assertNoSecrets(files, secrets);
       checkHtml(files, { posthogHost: input.tracking.host ?? EU_HOST, tracking: true });
       assertCatalogueTracking(Object.entries(files).filter(([path]) => /\.html$/i.test(path)).map(([path, bytes]) => ({ path, html: bytes.toString() })), { ...input.tracking, page });
+      // Last, right before the result is accepted: anything that finishes after the deadline is refused.
+      check();
       return files;
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }
