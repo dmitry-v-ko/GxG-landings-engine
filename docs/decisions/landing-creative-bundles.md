@@ -9,7 +9,7 @@ in GxG-hub will only link here once the owner approves it.
 | --- | --- | --- |
 | Pair, run | bundle agent | table `public.landing_creative_bundles`, append-only, one row per record |
 | Landing page version | landing generator | published URL plus version (`code@commit/deployment`) |
-| Creative version | creative generator | files under `bundles/creatives/<id>/` with sha256 in the pair |
+| Creative version | creative generator | files under `bundles/creatives/<id>/` or, from `creative.image.render`, in the private bucket `creatives` at `<client>/<id>/<sha256>.png`; sha256 in the pair |
 | Spend, impressions, clicks | Meta ad account | report linked from a run (`report_ref`); parsed into free-form `results` once the first real report fixes the format |
 | Visits, CTA clicks, leads | PostHog | events tagged `utm_content=<pair id>` |
 
@@ -26,7 +26,9 @@ funnel per pair.
 
 1. One Postgres table and CLI; the agent calls the CLI.
 2. Hypothesis and conclusion records; PostHog numbers per run window.
-3. The same actions as MCP tools behind Hub (needs registration and a server deploy: owner approval).
+3. The same actions as MCP tools behind Hub: `bundle.pairs.list`, `bundle.pair.create`, `bundle.run.add` and
+   `creative.image.render` ([src/mcp/README.md](../../src/mcp/README.md#bundle-and-creative-tools)). Code is in place;
+   enabling them needs Hub registration, the private `creatives` bucket and a server deploy (owner approval).
 4. Read-only Meta Marketing API key so the agent reads results itself.
 5. Budget limits per hypothesis, segment, channel, pair and run (owner criteria of 2026-12-19) belong to
    the experiments module of the system architecture, not to this table.

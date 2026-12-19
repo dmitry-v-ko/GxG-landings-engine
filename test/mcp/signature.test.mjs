@@ -104,7 +104,7 @@ test('[AC-25] EdDSA allowlist rejects HS256 and ES256 identities before ports', 
   const ec = await generateKeyPair('ES256');
   const now = Math.floor(Date.now() / 1000);
   for (const [alg, key] of [['HS256', new TextEncoder().encode('not-an-eddsa-key')], ['ES256', ec.privateKey]]) {
-    const token = await new SignJWT({ iss: 'gxg-identity-adapter', aud: 'landing-engine', sub: 'agent:t-pilot:test', tenant_id: 't-pilot', iat: now, exp: now + 60, jti: alg, tool, ahs: rawHash(request()) })
+    const token = await new SignJWT({ iss: 'gxg-identity-adapter', aud: 'landing', sub: 'agent:t-pilot:test', tenant_id: 't-pilot', iat: now, exp: now + 60, jti: alg, tool, ahs: rawHash(request()) })
       .setProtectedHeader({ alg, kid: h.jwk.kid, typ: 'gxg-identity+jwt' }).sign(key);
     assert.equal((await h.http('/mcp', rpc('tools/call', { name: tool, arguments: request() }), { ...h.gateway, 'x-gxg-identity': token })).status, 401);
     assert.deepEqual(h.calls, []);
@@ -172,6 +172,6 @@ test('[AC-17] official SDK client initializes and lists the stateless Streamable
   const transport = new StreamableHTTPClientTransport(new URL(h.base + '/mcp'), { requestInit: { headers: h.gateway } });
   t.after(() => client.close());
   await client.connect(transport);
-  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish']);
+  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish', 'bundle.pairs.list', 'bundle.pair.create', 'bundle.run.add', 'creative.image.render']);
   assert.deepEqual(h.calls, []);
 });

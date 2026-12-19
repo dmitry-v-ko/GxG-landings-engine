@@ -43,47 +43,65 @@ export function pairLink(landing, { pair_id, hypothesis, source = "meta", medium
   return url.toString();
 }
 
+// `code` lets an adapter tell a caller's mistake from a storage failure without parsing the message.
+const fail = (message, code = "invalid_input") => { throw Object.assign(Error(message), { code }); };
+
 function scope({ client, company }) {
-  if (!SLUG.test(client ?? "")) throw Error("bundle: неверный клиент");
-  if (!SLUG.test(company ?? "")) throw Error("bundle: неверная компания");
+  if (!SLUG.test(client ?? "")) fail("bundle: неверный клиент");
+  if (!SLUG.test(company ?? "")) fail("bundle: неверная компания");
   return { client, company };
 }
 
-export async function createPair(store, { client, company, hypothesis, landing, creative, recorded_by }) {
+// Validates a pair and builds its row without touching the store.
+export function planPair({ client, company, hypothesis, landing, creative, recorded_by }) {
   const where = scope({ client, company });
-  if (!SLUG.test(hypothesis ?? "")) throw Error("bundle: неверная гипотеза");
-  if (!landing?.url || !landing?.version) throw Error("bundle: нужны адрес и версия лендинга");
-  if (!SLUG.test(creative?.id ?? "") || !creative.files?.length) throw Error("bundle: нужен креатив с файлами");
+  if (!SLUG.test(hypothesis ?? "")) fail("bundle: неверная гипотеза");
+  if (!landing?.url || !landing?.version) fail("bundle: нужны адрес и версия лендинга");
+  if (!SLUG.test(creative?.id ?? "") || !creative.files?.length) fail("bundle: нужен креатив с файлами");
   for (const f of creative.files)
-    if (!/^[a-f0-9]{64}$/.test(f.sha256 ?? "")) throw Error("bundle: у файла креатива нет sha256");
+    if (!/^[a-f0-9]{64}$/.test(f.sha256 ?? "")) fail("bundle: у файла креатива нет sha256");
+  let link;
   const pair_id = pairId(landing, creative);
-  const row = { ...where, kind: "pair", pair_id, hypothesis, landing, creative, link: pairLink(landing, { pair_id, hypothesis }), recorded_by };
-  const existing = await store.findPair(where, pair_id);
+  try { link = pairLink(landing, { pair_id, hypothesis }); } catch (e) { fail(e.message); }
+  return { ...where, kind: "pair", pair_id, hypothesis, landing, creative, link, recorded_by };
+}
+
+export async function createPair(store, input) {
+  const row = planPair(input);
+  const existing = await store.findPair(row, row.pair_id);
   if (existing) return { ...existing, existing: true };
   return store.insert(row);
 }
 
 // Results and the report format are not fixed yet: results is any JSON object, report_ref points at the original.
-export async function addRun(store, { client, company, pair_id, run, platform = "meta", ad_ref, from, to, results, report_ref, idempotency_key, recorded_by }) {
+// Validates a run and builds its row without touching the store; `run` names an existing run to correct.
+export function planRun({ client, company, pair_id, run, platform = "meta", ad_ref, from, to, results, report_ref, idempotency_key, recorded_by }) {
   const where = scope({ client, company });
-  if (!(await store.findPair(where, pair_id))) throw Error("bundle: пара не найдена");
-  if (!/^[a-z0-9_-]{1,40}$/.test(platform)) throw Error("bundle: неверная площадка");
+  if (!/^p[a-p]{16}$/.test(pair_id ?? "")) fail("bundle: пара не найдена", "not_found");
+  if (!/^[a-z0-9_-]{1,40}$/.test(platform)) fail("bundle: неверная площадка");
   if ((from && !DATE.test(from)) || (to && !DATE.test(to)) || (from && to && to < from))
-    throw Error("bundle: даты в формате ГГГГ-ММ-ДД, конец не раньше начала");
+    fail("bundle: даты в формате ГГГГ-ММ-ДД, конец не раньше начала");
   if (results === null || (results !== undefined && JSON.stringify(results) === undefined))
-    throw Error("bundle: результаты должны быть значением JSON");
-  if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) throw Error("bundle: ссылка на отчёт должна быть https");
-  // A new run gets a random suffix, so parallel writers never share a run id; --run names an existing run to correct it.
+    fail("bundle: результаты должны быть значением JSON");
+  if (report_ref !== undefined && !/^https:\/\//.test(report_ref)) fail("bundle: ссылка на отчёт должна быть https");
+  // A new run gets a random suffix, so parallel writers never share a run id.
   let run_id = run;
   if (run_id === undefined)
     run_id = `${pair_id}-r${idempotency_key ? createHash("sha256").update(idempotency_key).digest("hex").slice(0, 12) : randomBytes(6).toString("hex")}`;
   else if (!/^[A-Za-z0-9_-]{1,80}$/.test(run_id) || !run_id.startsWith(pair_id + "-"))
-    throw Error("bundle: номер прогона должен начинаться с номера пары");
-  else if (!(await store.list(where)).some((r) => r.kind === "run" && r.pair_id === pair_id && r.run_id === run_id))
-    throw Error("bundle: прогон для исправления не найден");
+    fail("bundle: номер прогона должен начинаться с номера пары");
   const row = { ...where, kind: "run", pair_id, run_id, platform, recorded_by };
   for (const [k, v] of Object.entries({ ad_ref, period_from: from, period_to: to, results, report_ref, idempotency_key }))
     if (v !== undefined) row[k] = v;
+  return row;
+}
+
+export async function addRun(store, input) {
+  const where = scope(input);
+  if (!(await store.findPair(where, input.pair_id))) fail("bundle: пара не найдена", "not_found");
+  const row = planRun(input);
+  if (input.run !== undefined && !(await store.list(where)).some((r) => r.kind === "run" && r.pair_id === row.pair_id && r.run_id === row.run_id))
+    fail("bundle: прогон для исправления не найден", "not_found");
   return store.insert(row);
 }
 

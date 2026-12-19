@@ -86,12 +86,12 @@ export class HubCredentials {
         if (kind === 'service' && await calculateJwkThumbprint(jwk) !== header.kid) deny();
         return key;
       }, {
-        algorithms: ['EdDSA'], issuer: identity ? 'gxg-identity-adapter' : kind === 'execution' ? 'gxg-executor' : 'executor', audience: 'landing-engine',
+        algorithms: ['EdDSA'], issuer: identity ? 'gxg-identity-adapter' : kind === 'execution' ? 'gxg-executor' : 'executor', audience: 'landing',
         typ: `gxg-${identity ? 'identity' : kind === 'execution' ? 'exec' : 'svc'}+jwt`, clockTolerance: 5,
         requiredClaims: ['iss', 'aud', 'iat', 'exp', 'jti'],
       });
       const now = Math.floor(Date.now() / 1000);
-      if (payload.aud !== 'landing-engine' || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp)
+      if (payload.aud !== 'landing' || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp)
         || payload.iat > now + 5 || payload.exp <= payload.iat || payload.exp - payload.iat > 60 || !nonempty(payload.jti)) deny();
       return service ? { ...payload, allowedTenants: service.tenants } : payload;
     } catch { deny(); }
@@ -117,14 +117,15 @@ export class HubCredentials {
     return payload;
   }
 
-  async execution(body, service) {
+  // toolKey is the propose tool whose approved intent this execution belongs to, fixed by the execute path.
+  async execution(body, service, toolKey = 'landing.page.propose_publish') {
     const claims = await this.verify(body?.execution_token, 'execution');
     if (!service.allowedTenants.includes('*') && !service.allowedTenants.includes(claims.ten)) deny();
-    if (claims.sub !== body.intent_id || claims.jti !== body.execution_id || claims.tool !== 'landing.page.propose_publish@1.0.0'
+    if (claims.sub !== body.intent_id || claims.jti !== body.execution_id || claims.tool !== `${toolKey}@1.0.0`
       || !principalInTenant(claims.req, claims.ten) || !nonempty(claims.idk) || !/^[a-z0-9][a-z0-9_-]*$/.test(claims.con ?? '')
       || !body.args || Array.isArray(body.args) || typeof body.args !== 'object'
       || claims.res !== `landing:${claims.con}/client/${body.args.client_ref}`) deny();
-    const expected = canonicalHash({ tool_key: 'landing.page.propose_publish', tool_version: '1.0.0', tenant_id: claims.ten,
+    const expected = canonicalHash({ tool_key: toolKey, tool_version: '1.0.0', tenant_id: claims.ten,
       connection_id: claims.con, resource_id: claims.res, args: body.args });
     if (claims.ahs !== expected) throw new AuthenticationError(422);
     await this.consume(claims, 'execution');

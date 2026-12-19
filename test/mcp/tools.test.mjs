@@ -42,7 +42,7 @@ test('[AC-20] propose pins the profile and creates an intent without build or pu
   assert.ok(!JSON.stringify(result.body).includes(intent.requester.assertion));
 });
 
-test('[AC-17] manifest and discovery contain only the two bounded public tools', async t => {
+test('[AC-17] manifest and discovery contain only the bounded public tools', async t => {
   const h = await harness(t);
   const manifest = JSON.parse(readFileSync(new URL('../../gxg-manifest.yaml', import.meta.url)));
   const listed = (await h.http('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, h.gateway)).body.result.tools;
@@ -53,10 +53,20 @@ test('[AC-17] manifest and discovery contain only the two bounded public tools',
   assert.equal(manifest.tools[1].executes_via, 'landing.page.execute');
   for (const tool of manifest.tools) {
     assert.ok(!/execute|reconcile/.test(tool.name));
+    assert.equal(tool.effect_class === 'read', !tool.executes_via);
+    if (tool.executes_via) assert.equal(tool.action, 'propose');
     assert.ok(tool.limits.timeout_s <= 20);
     assert.deepEqual(listed.find(t => t.name === tool.name).inputSchema, JSON.parse(readFileSync(new URL(`../../${tool.input_schema}`, import.meta.url))));
     assert.ok(listed.find(t => t.name === tool.name).outputSchema);
   }
+});
+
+test('[AC-17] without bundle ports only the two landing tools are published', async t => {
+  const h = await harness(t, { bundles: false });
+  const listed = (await h.http('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, h.gateway)).body.result.tools;
+  assert.deepEqual(listed.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish']);
+  const execution = await h.effectExecution('bundle.pair.create', { client_ref: 'reverse' });
+  assert.equal((await h.http('/internal/v1/execute/bundle.pair.execute', execution, { authorization: `Bearer ${await h.sign('service')}` })).status, 401);
 });
 
 test('[AC-25] readiness requires auth, a valid bundle, backend, approval and JWKS', async t => {
