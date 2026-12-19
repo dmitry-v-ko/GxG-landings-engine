@@ -115,6 +115,12 @@ export async function stand(t) {
           assert.equal(identity.tenant_id, input.requester.tenant_id);
           assert.equal(input.canonical_args_hash, canonicalHash({ tool_key: input.tool_key, tool_version: input.tool_version,
             tenant_id: tenant, connection_id: input.connection_id, resource_id: input.resource_id, args: input.canonical_args }));
+          const existing = [...intents.values()].find(intent => intent.requester.tenant_id === input.requester.tenant_id
+            && intent.requester.principal === input.requester.principal && intent.idempotency_key === input.idempotency_key);
+          if (existing) {
+            if (existing.canonical_args_hash !== input.canonical_args_hash) return json(res, { code: 'conflict' }, 409);
+            return json(res, { intent_id: existing.id, status: existing.status });
+          }
           const allowed = rule.match.tools.includes(input.tool_key) && rule.match.resources.includes(input.resource_id)
             && rule.match.requesters.includes(identity.sub) && intents.size < Math.min(rule.limits.max_per_hour, rule.limits.max_per_day);
           if (!allowed) return json(res, { code: 'permission_denied' }, 403);

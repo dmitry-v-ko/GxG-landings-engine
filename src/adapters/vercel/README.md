@@ -27,7 +27,9 @@ The token is never passed to the Catalogue port or public URL verification.
 - For callers that already built and gated the new landing,
   `deploy({clientId, intentId, files, inputs?, plannedUrls?})` accepts a map of
   file paths to strings/Buffers. It preserves the retained artifacts byte for
-  byte. Production execute should use Catalogue mode to rebuild retained inputs.
+  byte. MCP execute currently uses this byte-preservation mode; identity-mode
+  calls also retain the exact canonical inputs for receipt-to-revision mapping.
+  This does not add full retained-input Catalogue rebuilding to MCP execute.
 - `deploy` returns `{deploymentId, buildId, urls}`; urls contain the new landing's
   routes. `/h/<hypothesis>/<variant>/index.html` maps to a trailing-slash URL.
   `plannedUrls`, when supplied, must exactly match the new pages.
@@ -36,6 +38,9 @@ The token is never passed to the Catalogue port or public URL verification.
   metadata and successful checks of the entire candidate live set.
 - `verify(urls)` requests every URL without credentials, refuses redirects and
   requires HTTP 200 and tracking. It still checks the remaining URLs if one fails.
+- `confirmedPublication({clientId, intentId, inputs, plannedUrls})` checks a
+  successful durable receipt, retained inputs, exact URLs and current production
+  baseline, then verifies those routes. False/error must not be presented as live.
 
 `executePublication(publisher, input)` and `reconcilePublication(publisher,
 {intent_id, execution_id})` produce Hub result envelopes, not HTTP endpoints.
@@ -68,7 +73,9 @@ client. Reconcile may finish a confirmed deployment, but does not clear an absen
 deployment's fence automatically: an operator must resolve that uncertainty.
 
 Different bytes cannot overwrite a live path. Use content-addressed asset names.
-Unpublishing and replacing an existing hypothesis are deliberately unsupported.
+Unpublishing and overwriting an existing route are deliberately unsupported.
+Identity-mode republication uses a fresh immutable revision route while retaining
+the landing's UTM; every older route and byte remains in the live set.
 The production deployment id AND `meta.gxg_build_id` must match the private
 baseline. An existing unmanaged production deployment is refused; initial
 takeover/migration of the old site requires an explicit operator-reviewed
@@ -84,3 +91,12 @@ Vercel metadata behavior is documented and covered by the local fake HTTP server
 no live Vercel deployment was performed. Confirm this behavior on the stand in
 T11/T13. Full tracking semantics and secret-value gates remain T6's responsibility;
 this adapter additionally checks basic tracking presence and the Vercel token.
+
+`LandingIdentityStore` reuses `PrivateState` locks and fsynced atomic writes.
+Composition places its `landing-identities.json` in a separate private
+`publisher/identities/` directory so it cannot collide with client journal names.
+One short allocation lock covers every client/requester; it is released before
+network, Hub or build work. Records and variant mappings are never recycled.
+Back up this directory together with publisher journals. Missing state for an
+approved identity-mode execution fails closed; unreadable/corrupt state is not
+treated as empty. The local filesystem/PID locking assumptions above still apply.

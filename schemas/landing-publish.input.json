@@ -5,7 +5,7 @@
   "description": "Agent arguments only. Identity, grants, pinned checksums and catalogue versions come from trusted adapters. Content and options are additionally checked against Catalogue.list() schemas and variant manifests.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["client_ref", "hypothesis", "variants", "analytics", "utm_campaign", "idempotency_key"],
+  "required": ["client_ref", "hypothesis", "variants", "analytics", "idempotency_key"],
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
     "text": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "^[^\u0000-\u001f\u007f-\u009f]*$" },
@@ -32,6 +32,15 @@
     }
   },
   "properties": {
+    "operation": { "enum": ["new", "republish"] },
+    "landing_id": { "type": "string", "pattern": "^l-[a-p]{32}$", "maxLength": 34 },
+    "channel_context": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "pattern": "^[\\p{L}\\p{N} _.|:-]{1,100}$", "maxLength": 100 },
+        "medium": { "type": "string", "pattern": "^[\\p{L}\\p{N} _.|:-]{1,100}$", "maxLength": 100 }
+      }
+    },
     "client_ref": { "$ref": "#/$defs/slug" },
     "profile_version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
     "hypothesis": {

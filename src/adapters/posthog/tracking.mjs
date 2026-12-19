@@ -32,15 +32,22 @@ export function trackingAttributes(config, page) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(page.key ?? '')) invalidInput('page/key', 'a variant key is required for tracking');
   const environment = config.environment ?? 'staging';
   if (!['local', 'staging', 'production'].includes(environment)) invalidInput('tracking/environment', 'unknown environment');
+  if (config.landing_id !== undefined || config.utm_campaign !== undefined) {
+    if (!/^l-[a-p]{32}$/.test(config.landing_id ?? '') || config.utm_campaign !== config.landing_id)
+      invalidInput('tracking/landing_id', 'durable landing and campaign must match');
+    if (!/^v-[a-z]{1,98}$/.test(config.variant_content?.[page.key] ?? ''))
+      invalidInput('tracking/variant_content', 'a durable variant content token is required');
+  }
   return {
     'data-catalogue-tracking': 'true', 'data-client-id': config.client_id,
     'data-hypothesis-key': config.hypothesis_key, 'data-variant': page.key,
-    'data-landing-id': `${config.client_id}/${config.hypothesis_key}`,
+    'data-landing-id': config.landing_id ?? `${config.client_id}/${config.hypothesis_key}`,
+    ...(config.landing_id ? { 'data-utm-content': config.variant_content[page.key] } : {}),
     'data-build': config.build_id, 'data-intent-id': config.intent_id,
     'data-ab': String(config.ab), 'data-theme': config.theme,
     'data-section-variants': JSON.stringify(page.sections.map(s => `${s.type}/${s.variant}`)),
     'data-environment': environment, 'data-posthog-host': host, 'data-posthog-key': projectKey,
-    'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.hypothesis_key,
+    'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.utm_campaign ?? config.hypothesis_key,
     'data-preview': 'false', 'data-demo': 'false',
   };
 }

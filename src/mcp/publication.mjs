@@ -1,6 +1,7 @@
 import { CoreError } from '../core/errors.mjs';
 import { preparePublication, proposePublish } from '../core/publish.mjs';
 import { canonicalHash } from '../core/canonical.mjs';
+import { reserveLanding, approvedLanding, landingScope } from '../app/landing-identity.mjs';
 
 export async function catalogueMetadata(catalogue) {
   const { version, layouts, blocks } = await catalogue.list();
@@ -10,14 +11,32 @@ export async function catalogueMetadata(catalogue) {
 
 export async function propose(args, identity, binding, ports, signal) {
   const query = { tenant: identity.tenant_id, clientId: binding.clientId };
-  signal?.throwIfAborted();
-  const version = args.profile_version ?? await ports.profileSource.latest(query);
-  signal?.throwIfAborted();
-  const snapshot = await ports.profileSource.get({ ...query, version });
-  signal?.throwIfAborted();
-  const catalogue = await catalogueMetadata(ports.catalogue);
-  signal?.throwIfAborted();
-  return proposePublish(args, { profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue,
+  const loadContext = async () => {
+    signal?.throwIfAborted();
+    const version = args.profile_version ?? await ports.profileSource.latest(query);
+    signal?.throwIfAborted();
+    const snapshot = await ports.profileSource.get({ ...query, version });
+    signal?.throwIfAborted();
+    const catalogue = await catalogueMetadata(ports.catalogue);
+    signal?.throwIfAborted();
+    return { profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue };
+  };
+  if (args.operation !== undefined) {
+    const record = await reserveLanding(args, identity, binding, ports.identities, loadContext);
+    signal?.throwIfAborted();
+    const { intent, ...plan } = record.plan;
+    const { intent_id, status } = await ports.intentStore.create({ ...intent, requester: { ...identity } }, { signal });
+    await ports.identities.rememberIntent(landingScope(identity, binding), record.input.idempotency_key, intent_id);
+    const result = { intent_id, status, ...plan };
+    if (ports.publisher.confirmedPublication) {
+      try {
+        if (await ports.publisher.confirmedPublication({ clientId: binding.clientId, intentId: intent_id,
+          inputs: intent.canonical_args, plannedUrls: plan.planned_urls })) result.live_utm_urls = plan.planned_utm_urls;
+      } catch { /* A stored plan or unavailable verification is never a live claim. */ }
+    }
+    return result;
+  }
+  return proposePublish(args, { ...await loadContext(),
     identity, connectionId: binding.connectionId, binding, intentStore: { create: intent => {
       signal?.throwIfAborted();
       return ports.intentStore.create(intent, { signal });
@@ -39,7 +58,7 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
     const output = await catalogue.build({ page, tokens: profile.tokens, assets, ...(tracking ? { tracking } : {}) });
     for (const [path, bytes] of Object.entries(output)) {
       if (path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) throw new CoreError('invalid_input', 'Invalid build path');
-      const target = path === 'index.html' ? `h/${args.hypothesis.key}/${page.key}/index.html` : path;
+      const target = path === 'index.html' ? `h/${args.route_key ?? args.hypothesis.key}/${page.key}/index.html` : path;
       if (Object.hasOwn(files, target) && !Buffer.from(files[target]).equals(Buffer.from(bytes))) throw new CoreError('conflict', 'Conflicting build assets');
       files[target] = bytes;
     }
@@ -51,25 +70,29 @@ export async function execute(body, claims, access, ports) {
   const identity = { tenant_id: claims.ten, principal: claims.req };
   const binding = await access.resolve(identity, body.args.client_ref, 'propose');
   if (binding.connectionId !== claims.con || binding.resourceId !== claims.res) throw new CoreError('permission_denied', 'Target mismatch');
+  const record = body.args.operation !== undefined ? await approvedLanding(body, claims, binding, ports.identities) : null;
   const { profile_checksum, catalogue_version, ...args } = body.args;
   if (!Number.isSafeInteger(args.profile_version) || args.profile_version < 1 || !/^[a-f0-9]{64}$/.test(profile_checksum ?? '')) throw new CoreError('invalid_input', 'Missing pinned profile');
   const snapshot = await ports.profileSource.get({ tenant: claims.ten, clientId: binding.clientId, version: args.profile_version, pinnedChecksum: profile_checksum });
   if (snapshot.checksum !== profile_checksum) throw new CoreError('conflict', 'Profile checksum changed');
   const catalogue = await catalogueMetadata(ports.catalogue);
   if (catalogue.catalogue_version !== catalogue_version) throw new CoreError('conflict', 'Catalogue version changed');
-  const plan = preparePublication({ ...args, idempotency_key: claims.idk }, { identity, binding, connectionId: binding.connectionId, profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue });
+  const plan = preparePublication(record ? record.input : { ...args, idempotency_key: claims.idk }, { identity, binding, connectionId: binding.connectionId, profile: snapshot.profile, profileChecksum: snapshot.checksum, catalogue,
+    ...(record ? { publication: record.publication } : {}) });
   if (canonicalHash(plan.intent.canonical_args) !== canonicalHash(body.args)) throw new CoreError('conflict', 'Canonical arguments changed');
   const tracking = ports.analytics && {
     ...await ports.analytics.trackingConfig({ tenant: claims.ten, clientId: binding.clientId }),
     client_id: binding.clientId, hypothesis_key: body.args.hypothesis.key,
     intent_id: body.intent_id, build_id: canonicalHash(body.args),
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
+    ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };
   const files = await buildFiles(body.args, snapshot, ports.catalogue, tracking);
   await access.resolve(identity, body.args.client_ref, 'propose');
   await ports.intentStore.dispatch(body.execution_id, body.execution_token);
   try {
-    await ports.publisher.deploy({ clientId: binding.clientId, files, intentId: body.intent_id, plannedUrls: plan.planned_urls });
+    await ports.publisher.deploy({ clientId: binding.clientId, files, intentId: body.intent_id, plannedUrls: plan.planned_urls,
+      ...(record ? { inputs: body.args } : {}) });
     return { operation_id: body.intent_id, status: 'succeeded', reconciliation_required: false };
   } catch {
     return { operation_id: body.intent_id, status: 'outcome_unknown', reconciliation_required: true };

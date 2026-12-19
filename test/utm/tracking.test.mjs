@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stand } from '../fixtures/e2e/stand.mjs';
+import { openPage } from '../analytics/browser.mjs';
+
+test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritative tracking through the real sanitizer', { timeout: 120000 }, async t => {
+  const s = await stand(t), input = { ...s.input, operation: 'new', channel_context: { source: 'newsletter', medium: 'email' } };
+  delete input.utm_campaign;
+  const { status, body } = await s.call(input);
+  assert.equal(status, 200);
+  assert.equal(body.result.isError, undefined, JSON.stringify(body));
+  const result = body.result.structuredContent;
+  assert.equal(result.live_utm_urls, undefined);
+  const deadline = Date.now() + 90000;
+  let effect;
+  do {
+    effect = await (await s.request(`https://approval.example.test/effects/status?intent_id=${result.intent_id}`)).json();
+    if (['succeeded', 'failed', 'outcome_unknown'].includes(effect.status)) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  } while (Date.now() < deadline);
+  assert.deepEqual(s.failures, []);
+  assert.equal(effect.status, 'succeeded');
+  const events = [];
+  for (const [key, url] of Object.entries(result.planned_utm_urls)) {
+    const response = await s.request(url);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes(`data-landing-id="${result.landing_id}"`));
+    assert.ok(html.includes(`data-campaign="${result.landing_id}"`));
+    const content = key === 'a' ? 'v-a' : 'v-b';
+    assert.ok(html.includes(`data-utm-content="${content}"`));
+    const files = Object.fromEntries(s.deployedFiles);
+    files['index.html'] = Buffer.from(html);
+    const page = openPage(files, { query: new URL(url).search + '&client_id=attacker&landing_id=attacker&variant=attacker' });
+    assert.deepEqual(page.events(), []);
+    page.choose('yes');
+    const event = page.events()[0];
+    assert.equal(event.properties.landing_id, result.landing_id);
+    assert.equal(event.properties.client_id, input.client_ref);
+    assert.equal(event.properties.hypothesis_key, input.hypothesis.key);
+    assert.equal(event.properties.variant, key);
+    assert.equal(event.properties.utm_campaign, result.landing_id);
+    assert.equal(event.properties.utm_content, content);
+    assert.equal(event.properties.utm_source, 'newsletter');
+    assert.equal(event.properties.utm_medium, 'email');
+    events.push(event);
+    const unsafe = openPage(files, { query: '?utm_source=person@example.test&utm_medium=79161234567' });
+    unsafe.choose('yes');
+    assert.equal(unsafe.events()[0].properties.utm_source, undefined);
+    assert.equal(unsafe.events()[0].properties.utm_medium, undefined);
+  }
+  assert.notEqual(events[0].properties.utm_content, events[1].properties.utm_content);
+  const retried = (await s.call(input)).body.result.structuredContent;
+  assert.equal(retried.intent_id, result.intent_id);
+  assert.deepEqual(retried.live_utm_urls, result.planned_utm_urls);
+  assert.equal(s.calls.filter(call => call === 'POST /vercel/v13/deployments').length, 1);
+});

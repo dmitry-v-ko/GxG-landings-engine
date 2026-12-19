@@ -24,9 +24,40 @@ Profile loading, profile schema/checksum verification, grant enforcement and
 transport signatures belong to later adapters. If `profile_version` is absent,
 the caller resolves `latest.json` before passing the profile; the core pins that
 resolved version, checksum and catalogue version. Explicit version mismatch is
-`conflict`. `idempotency_key`, `analytics.ab` and `utm_campaign` are required;
-there are no implicit A/B or campaign defaults. Idempotency and business-task
+`conflict`. `idempotency_key` and `analytics.ab` are required. The legacy mode
+also requires `utm_campaign`; there are no implicit A/B or campaign defaults. Idempotency and business-task
 metadata are outside canonical execution args.
+
+## Persistent landing identity
+
+The MCP/application path accepts `operation: "new"` with a fresh idempotency key
+and no caller campaign or landing ID. It reserves a random persistent landing
+ID and publication revision before creating the Hub intent. `operation:
+"republish"` requires that landing's `landing_id` and a fresh key; it keeps the
+campaign and variant-content mapping, while creating a new immutable route.
+The exact same normalized request/key retries its stored pins and plan.
+Changed input under the same key is `conflict`.
+
+Optional `channel_context: {source?, medium?}` supplies only known channel
+values. Missing fields stay absent in URLs. The same bounded character and
+phone/date rules as the visitor sanitizer reject unsafe values. A republish
+inherits its stored context when omitted and rejects a different supplied
+context. In this mode caller `utm_campaign`/`utm_content` are rejected.
+
+`preparePublication` remains pure: identity mode requires its trusted
+`context.publication` reservation from the application port. The public input
+cannot supply revision IDs, route keys or variant-content mappings. Canonical
+arguments include those values, profile/checksum/catalogue pins and content.
+Routes are `/h/<landing_id>-<revision_id>/<variant>/`; campaign is the landing
+ID, with content tokens such as `v-a` and `v-b`. Reordering/removing/restoring
+variant keys never changes their tokens. Generated IDs contain no digits and
+survive the unchanged visitor sanitizer.
+
+Calls without `operation` retain the original required caller campaign,
+canonical arguments and `/h/<hypothesis>/<variant>/` routes. Legacy IDs/routes
+are not imported into the identity ledger. Legacy Studio/CSV/CLI and catalogue
+JSON interfaces remain supported; legacy mode does not provide D1 allocation.
+See [the decision](../../docs/decisions/persistent-landing-utm.md).
 
 ## Catalogue validation contract
 
@@ -81,3 +112,9 @@ hashes its UTF-8 bytes. The intent hash includes tool/version, tenant, connectio
 resource and canonical args, as Hub EFF-05 requires. `helpers.mjs` holds unchanged
 legacy escaping, asset validation, byte hashing and the PostHog EU constant;
 `engine.mjs` re-exports them for existing callers.
+
+`publicationPlan` reconstructs the preview, envelope and URL maps from already
+validated canonical arguments and request metadata. Both initial preparation and
+durable identity validation use it, so returned UTM links cannot diverge from the
+canonical attribution and receipt-verified paths. It is an internal helper, not
+an alternative public-input validation entry point.

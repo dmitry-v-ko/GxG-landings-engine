@@ -48,6 +48,29 @@ export class PrivateState {
     } finally { await unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; }); }
   }
 
+  async readIdentities() {
+    try {
+      const path = join(this.directory, 'landing-identities.json');
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077)) throw Error('unsafe');
+      const state = JSON.parse(await readFile(path, 'utf8'));
+      const object = value => value && typeof value === 'object' && !Array.isArray(value);
+      if (state.version !== 1 || !object(state.requests) || !object(state.landings)) throw Error('invalid');
+      for (const [id, landing] of Object.entries(state.landings)) {
+        if (!/^l-[a-p]{32}$/.test(id) || landing.campaign !== id || !object(landing.scope) || !object(landing.channel) || !object(landing.content)) throw Error('invalid');
+      }
+      for (const [key, record] of Object.entries(state.requests)) {
+        if (!/^[a-f0-9]{64}$/.test(key) || !/^[a-f0-9]{64}$/.test(record.fingerprint)
+          || !object(record.scope) || !object(record.input) || !object(record.publication) || !object(record.plan?.intent?.canonical_args)
+          || !Object.hasOwn(state.landings, record.publication.landing_id)) throw Error('invalid');
+      }
+      return state;
+    } catch (error) {
+      if (error.code === 'ENOENT') return { version: 1, requests: {}, landings: {} };
+      throw new PublisherError('temporarily_unavailable', 'Private landing identity state cannot be read');
+    }
+  }
+
   async lock(clientId, operation) {
     await this.initialize();
     const path = join(this.directory, `${clientId}.lock`);
