@@ -86,3 +86,16 @@ test('with profileSource directory the agent proposes from the mounted profile a
 test('with profileSource directory the engine refuses to start when a configured client has no directory', async t => {
   await assert.rejects(stand(t, { profileSource: 'directory', profileDirectories: [] }), /profile directory/);
 });
+
+test('with profileSource directory the engine refuses to start when an existing root lacks a client or its latest.json', async t => {
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'landing-profiles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const start = () => stand(t, { profileSource: 'directory', profileDirectories: [{ tenant: 't-pilot', root }] });
+  await assert.rejects(start(), /valid latest\.json/);
+  await mkdir(join(root, 'reverse'));
+  await writeFile(join(root, 'reverse/latest.json'), '{"version":0}');
+  await assert.rejects(start(), /valid latest\.json/);
+});

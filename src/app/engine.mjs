@@ -53,6 +53,11 @@ export async function createEngine({ config, env = process.env, storageTransport
   if (sandbox && env.NODE_ENV !== 'test') throw new Error('Non-production sandbox requires NODE_ENV=test');
   if (!Array.isArray(config.clients) || !config.clients.length) throw new Error('Client configuration is required');
   const { sources, ready } = profileSources(config, env, storageTransport);
+  // A mounted directory must already hold every configured client, or the engine would report ready and answer not_found.
+  if (config.profileSource === 'directory') for (const { tenant, clientId } of config.clients) {
+    try { await sources.get(tenant).latest({ tenant, clientId }); }
+    catch { throw new Error('Every client needs its profile directory with a valid latest.json'); }
+  }
   const clientIds = new Set();
   for (const client of config.clients) {
     // Publisher state is keyed by client ID; reject cross-tenant collisions.

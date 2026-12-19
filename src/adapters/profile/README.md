@@ -16,7 +16,8 @@ subdirectory per client, `<root>/<client>/latest.json` and
 only the configured clients of that tenant, resolves the configured root once
 with realpath at startup, refuses symlinks, special files and paths leaving the
 directory below it, and requires each opened file descriptor to match the
-checked path (dev, ino); startup fails if a configured client has no directory; mount only the clients the engine needs, so
+checked path (dev, ino); startup fails unless every configured client has its directory with a valid
+`latest.json` under the trusted root; mount only the clients the engine needs, so
 isolation comes from the mount. `"hub"` keeps `HubStorageProfileSource` for
 later, with `storage` entries and `storageTransportModule`.
 
