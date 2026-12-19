@@ -16,7 +16,7 @@ const journal = () => {
   const store = new MemoryBundleStore();
   for (const hypothesis of ["reverse_budget", "first", "second"])
     store.rows.push({ id: store.rows.length + 1, recorded_at: "2026-12-19T00:00:00.000Z", ...where, kind: "hypothesis", hypothesis,
-      statement: "s", target_metric: "m", expected_change: "e", status: "draft", recorded_by: "test" });
+      statement: "s", target_metric: "m", expected_change: "e", status: "draft", hypothesis_seq: 1, recorded_by: "test" });
   return store;
 };
 const pair = (store, extra = {}) =>
@@ -36,7 +36,7 @@ test("a pair links one landing version to one creative version with a tagged lin
 test("a new pair needs a hypothesis recorded for the same client and company; ledger import does not", async () => {
   const store = new MemoryBundleStore();
   await assert.rejects(pair(store), (e) => e.code === "not_found");
-  store.rows.push({ id: 1, client: "reverse", company: "other", kind: "hypothesis", hypothesis: "reverse_budget", status: "draft" });
+  store.rows.push({ id: 1, client: "reverse", company: "other", kind: "hypothesis", hypothesis: "reverse_budget", status: "draft", hypothesis_seq: 1 });
   await assert.rejects(pair(store), (e) => e.code === "not_found");
   assert.equal(store.rows.filter((r) => r.kind === "pair").length, 0);
 });

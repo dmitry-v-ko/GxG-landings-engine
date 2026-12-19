@@ -36,9 +36,9 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
       const [row] = await call({ ...scope(where), kind: "eq.pair", pair_id: `eq.${pair_id}`, limit: "1" });
       return row ?? null;
     },
-    // The current record of a hypothesis is its latest row; ids break recorded_at ties as in summaries.
+    // The current record of a hypothesis is its highest version, assigned by the database under a per-hypothesis lock.
     async findHypothesis(where, hypothesis) {
-      const [row] = await call({ ...scope(where), kind: "eq.hypothesis", hypothesis: `eq.${hypothesis}`, order: "recorded_at.desc,id.desc", limit: "1" });
+      const [row] = await call({ ...scope(where), kind: "eq.hypothesis", hypothesis: `eq.${hypothesis}`, order: "hypothesis_seq.desc", limit: "1" });
       return row ?? null;
     },
     async list(where) {

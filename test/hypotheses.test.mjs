@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MemoryBundleStore } from "../src/bundles.mjs";
-import { createHypothesis, requireHypothesis, summarizeHypotheses, updateHypothesisStatus } from "../src/hypotheses.mjs";
+import { createHypothesis, latestHypothesis, requireHypothesis, summarizeHypotheses, updateHypothesisStatus } from "../src/hypotheses.mjs";
 import { supabaseBundleStore } from "../src/adapters/bundles/supabase.mjs";
 
 const where = { client: "reverse", company: "reverse" };
@@ -20,7 +20,7 @@ test("a hypothesis starts as a draft, only moves forward and keeps its fields in
     await assert.rejects(updateHypothesisStatus(store, { ...where, hypothesis: "budget", status, recorded_by: "c" }), (e) => e.code === "conflict");
   await assert.rejects(updateHypothesisStatus(store, { ...where, hypothesis: "other", status: "running", recorded_by: "c" }), (e) => e.code === "not_found");
   await assert.rejects(requireHypothesis(store, { client: "other", company: "other" }, "budget"), (e) => e.code === "not_found");
-  assert.equal(store.rows.length, 3);
+  assert.deepEqual(store.rows.map((r) => `${r.status}:${r.hypothesis_seq}`), ["draft:1", "running:2", "rejected:3"]);
 });
 
 test("bad input is refused before the store", async () => {
@@ -30,19 +30,21 @@ test("bad input is refused before the store", async () => {
   assert.equal(store.rows.length, 0);
 });
 
-test("the journal shows the current row per hypothesis, its creation and the pairs that test it", () => {
-  const h = (id, hypothesis, status, recorded_at, recorded_by) => ({ id, kind: "hypothesis", hypothesis, status, recorded_at, recorded_by, ...fields });
+test("the journal picks the current row by version, not by time or id, and shows its creation and pairs", () => {
+  const h = (id, hypothesis, status, hypothesis_seq, recorded_at, recorded_by) => ({ id, kind: "hypothesis", hypothesis, status, hypothesis_seq, recorded_at, recorded_by, ...fields });
+  // Review r5: rejected waited for the lock, so its time and id were taken before running's.
   const rows = [
-    h(1, "budget", "draft", "2026-12-19T10:00:00.000001+00:00", "a"),
-    h(2, "goals", "draft", "2026-12-19T11:00:00+00:00", "a"),
-    h(4, "budget", "running", "2026-12-19T12:00:00+00:00", "b"),
-    h(3, "budget", "confirmed", "2026-12-19T12:00:00+00:00", "c"),
+    h(1, "budget", "draft", 1, "2026-12-19T10:00:00.000001+00:00", "a"),
+    h(2, "goals", "draft", 1, "2026-12-19T11:00:00+00:00", "a"),
+    h(3, "budget", "rejected", 3, "2026-12-19T12:00:00+00:00", "c"),
+    h(4, "budget", "running", 2, "2026-12-19T12:00:01+00:00", "b"),
     { id: 5, kind: "pair", pair_id: "paaaaaaaaaaaaaaaa", hypothesis: "budget" },
   ];
   const [goals, budget] = summarizeHypotheses(rows);
   assert.equal(goals.hypothesis, "goals");
   assert.deepEqual([budget.status, budget.recorded_by, budget.created_by, budget.created_at, budget.pair_ids],
-    ["running", "b", "a", "2026-12-19T10:00:00.000001+00:00", ["paaaaaaaaaaaaaaaa"]]);
+    ["rejected", "c", "a", "2026-12-19T10:00:00.000001+00:00", ["paaaaaaaaaaaaaaaa"]]);
+  assert.equal(latestHypothesis(rows, "budget").status, "rejected");
 });
 
 test("Supabase: the current hypothesis is the latest row, and another unique violation is a conflict", async () => {
@@ -60,7 +62,7 @@ test("Supabase: the current hypothesis is the latest row, and another unique vio
   const store = supabaseBundleStore({ url: "https://db.example.test", key: "test-key", fetch });
   assert.equal((await store.findHypothesis(where, "budget")).status, "running");
   assert.deepEqual(Object.fromEntries(calls[0].url.searchParams), {
-    client: "eq.reverse", company: "eq.reverse", kind: "eq.hypothesis", hypothesis: "eq.budget", order: "recorded_at.desc,id.desc", limit: "1",
+    client: "eq.reverse", company: "eq.reverse", kind: "eq.hypothesis", hypothesis: "eq.budget", order: "hypothesis_seq.desc", limit: "1",
   });
   await assert.rejects(store.insert({ ...where, kind: "hypothesis", hypothesis: "budget", status: "confirmed", idempotency_key: "k-00000001" }),
     (e) => e.code === "conflict" && !e.message.includes("test-key"));

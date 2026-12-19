@@ -165,6 +165,8 @@ export class MemoryBundleStore {
   }
   async insert(row) {
     const stored = { id: this.rows.length + 1, recorded_at: new Date(Date.now() + this.rows.length).toISOString(), ...structuredClone(row) };
+    // As the database trigger does: the version of a hypothesis row is the previous one plus one.
+    if (row.kind === "hypothesis") stored.hypothesis_seq = ((await this.findHypothesis(row, row.hypothesis))?.hypothesis_seq ?? 0) + 1;
     this.rows.push(stored);
     return stored;
   }

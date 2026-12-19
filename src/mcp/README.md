@@ -149,8 +149,11 @@ engine returns them.
 ## Hypotheses journal
 
 A hypothesis is a row of kind `hypothesis` in the same append-only table
-`landing_creative_bundles`. A status change is a new full row; the latest
-`(recorded_at, id)` is the current record, earlier rows are its history.
+`landing_creative_bundles`. A status change is a new full row. The database
+numbers the rows of one hypothesis (`hypothesis_seq`) under a per-hypothesis
+lock, and the highest number is the current record; earlier rows are its
+history. `recorded_at` and `id` are assigned before that lock, so they never
+pick the current record.
 Statuses only move forward, so the database keeps at most one row per status of
 a hypothesis and at most one final row. Pairs keep the hypothesis key they
 already carry. Every new pair, from these tools or the CLI

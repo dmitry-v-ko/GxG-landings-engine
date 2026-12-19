@@ -1,5 +1,7 @@
 // Hypotheses journal: one record per hypothesis key of a client, stored in the bundle table as kind 'hypothesis'.
-// Rows are append-only: a status change is a new full row, and the latest (recorded_at, id) is the current record.
+// Rows are append-only: a status change is a new full row. The database numbers the rows of one hypothesis
+// (hypothesis_seq) under a lock, and the highest number is the current record. recorded_at and id are assigned
+// before that lock and can disagree with the order of transitions, so they are never used to pick a record.
 // Statuses only move forward, so each status appears at most once per hypothesis.
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 export const NEXT_STATUS = { draft: ["running", "rejected"], running: ["confirmed", "rejected"], confirmed: [], rejected: [] };
@@ -52,7 +54,9 @@ export async function updateHypothesisStatus(store, { client, company, hypothesi
   return store.insert(planStatus(await store.findHypothesis(scope({ client, company }), hypothesis), change));
 }
 
-const later = (a, b) => a.recorded_at > b.recorded_at || (a.recorded_at === b.recorded_at && a.id > b.id);
+const later = (a, b) => a.hypothesis_seq > b.hypothesis_seq;
+// Only for ordering different hypotheses in the list, never for picking a record of one hypothesis.
+const createdLater = (a, b) => a.recorded_at > b.recorded_at || (a.recorded_at === b.recorded_at && a.id > b.id);
 export const latestHypothesis = (rows, hypothesis) => rows
   .filter((r) => r.kind === "hypothesis" && r.hypothesis === hypothesis)
   .reduce((best, r) => (!best || later(r, best) ? r : best), null);
@@ -67,7 +71,7 @@ export function summarizeHypotheses(rows) {
     byKey.set(r.hypothesis, entry);
   }
   return [...byKey.values()]
-    .sort((a, b) => (later(a.first, b.first) ? -1 : 1))
+    .sort((a, b) => (createdLater(a.first, b.first) ? -1 : 1))
     .map(({ first, latest }) => ({ ...latest, created_at: first.recorded_at, created_by: first.recorded_by,
       pair_ids: rows.filter((r) => r.kind === "pair" && r.hypothesis === latest.hypothesis).map((r) => r.pair_id) }));
 }
