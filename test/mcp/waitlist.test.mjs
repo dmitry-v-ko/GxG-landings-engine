@@ -98,9 +98,27 @@ test('demo mode from the landing settings reaches the Hub handler and the page',
     assert.equal(trackingAttributes(tracking, { key: 'a', sections: [] })['data-demo'], 'true');
   }
   assert.deepEqual(landingSettings('{"demoMode": true}'), { demoMode: true, utmKnown: [] });
+  const fifty = Array.from({ length: 50 }, (_, i) => `v${i}`);
+  assert.equal(landingSettings(JSON.stringify({ analyticsUtmValues: [...fifty, ...fifty] })).utmKnown.length, 50);
+  assert.throws(() => landingSettings(JSON.stringify({ analyticsUtmValues: [...fifty, 'v50'] })), /50/);
   assert.equal(landingSettings('{}').demoMode, true);
   assert.equal(landingSettings('{"demoMode": false}').demoMode, false);
   assert.throws(() => landingSettings('{"analyticsUtmValues": ["Example Surname"]}'));
+});
+
+test('50 trusted settings values plus request channel values never fail a publication or reach the known list', async t => {
+  const fifty = Array.from({ length: 50 }, (_, i) => `v${i}`);
+  const analytics = { trackingConfig: async () => ({ host: 'https://eu.i.posthog.com', projectKey: 'phc_public' }) };
+  const h = await harness(t, { analytics, waitlist: { delivery: async () => delivery, settings: async () => ({ demoMode: false, utmKnown: fifty }) } });
+  const execution = await h.execution();
+  const result = await h.http(EXECUTE, execution, { authorization: `Bearer ${await h.sign('service')}` });
+  assert.equal(result.body.status, 'succeeded', JSON.stringify(result.body));
+  const tracking = h.calls.find(c => c[0] === 'catalogue.build')[1].tracking;
+  assert.deepEqual(tracking.utm_known, fifty);
+  const known = trackingAttributes(tracking, { key: 'a', sections: [] })['data-utm-known'].split(' ');
+  for (const value of [execution.args.channel_context?.source, execution.args.channel_context?.medium, execution.args.utm_campaign].filter(Boolean))
+    if (!fifty.includes(value) && value !== tracking.hypothesis_key) assert.ok(!known.includes(value), value);
+  assert.equal(trackingAttributes({ ...tracking, utm_known: [...fifty, ...fifty] }, { key: 'a', sections: [] })['data-utm-known'].split(' ').length, 51);
 });
 
 test('a Hub handler without client leadDelivery refuses before any transport, even with LEAD_WEBHOOK_URL', async t => {

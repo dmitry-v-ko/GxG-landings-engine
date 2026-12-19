@@ -88,9 +88,9 @@ export async function execute(body, claims, access, ports) {
     ...await ports.analytics.trackingConfig({ tenant: claims.ten, clientId: binding.clientId }),
     client_id: binding.clientId, hypothesis_key: body.args.hypothesis.key,
     intent_id: body.intent_id, build_id: buildId, demo: settings.demoMode,
-    // The approved links' own UTM values are known too: legacy campaign and channel source and medium.
-    utm_known: [...settings.utmKnown, ...[body.args.utm_campaign, body.args.channel_context?.source, body.args.channel_context?.medium]
-      .filter(v => typeof v === 'string' && /^[a-z0-9_.-]{1,64}$/.test(v))],
+    // Only the trusted settings list: channel values and campaigns from the request may carry free text,
+    // so the links keep them for Loops while analytics reports them as "other" unless listed.
+    utm_known: settings.utmKnown,
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
     ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };

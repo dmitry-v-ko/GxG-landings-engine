@@ -24,8 +24,10 @@ export async function waitlistFiles({ leadDelivery, demoMode, source: origin = "
 // Anything but an explicit `demoMode: false` keeps demo mode on.
 export function landingSettings(text) {
   const settings = JSON.parse(text);
-  const known = settings.analyticsUtmValues ?? [];
-  if (!Array.isArray(known) || known.length > 50 || known.some((v) => typeof v !== "string" || !UTM_VALUE.test(v)))
-    throw Error("analyticsUtmValues: up to 50 values of a-z, 0-9, _ . -");
+  const list = settings.analyticsUtmValues ?? [];
+  if (!Array.isArray(list) || list.some((v) => typeof v !== "string" || !UTM_VALUE.test(v)))
+    throw Error("analyticsUtmValues: values of a-z, 0-9, _ . -");
+  const known = [...new Set(list)];
+  if (known.length > 50) throw Error("analyticsUtmValues: up to 50 distinct values");
   return { demoMode: settings.demoMode !== false, utmKnown: known };
 }

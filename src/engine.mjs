@@ -240,7 +240,7 @@ export function validateSettings(s) {
     throw Error("posthogHost: допустимы только " + POSTHOG_HOSTS.join(" и "));
   if (s.designVariant && !/^[a-z0-9-]{1,20}$/.test(s.designVariant))
     throw Error("designVariant: a-z, 0-9, дефис, до 20 символов");
-  if (s.analyticsUtmValues !== undefined && (!Array.isArray(s.analyticsUtmValues) || s.analyticsUtmValues.length > 50 || s.analyticsUtmValues.some((v) => typeof v !== "string" || !/^[a-z0-9_.-]{1,64}$/.test(v))))
+  if (s.analyticsUtmValues !== undefined && (!Array.isArray(s.analyticsUtmValues) || new Set(s.analyticsUtmValues).size > 50 || s.analyticsUtmValues.some((v) => typeof v !== "string" || !/^[a-z0-9_.-]{1,64}$/.test(v))))
     throw Error("analyticsUtmValues: до 50 значений из a-z, 0-9, _ . -");
   if (s.projectId || s.orgId)
     throw Error("Уберите projectId и orgId из data/settings.json: ID Vercel задаются в VERCEL_PROJECT_ID и VERCEL_ORG_ID");

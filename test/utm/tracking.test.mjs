@@ -4,7 +4,7 @@ import { stand } from '../fixtures/e2e/stand.mjs';
 import { openPage } from '../analytics/browser.mjs';
 
 test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritative tracking through the real sanitizer', { timeout: 120000 }, async t => {
-  const s = await stand(t), input = { ...s.input, operation: 'new', channel_context: { source: 'newsletter', medium: 'email' } };
+  const s = await stand(t), input = { ...s.input, operation: 'new', channel_context: { source: 'example.surname', medium: 'email' } };
   delete input.utm_campaign;
   const { status, body } = await s.call(input);
   assert.equal(status, 200);
@@ -41,8 +41,12 @@ test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritativ
     assert.equal(event.properties.variant, key);
     assert.equal(event.properties.utm_campaign, result.landing_id);
     assert.equal(event.properties.utm_content, undefined);
-    assert.equal(event.properties.utm_source, 'newsletter');
+    // The link keeps the requested channel for Loops; analytics trusts only the settings list.
+    assert.equal(new URL(url).searchParams.get('utm_source'), 'example.surname');
+    assert.ok(!html.includes('example.surname'));
+    assert.equal(event.properties.utm_source, 'other');
     assert.equal(event.properties.utm_medium, 'email');
+    assert.ok(!JSON.stringify(page.events()).includes('surname'));
     events.push(event);
     const unsafe = openPage(files, { query: '?utm_source=person@example.test&utm_medium=79161234567' });
     unsafe.choose('yes');
