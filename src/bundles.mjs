@@ -9,6 +9,22 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const letters = (hex, n) =>
   [...hex.slice(0, n)].map((c) => "abcdefghijklmnop"[parseInt(c, 16)]).join("");
 
+// JavaScript numbers lose digits beyond 15-17 significant ones; such values are refused, not rounded.
+const significant = (text) => text.replace(/^-/, "").replace(/e.*$/i, "").replace(".", "").replace(/^0+/, "").replace(/0+$/, "").length;
+export function parseResults(text) {
+  try {
+    return JSON.parse(text, (key, value, context) => {
+      if (typeof value === "number" && (!Number.isFinite(value) || (/^-?\d+$/.test(context?.source ?? "") ? !Number.isSafeInteger(value) : significant(context?.source ?? "") > 15)))
+        throw Error("precision");
+      return value;
+    });
+  } catch (e) {
+    throw Error(e.message === "precision"
+      ? "bundle: число в результатах слишком длинное и потеряет точность; передайте его строкой"
+      : "bundle: --results должен быть JSON");
+  }
+}
+
 export function pairId(landing, creative) {
   const key = JSON.stringify([landing.url, landing.version, creative.id, creative.files.map((f) => f.sha256)]);
   return "p" + letters(createHash("sha256").update(key).digest("hex"), 16);

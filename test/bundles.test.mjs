@@ -79,7 +79,11 @@ test("CLI hashes creative files and records a run with JSON results", async () =
   const run = await bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", '{"spend": 12.5}']);
   assert.deepEqual(run.results, { spend: 12.5 });
   await assert.rejects(bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", "{"]), /JSON/);
-  assert.equal((await bundleCommand(store, ["show", "--client", "reverse", "--company", "reverse"]))[0].runs.length, 1);
+  for (const bad of ['{"external_id": 9007199254740993}', '{"x": 0.12345678901234567}', '[1e400]'])
+    await assert.rejects(bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", bad]), /точность|JSON/, bad);
+  const exact = await bundleCommand(store, ["run", "--client", "reverse", "--company", "reverse", "--pair", p.pair_id, "--results", '{"id": "9007199254740993", "spend": 12.50, "n": 9007199254740991}']);
+  assert.deepEqual(exact.results, { id: "9007199254740993", spend: 12.5, n: 9007199254740991 });
+  assert.equal((await bundleCommand(store, ["show", "--client", "reverse", "--company", "reverse"]))[0].runs.length, 2);
 });
 
 test("Supabase store sends scoped REST calls and returns the existing row on a duplicate", async () => {
@@ -153,7 +157,7 @@ test("Supabase store reads every page, keeps errors free of the key, and refuses
   };
   const store = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: fakeFetch });
   assert.equal((await store.list(where)).length, 1001);
-  assert.deepEqual(calls.map((c) => c.url.searchParams.get("offset")), ["0", "500", "1000", "1001"]);
+  assert.deepEqual(calls.map((c) => c.url.searchParams.get("id")), [null, "gt.500", "gt.1000", "gt.1001"]);
   replies.push({ status: 403, body: { code: "42501", message: "bad key secret-key-123" } });
   await assert.rejects(store.list(where), (e) => !e.message.includes("secret-key-123") && /403 \(42501\)/.test(e.message));
   const failing = supabaseBundleStore({ url: "https://db.example.test", key: "secret-key-123", fetch: async () => { throw Error("connect secret-key-123"); } });

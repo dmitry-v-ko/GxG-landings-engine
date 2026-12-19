@@ -37,10 +37,13 @@ export function supabaseBundleStore({ url = process.env.SUPABASE_URL, key = proc
       return row ?? null;
     },
     async list(where) {
-      // The server may cap a page below PAGE, so only an empty page ends the read.
+      // Keyset paging by id: a concurrent insert cannot shift a page boundary and repeat a row. The server may
+      // cap a page below PAGE, so only an empty page ends the read. A row committed later with a lower id
+      // than one already read appears on the next read.
       const rows = [];
       for (;;) {
-        const page = await call({ ...scope(where), order: "id.asc", limit: String(PAGE), offset: String(rows.length) });
+        const after = rows.length ? { id: `gt.${rows.at(-1).id}` } : {};
+        const page = await call({ ...scope(where), ...after, order: "id.asc", limit: String(PAGE) });
         if (!page.length) return rows;
         rows.push(...page);
       }

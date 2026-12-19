@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { addRun, createPair, importLedgerPairs, showBundles } from "./bundles.mjs";
+import { addRun, createPair, importLedgerPairs, parseResults, showBundles } from "./bundles.mjs";
 
 function options(args, allowed) {
   const o = {};
@@ -33,14 +33,7 @@ export async function bundleCommand(store, [sub, ...args]) {
   }
   if (sub === "run") {
     const o = options(args, ["client", "company", "pair", "run", "platform", "ad", "from", "to", "results", "report", "idempotency-key"]);
-    let results;
-    if (o.results) {
-      try {
-        results = JSON.parse(one(o, "results"));
-      } catch {
-        throw Error("bundle: --results должен быть JSON");
-      }
-    }
+    const results = o.results ? parseResults(one(o, "results")) : undefined;
     return addRun(store, {
       client: one(o, "client"),
       company: one(o, "company"),
