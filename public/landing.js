@@ -21,7 +21,8 @@
   // Links can carry an email, a phone, a name or other free text. Analytics gets utm_source, utm_medium
   // only from the trusted settings list (data-utm-known), utm_campaign also from this page's own campaign
   // identifiers (data-utm-campaigns); anything else is "other";
-  // utm_term and utm_content never. A bundle pair id is a generated token and goes as pair_id.
+  // utm_term and utm_content never. A bundle pair id is a generated token and goes as pair_id; a Meta ad id
+  // (ad_id, digits only) goes as ad_id.
   // The lead form still sends the full UTM to the lead receiver.
   const list = (value) => (value || "").split(" ").filter(Boolean);
   const known = new Set(list(body.dataset.utmKnown)),
@@ -42,6 +43,9 @@
         safeUtm[k] = (k === "utm_campaign" ? campaigns : known).has(params.get(k)) ? params.get(k) : "other";
     }
   if (/^p[a-p]{16}$/.test(params.get("utm_content") || "")) safeUtm.pair_id = params.get("utm_content");
+  // Meta ad id from the ad's URL parameters (ad_id={{ad.id}}): 16-20 digits, longer than any phone number
+  // (E.164 has at most 15), so free text and phone numbers never pass.
+  if (/^\d{16,20}$/.test(params.get("ad_id") || "")) safeUtm.ad_id = params.get("ad_id");
   const analyticsId = catalogue ? "" : body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;

@@ -28,7 +28,7 @@ left empty on purpose.
   (`data-utm-known`, up to 50 distinct values); `utm_campaign` also from the page's own campaign and
   hypothesis identifiers (`data-utm-campaigns`). Any other value is sent as `other`. Channel source and medium from a Hub request stay in the link (and reach Loops) but count for
   analytics only when listed in `analyticsUtmValues`. A bundle
-  pair id (`p` + 16 letters a–p in `utm_content`) is sent as `pair_id`. Loops still receives the full UTM. It is sent only
+  pair id (`p` + 16 letters a–p in `utm_content`) is sent as `pair_id`. A Meta ad id (`ad_id`, 16–20 digits, set by `ad_id={{ad.id}}` in the ad's URL parameters) is sent as `ad_id`. Loops still receives the full UTM. It is sent only
   after the visitor accepted analytics, like every other event.
 
 ## Audience separation (enforced in code)
