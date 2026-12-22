@@ -112,6 +112,8 @@ npm run deploy -- --versions budget,goals
 
 Доставка в Loops (лист ожидания, отдельная аудитория на клиента): [`docs/runbooks/loops-waitlist.md`](docs/runbooks/loops-waitlist.md). Клиент с `leadDelivery.kind: "loops"` в `profile.json` не использует webhook.
 
+UTM-метки для рекламы в Meta (что вставлять в Ads Manager): [`docs/runbooks/meta-ads-utm.md`](docs/runbooks/meta-ads-utm.md).
+
 Для webhook-доставки задайте на Vercel в Environment Variables:
 
 - `LEAD_WEBHOOK_URL` — HTTPS-получатель заявок;
