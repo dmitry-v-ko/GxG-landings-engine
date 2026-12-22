@@ -274,6 +274,9 @@ test("analytics gets only known UTM identifiers or other; never utm_term or utm_
   assert.equal(sent("?utm_campaign=meta").utm_campaign, "meta");
   assert.equal(sent("?utm_content=pabcdefghijklmnop").pair_id, "pabcdefghijklmnop");
   assert.equal(sent("?utm_content=example.surname").pair_id, undefined);
+  assert.equal(sent("?ad_id=120212345678901234").ad_id, "120212345678901234");
+  for (const value of ["381641234567", "+381641234567", "123456789012345", "12021234567890123x", "person@example.com", "{{ad.id}}"])
+    assert.equal(sent(`?ad_id=${encodeURIComponent(value)}`).ad_id, undefined, value);
   assert.equal(open({ data: { utmKnown: undefined }, query: "?utm_source=meta", stored: { "reverse-analytics": "yes" } }).events()[0].properties.utm_source, "other");
 });
 test("free text from the URL never reaches PostHog, while the lead form keeps the full UTM", async () => {
