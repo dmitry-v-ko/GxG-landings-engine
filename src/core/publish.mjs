@@ -52,6 +52,8 @@ export function normalizePublishInput(input) {
     if (args.utm_campaign !== undefined) invalidInput("utm_campaign", "the engine generates the campaign in identity mode");
     if ((args.operation === "republish") !== (args.landing_id !== undefined)) invalidInput("landing_id", "only republish requires an existing landing ID");
     for (const [key, value] of Object.entries(args.channel_context ?? {})) {
+      // Checked here, not as a schema pattern: the Hub gateway compiles schema patterns with Python re, which has no \p{...}.
+      if (!/^[\p{L}\p{N} _.|:-]{1,100}$/u.test(value)) invalidInput(`channel_context.${key}`, "only letters, digits, space and _.|:- are allowed");
       // Same phone/date rule as the visitor sanitizer; unsafe channel data never enters a link.
       const groups = value.replace(/\p{N}{16,}/gu, "x").match(/\p{N}(?:[ _.|:-]*\p{N})*/gu) ?? [];
       if (groups.some(group => group.replace(/[ _.|:-]/g, "").length >= 7 && !/^20\d\d([ _.-]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])$/.test(group))) invalidInput(`channel_context.${key}`, "phone-like channel values are forbidden");

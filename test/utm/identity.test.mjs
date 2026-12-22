@@ -169,7 +169,7 @@ test('[A6.4] binding and canonical tampering fail before build, dispatch or prov
 
 test('[A6.3] unsafe channel input and mixed modes are rejected without reservation', async t => {
   const h = await setup(t);
-  for (const channel of ['person@example.test', '79161234567', '7-916-123-45-67', '<script>', 'https://example.test', 'x\n', 'x'.repeat(101)]) {
+  for (const channel of ['', 'a/b', 'a+b', 'person@example.test', '79161234567', '7-916-123-45-67', '<script>', 'https://example.test', 'x\n', 'x'.repeat(101)]) {
     await assert.rejects(h.proposeInput({ ...request(), channel_context: { source: channel } }), { code: 'invalid_input' });
   }
   for (const extra of [{ utm_campaign: 'caller' }, { utm_content: 'caller' }, { landing_id: `l-${'a'.repeat(32)}` }, { operation: 'republish' }, { product_ref: 'invented' }]) {
