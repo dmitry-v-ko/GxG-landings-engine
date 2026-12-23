@@ -466,6 +466,8 @@ $("#settings-open").onclick = () => {
     const input = $("#settings-form").elements[key];
     if (input) { if (input.type === "checkbox") input.checked = value === true; else input.value = value; }
   }
+  for (const input of $("#settings-form").querySelectorAll("[name^='client.']"))
+    input.value = state.clientAnalytics?.[input.name.slice(7)] ?? "";
   $("#token-status").textContent = state.deployReady
     ? "Vercel: токен и ID проекта доступны в окружении."
     : "Для автономного деплоя задайте VERCEL_TOKEN, VERCEL_PROJECT_ID и VERCEL_ORG_ID в окружении и перезапустите редактор. Секреты не сохраняются в таблице.";
@@ -476,8 +478,14 @@ for (const b of document.querySelectorAll("[data-close]"))
 $("#settings-form").onsubmit = safe(async (e) => {
   e.preventDefault();
   // Keep settings that have no field in the dialog, such as analyticsUtmValues.
-  const settings = { ...state.settings, ...Object.fromEntries(new FormData(e.target)) };
+  const fields = [...new FormData(e.target)];
+  const settings = { ...state.settings, ...Object.fromEntries(fields.filter(([k]) => !k.startsWith("client."))) };
   settings.demoMode = e.target.elements.demoMode.checked;
+  // Client analytics ids live in the client's profile.json, not in the shared settings.
+  const analytics = Object.fromEntries(fields.filter(([k]) => k.startsWith("client.")).map(([k, v]) => [k.slice(7), v.trim()]));
+  const saved = await api("client-analytics", { analytics, revision: state.profileRevision });
+  state.clientAnalytics = saved.analytics;
+  state.profileRevision = saved.revision;
   const result = await api("settings", {
     settings,
     revision: state.settingsRevision,

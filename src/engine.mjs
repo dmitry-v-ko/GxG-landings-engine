@@ -207,7 +207,7 @@ export function render(
     environment: target,
     build_id: buildId,
     design_variant: settings.designVariant || "base",
-    analytics_id: settings.analyticsId || "",
+    analytics_id: settings.clientAnalytics?.gaMeasurementId || "",
     posthog_key: settings.posthogKey || "",
     posthog_host: settings.posthogHost || EU_HOST,
     year: new Date().getFullYear(),
@@ -236,8 +236,8 @@ export function validateSettings(s) {
     if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.hash || u.username || u.password)
       throw Error("hubPagesOrigin: HTTPS origin без пути");
   }
-  if (s.analyticsId && !/^G-[A-Z0-9]+$/.test(s.analyticsId))
-    throw Error("analyticsId: ожидается GA4 G-…");
+  if (s.analyticsId)
+    throw Error("analyticsId: Google Analytics задаётся в аналитике клиента (clients/<id>/profile.json, поле analytics)");
   if (s.posthogKey && !/^phc_[A-Za-z0-9]+$/.test(s.posthogKey))
     throw Error("posthogKey: ожидается PostHog Project API Key phc_…");
   // Any other host, including eu.posthog.com, accepts nothing or loses events silently.

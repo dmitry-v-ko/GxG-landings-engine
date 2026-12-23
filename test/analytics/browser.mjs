@@ -14,7 +14,9 @@ export function openPage(files, { query = '', store = new Map(), writable = true
       addEventListener: (type, fn) => { handlers[type] = fn; },
       fire: type => handlers[type]?.({ preventDefault() {} }),
       focus() {}, reportValidity: () => true,
+      style: {},
       append(child) { this.children.push(child); },
+      insertBefore(child, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, child); },
       querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; },
       querySelectorAll(selector) { return this.children.flatMap(child => [child, ...child.querySelectorAll('*')]).filter(child => matches(child, selector)); },
     };

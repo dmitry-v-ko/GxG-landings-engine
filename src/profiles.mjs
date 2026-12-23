@@ -2,6 +2,7 @@ import { readFile, readdir, lstat } from "node:fs/promises";
 import { join, resolve, extname } from "node:path";
 import { hash as sha256 } from "./engine.mjs";
 import { validateLeadDelivery, assertSeparateLoopsKeys } from "./loops.mjs";
+import { validateClientAnalytics } from "./client-analytics.mjs";
 
 export function profilesDirectory(root, env = process.env) {
   return resolve(root, env.CLIENT_PROFILES_DIR || "clients");
@@ -16,6 +17,7 @@ export async function loadProfile(root, env = process.env, id = env.LOCAL_LEAD_C
   if (profile?.id !== id || !/^[a-z0-9]+(?:-[a-z0-9]+)*-[1-9][0-9]*$/.test(profile?.defaultLandingStyle))
     throw Error(`Invalid profile.json: ${id} requires its id and a numbered defaultLandingStyle`);
   validateLeadDelivery(profile.leadDelivery, id);
+  validateClientAnalytics(profile.analytics, `${id}/profile.json analytics`);
   const style = join(directory, "landings/styles", profile.defaultLandingStyle);
   return {
     directory,

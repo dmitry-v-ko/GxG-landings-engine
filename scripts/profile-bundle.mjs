@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DirectoryProfileSource } from '../src/adapters/profile/directory-profile-source.mjs';
+import { bundleAnalytics } from '../src/client-analytics.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -20,7 +21,10 @@ export async function buildProfileBundle(clientId, outRoot) {
   const spec = JSON.parse(await readFile(join(source, 'profile-bundle.json'), 'utf8'));
   const { version } = spec.profile;
   if (spec.profile.client_id !== clientId || !Number.isSafeInteger(version) || version < 1) throw new Error('profile client_id and version are required');
-  const files = new Map([['profile.json', Buffer.from(JSON.stringify(spec.profile, null, 2) + '\n')]]);
+  // Third-party analytics ids have one home, clients/<id>/profile.json analytics; the bundle carries a copy.
+  const ids = bundleAnalytics(JSON.parse(await readFile(join(source, 'profile.json'), 'utf8')).analytics);
+  const profile = Object.keys(ids).length ? { ...spec.profile, analytics: { ...spec.profile.analytics, ...ids } } : spec.profile;
+  const files = new Map([['profile.json', Buffer.from(JSON.stringify(profile, null, 2) + '\n')]]);
   for (const [target, from] of Object.entries(spec.files)) files.set(target, await readFile(join(source, from)));
   const sums = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, bytes]) => `${sha256(bytes)}  ${path}\n`).join('');
   files.set('CHECKSUMS.sha256', Buffer.from(sums));

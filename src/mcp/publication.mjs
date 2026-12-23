@@ -4,6 +4,8 @@ import { canonicalHash } from '../core/canonical.mjs';
 import { reserveLanding, approvedLanding, landingScope } from '../app/landing-identity.mjs';
 import { waitlistFiles } from '../waitlist.mjs';
 
+const pick = (object = {}, keys) => Object.fromEntries(keys.filter(k => object[k] !== undefined).map(k => [k, object[k]]));
+
 export async function catalogueMetadata(catalogue) {
   const { version, layouts, blocks } = await catalogue.list();
   if (typeof version !== 'string' || !Array.isArray(layouts) || !Array.isArray(blocks)) throw new CoreError('internal_error', 'Invalid catalogue port response');
@@ -104,6 +106,8 @@ export async function execute(body, claims, access, ports) {
     // so the links keep them for Loops while analytics reports them as "other" unless listed.
     utm_known: settings.utmKnown,
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
+    // The client's third-party ids (Meta Pixel, GA, GTM) come from its pinned profile, never from the request.
+    ...pick(snapshot.profile.analytics, ['meta_pixel_id', 'ga_measurement_id', 'gtm_container_id', 'cookieyes_site_key']),
     ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };
   // The page form posts to /api/subscribe on its own origin, so every publication carries the client's handler.

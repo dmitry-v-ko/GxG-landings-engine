@@ -834,3 +834,4 @@ body.expanded #preview-stage {
     transition: none !important;
   }
 }
+.client-analytics { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid currentColor; border-radius: 8px; }
