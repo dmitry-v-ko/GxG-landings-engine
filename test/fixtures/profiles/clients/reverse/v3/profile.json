@@ -176,6 +176,7 @@
   ],
   "analytics": {
     "posthog_region": "eu",
-    "meta_pixel_id": "2358199994938969"
+    "meta_pixel_id": "2358199994938969",
+    "consent_banner": "cookieconsent"
   }
 }

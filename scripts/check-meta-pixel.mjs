@@ -1,8 +1,7 @@
 // Checks the Meta Pixel consent rules on published landing pages with synthetic visits:
 //   node scripts/check-meta-pixel.mjs <pixel id> <page url>...
-// Only the page itself and the CookieYes banner files are loaded from the network. Meta, PostHog, Google and the
-// CookieYes consent log are simulated inside the browser, so no event, consent record or pageview of these visits
-// reaches them. The real fbevents.js and the pixel's signals config are fetched once and served from memory, so
+// Only the page itself is loaded from the network (its consent bar is bundled). Meta, PostHog and Google are
+// simulated inside the browser, so no event of these visits reaches them. The real fbevents.js and the pixel's signals config are fetched once and served from memory, so
 // Meta's own script behaviour is measured. Runs each page on a desktop and a phone viewport; exits 1 on a failure.
 import { chromium } from 'playwright';
 import { checkMetaPixel } from '../test/e2e/meta-pixel.mjs';
@@ -26,12 +25,10 @@ const signalsConfig = address => {
   return configs.get(key);
 };
 const simulated = {
-  'log.cookieyes.com': { status: 200, contentType: 'application/json', body: '{}' },
-  'directory.cookieyes.com': { status: 200, contentType: 'application/json', body: JSON.stringify({ ip: '192.0.2.1', country: 'DE', region_code: 'BE', in_eu: true, continent: 'EU' }) },
   'eu.i.posthog.com': { status: 200, contentType: 'application/json', body: '{}' },
   'us.i.posthog.com': { status: 200, contentType: 'application/json', body: '{}' },
 };
-const passthrough = new Set([...urls.map(u => new URL(u).hostname), 'cdn-cookieyes.com']);
+const passthrough = new Set(urls.map(u => new URL(u).hostname));
 async function route(request) {
   const { hostname } = new URL(request.url());
   if (simulated[hostname]) return simulated[hostname];
@@ -42,19 +39,13 @@ async function route(request) {
 
 const expected = { beforeConsent: 0, afterRefusal: 0, promptAfterRefusal: false, statisticsOnly: 0, firstView: 1, afterSecondYes: 1, secondView: 2, afterWithdrawal: 0, afterWithdrawalReload: 2, otherEvents: [], noscript: 0 };
 const browser = await chromium.launch();
-// Meta's script drops events from automated browsers; present an ordinary one so its real behaviour is measured.
-const wrapped = { newContext: async options => {
-  const context = await browser.newContext(options);
-  await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
-  return context;
-} };
 const devices = {
   desktop: { viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' },
 };
 let failed = false;
 for (const url of urls) for (const [device, contextOptions] of Object.entries(devices)) {
-  const result = await checkMetaPixel(wrapped, url, { route, fbevents, signalsConfig, pixelId, settle: 3000, consent: 'cookieyes', contextOptions });
+  const result = await checkMetaPixel(browser, url, { route, fbevents, signalsConfig, pixelId, settle: 3000, consent: 'banner', contextOptions });
   const wrong = Object.entries(expected).filter(([key, value]) => JSON.stringify(result[key]) !== JSON.stringify(value)).map(([key]) => key);
   if (!result.promptShown) wrong.unshift('promptShown');
   if (result.ownPromptShown) wrong.unshift('ownPromptShown');

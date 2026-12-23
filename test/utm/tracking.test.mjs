@@ -30,7 +30,8 @@ test('[A6.3][AC-3][A6.4] signed MCP builds usable A/B UTM links and authoritativ
     const content = key === 'a' ? 'v-a' : 'v-b';
     assert.ok(html.includes(`data-utm-content="${content}"`));
     const files = Object.fromEntries(s.deployedFiles);
-    files['index.html'] = Buffer.from(html);
+    // The reverse profile shows the consent bar; this check drives the page's own prompt, so it drops that attribute.
+    files['index.html'] = Buffer.from(html.replace(' data-consent-banner="cookieconsent"', ''));
     const page = openPage(files, { query: new URL(url).search + '&client_id=attacker&landing_id=attacker&variant=attacker' });
     assert.deepEqual(page.events(), []);
     page.choose('yes');

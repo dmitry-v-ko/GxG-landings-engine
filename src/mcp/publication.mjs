@@ -107,7 +107,7 @@ export async function execute(body, claims, access, ports) {
     utm_known: settings.utmKnown,
     ab: body.args.analytics.ab, theme: snapshot.profile.client_id, environment: 'production',
     // The client's third-party ids (Meta Pixel, GA, GTM) come from its pinned profile, never from the request.
-    ...pick(snapshot.profile.analytics, ['meta_pixel_id', 'ga_measurement_id', 'gtm_container_id', 'cookieyes_site_key']),
+    ...pick(snapshot.profile.analytics, ['meta_pixel_id', 'ga_measurement_id', 'gtm_container_id', 'consent_banner']),
     ...(record ? { landing_id: body.args.landing_id, utm_campaign: body.args.utm_campaign, variant_content: body.args.variant_content } : {}),
   };
   // The page form posts to /api/subscribe on its own origin, so every publication carries the client's handler.

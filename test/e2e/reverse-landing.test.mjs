@@ -53,7 +53,10 @@ test('the full ReVerse catalogue landing is published end to end by an agent', a
   try { browser = await chromium.launch(); } catch { return t.skip('no Chromium binary for this playwright version'); }
   t.after(() => browser.close());
   for (const width of [390, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    // The consent bar hides itself from automated browsers; present an ordinary one.
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    const page = await context.newPage();
     const external = [], broken = [];
     await page.route('**/*', async route => {
       let mapped;
@@ -73,13 +76,14 @@ test('the full ReVerse catalogue landing is published end to end by an agent', a
     assert.deepEqual(broken, [], `failed requests at ${width}`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, `horizontal overflow ${overflow}px at ${width}`);
-    const consent = await page.$eval('.analytics-consent', box => ({ position: getComputedStyle(box).position, hidden: box.hidden }));
-    assert.deepEqual(consent, { position: 'fixed', hidden: false }, 'the consent prompt is a styled overlay');
+    const consent = await page.$eval('#cc-main .cm', bar => ({ position: getComputedStyle(bar).position, bottom: innerHeight - bar.getBoundingClientRect().bottom < 40 }));
+    assert.deepEqual(consent, { position: 'fixed', bottom: true }, 'the consent prompt is the bottom bar');
+    assert.equal(await page.$eval('.analytics-consent', box => box.hidden), true, 'one prompt only');
     if (process.env.REVERSE_SCREENSHOT_DIR) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: `${process.env.REVERSE_SCREENSHOT_DIR}/reverse-${width}-top.png` });
       await page.screenshot({ path: `${process.env.REVERSE_SCREENSHOT_DIR}/reverse-${width}.png`, fullPage: true });
     }
-    await page.close();
+    await context.close();
   }
 });

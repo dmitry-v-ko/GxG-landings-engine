@@ -11,6 +11,7 @@ import {
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { trackerScript } from "./tracker.mjs";
 import { validateClientAnalytics, analyticsAttributes } from "./client-analytics.mjs";
 import { waitlistFiles, UTM_VALUE } from "./waitlist.mjs";
 export async function readProject(root, env = process.env) {
@@ -110,7 +111,7 @@ export async function build({
   }
   await Promise.all([
     cp(profile.styles, join(directory, "public/landing.css")),
-    cp(join(root, "public/landing.js"), join(directory, "public/landing.js")),
+    writeFile(join(directory, "public/landing.js"), trackerScript()),
   ]);
   for (let i = 0; i < selected.length; i++) {
     await mkdir(join(directory, "public/v", selected[i].code));

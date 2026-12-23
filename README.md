@@ -33,7 +33,7 @@ npm start
 - `clients/reverse/landings/styles/design-c-1/template.html` — общий шаблон. Можно загрузить другой HTML во вкладке «Шаблон», соблюдая контракт ниже.
 - `clients/reverse/landings/assets/` — локальные иллюстрации и видео. Можно указывать собственные HTTPS URL.
 - `data/settings.json` — домен, хост PostHog и метка дизайна. Секретов и ID Vercel здесь нет: ID задаются в `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID`.
-- `clients/<id>/profile.json`, поле `analytics` — аналитика клиента (Meta Pixel, GA4, GTM, CookieYes), см. «Аналитика клиента» ниже.
+- `clients/<id>/profile.json`, поле `analytics` — аналитика клиента (Meta Pixel, GA4, GTM, плашка согласия), см. «Аналитика клиента» ниже.
 
 | Поле | Назначение |
 | --- | --- |
@@ -124,7 +124,7 @@ UTM-метки для рекламы в Meta (что вставлять в Ads M
 
 GA4 ID вида `G-…` задаётся в аналитике клиента (`gaMeasurementId`, см. ниже). События `landing_view`, `cta_click`, `lead_submitted` передаются только после согласия на аналитику, с version/campaign/source, без email. Адрес страницы для GA очищается от query string; автоматический page_view выключен. Пользовательские UTM сохраняются отдельно в заявке. Без GA4 сервис не подключён, события доступны локально как `reverse:analytics`. Получение событий внешним сервисом не подтверждено.
 
-### Аналитика клиента: Meta Pixel, GA4, GTM, CookieYes
+### Аналитика клиента: Meta Pixel, GA4, GTM, плашка согласия
 
 Одно место на клиента: поле `analytics` в `clients/<id>/profile.json`. В студии — «Настройки проекта» → «Аналитика клиента». Принимаются только проверенные идентификаторы, без кода:
 
@@ -133,12 +133,12 @@ GA4 ID вида `G-…` задаётся в аналитике клиента (`
 | `metaPixelId` | 15–16 цифр | после согласия на рекламу |
 | `gaMeasurementId` | `G-…` | после согласия на статистику |
 | `gtmContainerId` | `GTM-…` | после согласия на рекламу |
-| `cookieYesSiteKey` | 24–32 hex из кода установки CookieYes | сразу: это сама плашка согласия |
+| `consentBanner` | `cookieconsent` или пусто | сразу: это сама плашка согласия |
 
-- Версии студии (`/v/…`) получают идентификаторы при сборке. Новые страницы движка (`/h/…`) — из профиля клиента: `scripts/profile-bundle.mjs` копирует поле в `profile.analytics` бандла (`meta_pixel_id`, `ga_measurement_id`, `gtm_container_id`, `cookieyes_site_key`). После изменения поднимите `profile.version` в `profile-bundle.json`, выпустите бандл и положите его движку. Опубликованные страницы движка неизменяемы: им нужен перевыпуск оператором.
-- Без `cookieYesSiteKey` согласие спрашивает окно страницы: галочка «рекламные метки» не отмечена по умолчанию, отказ отказывает во всём. С ключом окно страницы не показывается, единственный запрос — плашка CookieYes: категория Advertisement включает рекламу, Analytics — статистику; кнопка в подвале открывает настройки CookieYes для смены решения и отзыва.
+- Версии студии (`/v/…`) получают идентификаторы при сборке. Новые страницы движка (`/h/…`) — из профиля клиента: `scripts/profile-bundle.mjs` копирует поле в `profile.analytics` бандла (`meta_pixel_id`, `ga_measurement_id`, `gtm_container_id`, `consent_banner`). После изменения поднимите `profile.version` в `profile-bundle.json`, выпустите бандл и положите его движку. Опубликованные страницы движка неизменяемы: им нужен перевыпуск оператором.
+- Без `consentBanner` согласие спрашивает окно страницы: галочка «рекламные метки» не отмечена по умолчанию, отказ отказывает во всём. С `consentBanner: "cookieconsent"` окно страницы не показывается, единственный запрос — нижняя плашка [CookieConsent 3](https://github.com/orestbida/cookieconsent) (MIT, файлы в `vendor/cookieconsent/`, входит в общий скрипт страницы, без внешних сервисов) в цветах и шрифте страницы: «Accept all» и «Reject all» равнозначны, категория Marketing включает Meta Pixel и GTM, Analytics — PostHog и GA; «Cookie settings» в подвале открывает настройки для смены решения и отзыва, отзыв маркетинга удаляет cookie `_fbp`/`_fbc`.
 - Meta Pixel: `fbevents.js` загружается только после согласия, `autoConfig` выключен, смена якоря в адресе не считается просмотром, ровно один `PageView` за просмотр, без `noscript`. Отзыв вызывает `fbq('consent','revoke')`, дальше ничего не уходит. Локальные сборки, предпросмотр и localhost ничего не загружают.
-- Проверка опубликованных страниц на синтетических визитах (Meta, PostHog и журнал CookieYes подменены в браузере): `node scripts/check-meta-pixel.mjs <pixel id> <url>...`.
+- Проверка опубликованных страниц на синтетических визитах (Meta, PostHog и Google подменены в браузере): `node scripts/check-meta-pixel.mjs <pixel id> <url>...`.
 
 ### PostHog
 

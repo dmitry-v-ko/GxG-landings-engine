@@ -1,7 +1,7 @@
 // Operator re-render of a client's live engine pages after a tracking change. Live pages are immutable for the
 // engine, so a change of public/landing.js or of the client's analytics ids reaches them only through this step:
 // every h/<landing>/<variant>/index.html gets the current content-addressed tracking script and the client's
-// third-party ids (Meta Pixel, GA, GTM, CookieYes) from the given profile; nothing else in the pages changes.
+// third-party ids (Meta Pixel, GA, GTM, consent banner) from the given profile; nothing else in the pages changes.
 // Runs inside the engine container, under the publisher's client lock, as one recorded attempt:
 //   node scripts/operator-refresh-tracking.mjs <engine config> <client id> <profile.json> <intent id> [--dry-run]
 // The client's Vercel token is read from the env name its config gives; the script never prints it.
