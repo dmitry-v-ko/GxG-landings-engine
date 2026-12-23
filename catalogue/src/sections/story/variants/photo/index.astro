@@ -1,0 +1,11 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Media from '../../../../primitives/Media.astro';
+const { content, media } = Astro.props;
+---
+<Section id="story">
+  <div class="copy"><Title eyebrow={content.eyebrow} text={content.title} level="2" /></div>
+  {media && <div class="photo-scene story-photo"><Media media={media} />{content.media.caption && <p class="photo-caption">{content.media.caption}</p>}</div>}
+  <div class="photo-story story-columns">{content.columns.map(column => <div>{column.paragraphs.map(paragraph => <p data-tone={paragraph.tone}>{paragraph.text}</p>)}</div>)}</div>
+</Section>

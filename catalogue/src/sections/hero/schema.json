@@ -69,6 +69,11 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 100
+    },
+    "accent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
     }
   }
 }

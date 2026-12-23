@@ -1,0 +1,17 @@
+---
+import Section from '../../../../primitives/Section.astro';
+import Title from '../../../../primitives/Title.astro';
+import Device from '../../../../primitives/Device.astro';
+const { content, options, media } = Astro.props;
+---
+<Section id={options.anchor}>
+  <div class="split points-split">
+    <div class="copy">
+      <Title eyebrow={content.eyebrow} text={content.title} level="2" />
+      {content.description && <p>{content.description}</p>}
+      <ul class="point-list">{content.items.map(item => <li><div><strong>{item.title}</strong>{item.detail && <p>{item.detail}</p>}</div></li>)}</ul>
+      {content.accent && <p class="accent">{content.accent}</p>}
+    </div>
+    {media && <div class="visual security-device"><Device media={media} />{content.media.caption && <p class="media-caption">{content.media.caption}</p>}</div>}
+  </div>
+</Section>

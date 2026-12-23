@@ -1,0 +1,39 @@
+{
+  "id": "screen",
+  "type": "points",
+  "description": "Numbered points with titles and details beside a product screen, with an optional accent line and a closed anchor",
+  "media_kinds": [
+    "screen"
+  ],
+  "shown_fields": [
+    "title",
+    "eyebrow",
+    "description",
+    "accent",
+    "items",
+    "media"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+      "anchor": {
+        "enum": [
+          "control",
+          "security"
+        ]
+      }
+    }
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/makperova/reverse-landing/blob/524a2e0478205b0e209529777106109db1ef36ea/public/index.html",
+    "date": "2026-12-23",
+    "author": "re:verse (makperova/reverse-landing)",
+    "licence_status": "rebuilt",
+    "licence": "ReVerse's own brand site, named by the owner on 2026-12-23 as the source of styles and elements; composition rebuilt from catalogue primitives, no upstream code, copy or CSS copied",
+    "strength": "Numbered points with titles and details beside a product screen, with an optional accent line and a closed anchor",
+    "breakdown": "The original site's Control and Privacy section maps to points/screen; composition uses catalogue primitives and token roles with static native HTML."
+  }
+}

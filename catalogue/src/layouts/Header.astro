@@ -2,11 +2,12 @@
 const { logo, sections, locale } = Astro.props;
 const ru = locale === 'ru';
 const action = sections[0].content.buttons?.[0]?.label ?? sections.at(-1).content.button;
-const links = [{ type: 'how', label: ru ? 'Как работает' : 'How it works' }, { type: 'control', label: ru ? 'Ваш контроль' : 'Your control' }, { type: 'faq', label: ru ? 'Вопросы' : 'FAQ' }];
+const ids = new Set(sections.map(section => section.options?.anchor === 'security' ? 'security' : section.type));
+const links = [{ type: 'how', label: ru ? 'Как работает' : 'How it works' }, { type: 'control', label: ru ? 'Ваш контроль' : 'Your control' }, { type: 'story', label: ru ? 'О нас' : 'Our Story' }, { type: 'security', label: ru ? 'Безопасность' : 'Security' }, { type: 'faq', label: ru ? 'Вопросы' : 'FAQ' }];
 ---
 <a class="skip-link" href="#hero">{ru ? 'К содержанию' : 'Skip to content'}</a>
 <header class="site-header">
   {logo && <a href="#hero"><img class="logo" src={logo.src} alt={logo.alt} width="113" height="20" /></a>}
-  <nav aria-label={ru ? 'Основная навигация' : 'Main navigation'}>{links.filter(link => sections.some(section => section.type === link.type)).map(link => <a href={`#${link.type}`}>{link.label}</a>)}</nav>
+  <nav aria-label={ru ? 'Основная навигация' : 'Main navigation'}>{links.filter(link => ids.has(link.type)).map(link => <a href={`#${link.type}`}>{link.label}</a>)}</nav>
   <a class="cta" href="#lead" data-cta="lead">{action}<span aria-hidden="true"> →</span></a>
 </header>
