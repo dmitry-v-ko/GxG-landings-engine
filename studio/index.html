@@ -214,14 +214,6 @@
             production.</small
           ></label
         ><label
-          >Google Analytics 4<input
-            name="analyticsId"
-            placeholder="G-…"
-          /><small
-            >Необязательно. Подключается только после согласия
-            посетителя.</small
-          ></label
-        ><label
           >PostHog Project API Key<input
             name="posthogKey"
             placeholder="phc_…"
@@ -239,6 +231,14 @@
             >Метка в событиях для всей сборки: base, a, b…</small
           ></label
         >
+        <fieldset class="client-analytics">
+          <legend>Аналитика клиента</legend>
+          <small>Только идентификаторы, без кода. Действует на все версии клиента и на новые страницы движка. Скрипты загружаются только после согласия посетителя.</small>
+          <label>Meta Pixel<input name="client.metaPixelId" placeholder="15–16 цифр" inputmode="numeric" /><small>Нужно согласие на рекламу.</small></label>
+          <label>Google Analytics 4<input name="client.gaMeasurementId" placeholder="G-…" /><small>Нужно согласие на статистику.</small></label>
+          <label>Google Tag Manager<input name="client.gtmContainerId" placeholder="GTM-…" /><small>Нужно согласие на рекламу.</small></label>
+          <label>CookieYes<input name="client.cookieYesSiteKey" placeholder="ключ сайта из кода установки" /><small>Плашка CookieYes заменяет своё окно согласия; реклама — категория Advertisement, статистика — Analytics.</small></label>
+        </fieldset>
         <label class="check-label"><input name="demoMode" type="checkbox" checked>Демонстрационный режим — не принимать заявки (посещения измеряются)</label>
         <p class="config-note" id="token-status"></p>
         <p class="config-note">

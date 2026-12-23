@@ -1,7 +1,9 @@
 {
   "id": "reverse",
   "displayName": "re:verse",
-  "locales": ["ru"],
+  "locales": [
+    "ru"
+  ],
   "baseUrl": "",
   "deployTarget": "reverse-landing",
   "analyticsProject": "reverse-landing",
@@ -16,5 +18,8 @@
     "mailingListId": "",
     "userGroup": "reverse-waitlist",
     "consentTextVersion": ""
+  },
+  "analytics": {
+    "metaPixelId": "2358199994938969"
   }
 }

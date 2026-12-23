@@ -21,6 +21,7 @@ import {
   BLOCKS,
 } from "./engine.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { validateClientAnalytics } from "./client-analytics.mjs";
 import { build, readProject } from "./build.mjs";
 import { assertTracking } from "./analytics.mjs";
 import { deploy, vercelIds } from "./deploy.mjs";
@@ -227,7 +228,7 @@ export async function startServer({
         if (url.pathname === "/api/settings") {
           busy = true;
           try {
-            const allowed = ["baseUrl", "analyticsId", "posthogKey", "posthogHost", "designVariant", "demoMode", "analyticsUtmValues"];
+            const allowed = ["baseUrl", "hubPagesOrigin", "posthogKey", "posthogHost", "designVariant", "demoMode", "analyticsUtmValues"];
             if (Object.keys(body.settings).some((k) => !allowed.includes(k)))
               throw Error("Неизвестная настройка");
             validateSettings(body.settings);
@@ -237,6 +238,23 @@ export async function startServer({
               body.revision,
             );
             return send(res, 200, { revision });
+          } finally {
+            busy = false;
+          }
+        }
+        if (url.pathname === "/api/client-analytics") {
+          busy = true;
+          try {
+            const { profile, directory } = await loadProfile(root, env);
+            const analytics = validateClientAnalytics(body.analytics);
+            const next = { ...profile, analytics };
+            if (!Object.keys(analytics).length) delete next.analytics;
+            const revision = await save(
+              join(directory, "profile.json"),
+              JSON.stringify(next, null, 2) + "\n",
+              body.revision,
+            );
+            return send(res, 200, { revision, analytics });
           } finally {
             busy = false;
           }

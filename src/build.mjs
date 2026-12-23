@@ -11,6 +11,7 @@ import {
 } from "./engine.mjs";
 import { assertTracking, resolvePosthogKey } from "./analytics.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { validateClientAnalytics, analyticsAttributes } from "./client-analytics.mjs";
 import { waitlistFiles, UTM_VALUE } from "./waitlist.mjs";
 export async function readProject(root, env = process.env) {
   const profile = await loadProfile(root, env);
@@ -21,6 +22,9 @@ export async function readProject(root, env = process.env) {
   );
   const settings = validateSettings(JSON.parse(settingsText));
   return {
+    // Third-party analytics ids come from the client's profile, never from the shared settings.
+    clientAnalytics: validateClientAnalytics(profile.profile.analytics),
+    profileRevision: hash(await readFile(join(profile.directory, "profile.json"), "utf8")),
     rows: parseCSV(csv),
     csv,
     template,
@@ -39,13 +43,14 @@ export async function build({
 }) {
   if (!["local", "staging", "production"].includes(target))
     throw Error("Неизвестное окружение " + target);
-  const { rows, template, settings, csv } = await readProject(root, env);
+  const { rows, template, settings, csv, clientAnalytics } = await readProject(root, env);
   const profile = await loadProfile(root, env);
   const selected = selectRows(rows, codes);
   const tracked = validateSettings({
     ...settings,
     posthogKey: await resolvePosthogKey({ settings, target, env }),
   });
+  tracked.clientAnalytics = clientAnalytics;
   const id =
     new Date().toISOString().replace(/[:.]/g, "-") +
     "-" +
@@ -66,7 +71,8 @@ export async function build({
   // Analytics repeats utm_source and utm_medium only from the settings list; utm_campaign also from the
   // versions' campaigns.
   const utmList = (values) => [...new Set(values)].filter((v) => UTM_VALUE.test(v ?? "")).join(" ");
-  const utmAttributes = `data-utm-known="${escapeHTML(utmList(settings.analyticsUtmValues ?? []))}" data-utm-campaigns="${escapeHTML(utmList(rows.map((r) => r.utm_campaign)))}"`;
+  const vendorAttributes = analyticsAttributes(clientAnalytics);
+  const utmAttributes = `${vendorAttributes ? vendorAttributes + " " : ""}data-utm-known="${escapeHTML(utmList(settings.analyticsUtmValues ?? []))}" data-utm-campaigns="${escapeHTML(utmList(rows.map((r) => r.utm_campaign)))}"`;
   for (let i = 0; i < rendered.length; i++)
     rendered[i] = rendered[i].replace(/<body\b/, `<body ${utmAttributes}`);
   const warnings = assertTracking(

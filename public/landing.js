@@ -10,6 +10,9 @@
         failed: "Не удалось отправить заявку. Попробуйте ещё раз.",
         play: "Включить видео",
         pause: "Пауза видео",
+        ga: " Также используем Google Analytics.",
+        cookieSettings: "Настройки cookie",
+        marketing: "Также разрешить рекламные метки ({tools}), чтобы оценивать рекламу.",
       }
     : {
         demo: "Demo: sign-ups are not switched on yet. Your email was not sent anywhere.",
@@ -20,6 +23,9 @@
         failed: "Could not send your sign-up. Please try again.",
         play: "Play video",
         pause: "Pause video",
+        ga: " We also use Google Analytics.",
+        cookieSettings: "Cookie settings",
+        marketing: "Also allow advertising tags ({tools}) to measure ads.",
       };
   const body = document.body,
     version = body.dataset.version,
@@ -68,7 +74,7 @@
   // Meta ad id from the ad's URL parameters (ad_id={{ad.id}}): 16-20 digits, longer than any phone number
   // (E.164 has at most 15), so free text and phone numbers never pass.
   if (/^\d{16,20}$/.test(params.get("ad_id") || "")) safeUtm.ad_id = params.get("ad_id");
-  const analyticsId = catalogue ? "" : body.dataset.analytics;
+  const analyticsId = body.dataset.analytics;
   const phKey = body.dataset.posthogKey,
     phHost = body.dataset.posthogHost;
   const phValid =
@@ -77,6 +83,16 @@
     ["staging", "production"].includes(environment) &&
     !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const gaValid = /^G-[A-Z0-9]+$/.test(analyticsId || "");
+  // Advertising tags (client analytics settings: Meta Pixel, Google Tag Manager) load only after marketing consent,
+  // a separate choice from statistics. Only the vendors' own scripts by verified id; no noscript fallback.
+  const pixelId = /^[1-9][0-9]{14,15}$/.test(body.dataset.metaPixel || "") ? body.dataset.metaPixel : "",
+    gtmId = /^GTM-[A-Z0-9]{4,10}$/.test(body.dataset.gtm || "") ? body.dataset.gtm : "";
+  const live = ["staging", "production"].includes(environment) && !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const marketingValid = Boolean(pixelId || gtmId) && live;
+  // A client with a CookieYes site key uses the CookieYes banner as its only consent prompt: statistics follow its
+  // "analytics" category, advertising tags its "advertisement" category; the page's own prompt is never shown.
+  const ckyKey = /^[a-f0-9]{24,32}$/.test(body.dataset.cookieyes || "") ? body.dataset.cookieyes : "";
+  const cmp = Boolean(ckyKey) && live && !preview;
   const consentBox = document.querySelector(".analytics-consent"),
     consentSettings = document.querySelector("[data-analytics-settings]");
   let referrerHost = "direct";
@@ -85,7 +101,11 @@
   } catch {}
   let analytics = false,
     posthog = false,
-    viewSent = false;
+    viewSent = false,
+    marketing = false,
+    pixelReady = false,
+    pixelViewSent = false,
+    gtmLoaded = false;
   // The saved answer is shared by all tabs. Without storage a refusal could not reach them,
   // so storage that cannot be read or written counts as a refusal.
   const storageCheck = "reverse-storage-check";
@@ -99,6 +119,70 @@
     } catch {
       return "no";
     }
+  };
+  const savedMarketing = () => {
+    try {
+      if (localStorage.getItem("reverse-marketing") === "yes") {
+        localStorage.setItem(storageCheck, "1");
+        localStorage.removeItem(storageCheck);
+      }
+      return localStorage.getItem("reverse-marketing");
+    } catch {
+      return "no";
+    }
+  };
+  const script = (src, id) => {
+    const s = document.createElement("script");
+    s.async = true;
+    s.src = src;
+    if (id) s.id = id;
+    document.head.append(s);
+  };
+  // One PageView per page view: a later re-consent on the same page grants again but never repeats it.
+  const enableMarketing = () => {
+    if (marketing || preview || !marketingValid || savedMarketing() !== "yes") return;
+    marketing = true;
+    if (pixelId) {
+      if (!window.fbq) {
+        const f = (window.fbq = function () {
+          f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments);
+        });
+        window._fbq = f;
+        f.push = f;
+        f.loaded = true;
+        f.version = "2.0";
+        f.queue = [];
+        // In-page links change the address hash; Meta's script would count each change as another PageView.
+        f.disablePushState = true;
+        script("https://connect.facebook.net/en_US/fbevents.js");
+      }
+      window.fbq("consent", "grant");
+      if (!pixelReady) {
+        // No automatic button and page-data events: Meta gets the PageView only.
+        window.fbq("set", "autoConfig", false, pixelId);
+        window.fbq("init", pixelId);
+        pixelReady = true;
+      }
+      if (!pixelViewSent) {
+        window.fbq("track", "PageView");
+        pixelViewSent = true;
+      }
+    }
+    if (gtmId) {
+      window.dataLayer = window.dataLayer || [];
+      if (gtmLoaded) window.dataLayer.push(["consent", "update", { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" }]);
+      else {
+        window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+        script("https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(gtmId));
+        gtmLoaded = true;
+      }
+    }
+  };
+  const disableMarketing = () => {
+    if (!marketing) return;
+    marketing = false;
+    if (pixelReady) window.fbq("consent", "revoke");
+    if (gtmLoaded) window.dataLayer.push(["consent", "update", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }]);
   };
   // Never cached: another tab may have deleted the ID.
   const phId = () => {
@@ -201,6 +285,7 @@
   };
   const stopIfWithdrawn = () => {
     if (savedConsent() !== "yes") disableAll();
+    if (savedMarketing() !== "yes") disableMarketing();
   };
   // Google Analytics also sends on its own, so react at once; pageshow covers a page
   // restored from the back/forward cache, which gets no storage events.
@@ -209,18 +294,66 @@
     if (e.key !== storageCheck) stopIfWithdrawn();
   });
   window.addEventListener("pageshow", stopIfWithdrawn);
-  if ((gaValid || phValid) && !preview) {
+  let marketingBox;
+  if (marketingValid && !preview && consentBox && !cmp) {
+    const tools = [pixelId && "Meta Pixel", gtmId && "Google Tag Manager"].filter(Boolean).join(", ");
+    const label = document.createElement("label");
+    label.className = "marketing-consent";
+    label.style.cssText = "flex:1 1 100%;display:flex;gap:.5em;align-items:flex-start;margin:.5em 0;cursor:pointer";
+    marketingBox = document.createElement("input");
+    marketingBox.type = "checkbox";
+    marketingBox.dataset.marketingChoice = "";
+    const caption = document.createElement("span");
+    caption.textContent = text.marketing.replace("{tools}", tools);
+    label.append(marketingBox);
+    label.append(caption);
+    consentBox.insertBefore(label, consentBox.querySelector("[data-analytics-choice]"));
+  }
+  // CookieYes answers in its own storage; mirror it into the page's keys so tabs and checks share one answer.
+  const syncCookieYes = () => {
+    let consent;
+    try {
+      consent = window.getCkyConsent?.();
+    } catch {}
+    if (!consent?.categories) return;
+    const statistics = consent.categories.analytics === true ? "yes" : "no",
+      advertising = consent.categories.advertisement === true ? "yes" : "no";
+    try {
+      localStorage.setItem("reverse-analytics", statistics);
+      localStorage.setItem("reverse-marketing", advertising);
+    } catch {}
+    if (statistics === "yes") enableAll();
+    else disableAll();
+    if (advertising === "yes") enableMarketing();
+    else disableMarketing();
+  };
+  if (cmp) {
+    consentSettings.textContent = text.cookieSettings;
+    consentSettings.hidden = false;
+    // CookieYes opens its preferences for any click on .cky-banner-element: settings and withdrawal from the footer.
+    consentSettings.classList.add("cky-banner-element");
+    document.addEventListener("cookieyes_banner_load", syncCookieYes);
+    document.addEventListener("cookieyes_consent_update", syncCookieYes);
+    script("https://cdn-cookieyes.com/client_data/" + ckyKey + "/script.js", "cookieyes");
+  } else if ((gaValid || phValid || marketingValid) && !preview) {
     // data-consent-prompt="off" (engine client config consentPrompt: false): the consent question is not
     // shown, so nobody consents and tracking stays off unless this browser said yes before.
     const prompt = body.dataset.consentPrompt !== "off";
     consentSettings.hidden = !prompt;
     const gaNotice = consentBox.querySelector("[data-consent-ga]");
     if (gaNotice) gaNotice.hidden = !gaValid;
-    const consent = savedConsent();
+    else if (gaValid) consentBox.querySelector("p")?.append(text.ga);
+    const consent = savedConsent(),
+      marketingConsent = savedMarketing();
     if (consent === "yes") enableAll();
-    else if (consent !== "no" && prompt) consentBox.hidden = false;
+    if (marketingConsent === "yes") enableMarketing();
+    // Asked again when advertising tags were added after an earlier yes to statistics.
+    if (prompt && (!["yes", "no"].includes(consent) || (marketingBox && consent === "yes" && !["yes", "no"].includes(marketingConsent))))
+      consentBox.hidden = false;
   }
   consentSettings?.addEventListener("click", () => {
+    if (cmp) return;
+    if (marketingBox) marketingBox.checked = savedMarketing() === "yes";
     consentBox.hidden = false;
     consentBox.querySelector("button").focus();
   });
@@ -232,9 +365,17 @@
           localStorage.removeItem("reverse-analytics");
         localStorage.setItem("reverse-analytics", b.dataset.analyticsChoice);
       } catch {}
+      // Marketing is yes only with statistics allowed and the box ticked; a refusal refuses both.
+      const marketingChoice = b.dataset.analyticsChoice === "yes" && marketingBox?.checked ? "yes" : "no";
+      try {
+        if (marketingChoice === "no") localStorage.removeItem("reverse-marketing");
+        if (marketingBox) localStorage.setItem("reverse-marketing", marketingChoice);
+      } catch {}
       consentBox.hidden = true;
       if (b.dataset.analyticsChoice === "yes") enableAll();
       else disableAll();
+      if (marketingChoice === "yes") enableMarketing();
+      else disableMarketing();
     }),
   );
   document.querySelectorAll("[data-nav-block]").forEach((a) => {

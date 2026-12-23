@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { CoreError, invalidInput } from '../../core/errors.mjs';
+import { CLIENT_ANALYTICS } from '../../client-analytics.mjs';
 
 export const EU_HOST = 'https://eu.i.posthog.com';
 export const trackingScript = readFileSync(new URL('../../../public/landing.js', import.meta.url));
@@ -40,6 +41,13 @@ export function trackingAttributes(config, page) {
   }
   if (config.demo !== undefined && typeof config.demo !== 'boolean') invalidInput('tracking/demo', 'a boolean is required');
   if (config.consent_prompt !== undefined && typeof config.consent_prompt !== 'boolean') invalidInput('tracking/consent_prompt', 'a boolean is required');
+  const vendors = {};
+  for (const rule of Object.values(CLIENT_ANALYTICS)) {
+    const id = config[rule.bundle];
+    if (id === undefined) continue;
+    if (typeof id !== 'string' || !rule.pattern.test(id)) invalidInput(`tracking/${rule.bundle}`, rule.label);
+    vendors[rule.attribute] = id;
+  }
   const list = config.utm_known ?? [];
   if (!Array.isArray(list) || list.some(v => typeof v !== 'string' || !/^[a-z0-9_.-]{1,64}$/.test(v)))
     invalidInput('tracking/utm_known', 'UTM identifiers are required');
@@ -60,6 +68,7 @@ export function trackingAttributes(config, page) {
     'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.utm_campaign ?? config.hypothesis_key,
     'data-preview': 'false', 'data-demo': String(config.demo === true), 'data-utm-known': known.join(' '), 'data-utm-campaigns': campaigns,
     ...(config.consent_prompt === false ? { 'data-consent-prompt': 'off' } : {}),
+    ...vendors,
   };
 }
 

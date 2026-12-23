@@ -122,7 +122,14 @@
     },
     "analytics": {
       "type": "object", "additionalProperties": false,
-      "properties": { "posthog_region": { "const": "eu" } }
+      "description": "Verified third-party ids only, never code; copied from clients/<id>/profile.json analytics.",
+      "properties": {
+        "posthog_region": { "const": "eu" },
+        "meta_pixel_id": { "type": "string", "pattern": "^[1-9][0-9]{14,15}$" },
+        "ga_measurement_id": { "type": "string", "pattern": "^G-[A-Z0-9]{4,12}$" },
+        "gtm_container_id": { "type": "string", "pattern": "^GTM-[A-Z0-9]{4,10}$" },
+        "cookieyes_site_key": { "type": "string", "pattern": "^[a-f0-9]{24,32}$" }
+      }
     }
   }
 }

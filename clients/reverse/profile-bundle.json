@@ -22,7 +22,7 @@
   "profile": {
     "schema_version": 1,
     "client_id": "reverse",
-    "version": 2,
+    "version": 3,
     "display_name": "re:verse",
     "tone_of_voice": {
       "summary": "Calm, clear and practical. Explain financial choices without guilt, judgement or promises of returns.",
