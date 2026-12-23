@@ -237,7 +237,7 @@
           <label>Meta Pixel<input name="client.metaPixelId" placeholder="15–16 цифр" inputmode="numeric" /><small>Нужно согласие на рекламу.</small></label>
           <label>Google Analytics 4<input name="client.gaMeasurementId" placeholder="G-…" /><small>Нужно согласие на статистику.</small></label>
           <label>Google Tag Manager<input name="client.gtmContainerId" placeholder="GTM-…" /><small>Нужно согласие на рекламу.</small></label>
-          <label>CookieYes<input name="client.cookieYesSiteKey" placeholder="ключ сайта из кода установки" /><small>Плашка CookieYes заменяет своё окно согласия; реклама — категория Advertisement, статистика — Analytics.</small></label>
+          <label>Плашка согласия<input name="client.consentBanner" placeholder="cookieconsent или пусто" /><small>cookieconsent: нижняя плашка CookieConsent вместо своего окна; маркетинг включает Meta Pixel и GTM, статистика — PostHog и GA.</small></label>
         </fieldset>
         <label class="check-label"><input name="demoMode" type="checkbox" checked>Демонстрационный режим — не принимать заявки (посещения измеряются)</label>
         <p class="config-note" id="token-status"></p>

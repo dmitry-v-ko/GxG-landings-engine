@@ -20,6 +20,7 @@
     "consentTextVersion": ""
   },
   "analytics": {
-    "metaPixelId": "2358199994938969"
+    "metaPixelId": "2358199994938969",
+    "consentBanner": "cookieconsent"
   }
 }

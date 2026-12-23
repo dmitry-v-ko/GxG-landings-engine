@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { CoreError, invalidInput } from '../../core/errors.mjs';
 import { CLIENT_ANALYTICS } from '../../client-analytics.mjs';
+import { trackerScript } from '../../tracker.mjs';
 
 export const EU_HOST = 'https://eu.i.posthog.com';
-export const trackingScript = readFileSync(new URL('../../../public/landing.js', import.meta.url));
+export const trackingScript = trackerScript();
 export const trackingPath = `/_tracking/${createHash('sha256').update(trackingScript).digest('hex')}.js`;
 
 export function captureConfig(config) {

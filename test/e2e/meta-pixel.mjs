@@ -15,38 +15,6 @@ export const simulatedFbevents = `(function () {
   f.queue = [];
 })();`;
 
-// A stand-in for the CookieYes banner with the vendor's classes, events and getCkyConsent(), for offline tests.
-export const simulatedCookieYes = `(function () {
-  var saved = null;
-  try { saved = JSON.parse(localStorage.getItem("sim-cky") || "null"); } catch (e) {}
-  var state = saved || { analytics: false, advertisement: false };
-  window.getCkyConsent = function () {
-    return { activeLaw: "gdpr", isUserActionCompleted: !!saved, languageCode: "en",
-      categories: { necessary: true, functional: false, analytics: state.analytics, performance: false, advertisement: state.advertisement } };
-  };
-  var bar = document.createElement("div");
-  bar.className = "cky-consent-container";
-  bar.style.cssText = "position:fixed;bottom:0;left:0;right:0;z-index:99;background:#fff;color:#000";
-  function button(cls, label, fn) { var b = document.createElement("button"); b.className = cls; b.textContent = label; b.onclick = fn; bar.append(b); }
-  function box(id) { var c = document.createElement("input"); c.type = "checkbox"; c.id = id; c.hidden = true; bar.append(c); return c; }
-  var a = box("ckySwitchanalytics"), m = box("ckySwitchadvertisement");
-  function set(analytics, advertisement) {
-    state = { analytics: analytics, advertisement: advertisement }; saved = state;
-    localStorage.setItem("sim-cky", JSON.stringify(state)); bar.hidden = true;
-    var accepted = ["necessary"], rejected = [];
-    (analytics ? accepted : rejected).push("analytics"); (advertisement ? accepted : rejected).push("advertisement");
-    document.dispatchEvent(new CustomEvent("cookieyes_consent_update", { detail: { accepted: accepted, rejected: rejected } }));
-  }
-  button("cky-btn cky-btn-reject", "Reject All", function () { set(false, false); });
-  button("cky-btn cky-btn-customize", "Customise", function () { a.hidden = m.hidden = false; });
-  button("cky-btn cky-btn-preferences", "Save My Preferences", function () { set(a.checked, m.checked); });
-  button("cky-btn cky-btn-accept", "Accept All", function () { set(true, true); });
-  bar.hidden = !!saved;
-  document.body.append(bar);
-  document.body.addEventListener("click", function (e) { if (e.target.closest(".cky-banner-element")) bar.hidden = false; });
-  document.dispatchEvent(new CustomEvent("cookieyes_banner_load", { detail: window.getCkyConsent() }));
-})();`;
-
 const own = {
   shown: page => page.$eval('.analytics-consent', b => !b.hidden),
   refuse: page => page.click('[data-analytics-choice="no"]'),
@@ -55,23 +23,31 @@ const own = {
   settings: page => page.click('[data-analytics-settings]'),
 };
 const visible = (page, selector) => page.locator(`${selector}:visible`).first().click();
-const cookieYes = {
-  shown: page => page.locator('.cky-consent-container .cky-btn-accept:visible, .cky-consent-bar .cky-btn-accept:visible').count().then(n => n > 0),
-  refuse: page => visible(page, '.cky-btn-reject'),
+// The bundled CookieConsent bar and its preferences dialog, found by their button texts.
+const inBanner = async (page, label) => {
+  const scope = await page.locator('#cc-main .pm').isVisible() ? '.pm' : '.cm';
+  await page.locator(`#cc-main ${scope} button:has-text("${label}")`).click();
+};
+const banner = {
+  shown: page => page.locator('#cc-main .cm').isVisible(),
+  refuse: page => inBanner(page, 'Reject all'),
   statisticsOnly: async page => {
-    await visible(page, '.cky-btn-customize');
-    // The vendor's switch sits in a scrolling dialog; a DOM click toggles it like a tap.
-    await page.locator('#ckySwitchanalytics').evaluate(e => { if (!e.checked) e.click(); });
-    await visible(page, '.cky-btn-preferences');
+    await inBanner(page, 'Manage preferences');
+    await page.locator('#cc-main .pm').waitFor({ state: 'visible' });
+    await page.locator('#cc-main .pm input.section__toggle[value="analytics"]').evaluate(e => { if (!e.checked) e.click(); });
+    await inBanner(page, 'Save preferences');
   },
-  acceptAll: page => visible(page, '.cky-btn-accept'),
-  settings: page => page.click('[data-analytics-settings]'),
+  acceptAll: page => inBanner(page, 'Accept all'),
+  settings: async page => {
+    await page.click('[data-analytics-settings]');
+    await page.locator('#cc-main .pm').waitFor({ state: 'visible' });
+  },
 };
 
 // route(request) answers every non-Meta request: { status, headers, body } or null to abort it.
-// consent "own": the page's prompt with its advertising box; "cookieyes": the CookieYes banner (route serves its files).
+// consent "own": the page's prompt with its advertising box; "banner": the bundled CookieConsent bar.
 export async function checkMetaPixel(browser, url, { route, fbevents = simulatedFbevents, signalsConfig = '', pixelId, settle = 1500, consent = 'own', contextOptions = {} }) {
-  const ui = consent === 'cookieyes' ? cookieYes : own;
+  const ui = consent === 'banner' ? banner : own;
   const log = [];
   async function open(context) {
     const page = await context.newPage();
@@ -93,7 +69,12 @@ export async function checkMetaPixel(browser, url, { route, fbevents = simulated
   const events = () => log.filter(a => /\/tr\/?\?/.test(a)).map(a => new URL(a).searchParams);
   const pageViews = () => events().filter(q => q.get('ev') === 'PageView' && q.get('id') === pixelId).length;
   const wait = page => page.waitForTimeout(settle);
-  const newContext = () => browser.newContext(contextOptions);
+  // CookieConsent and Meta's script both ignore automated browsers; present an ordinary one.
+  const newContext = async () => {
+    const context = await browser.newContext(contextOptions);
+    await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    return context;
+  };
   const result = {};
 
   // 1. Before any answer, then after a refusal (and on the next view): nothing reaches Meta.

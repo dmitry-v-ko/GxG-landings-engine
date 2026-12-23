@@ -11,7 +11,6 @@
         play: "Включить видео",
         pause: "Пауза видео",
         ga: " Также используем Google Analytics.",
-        cookieSettings: "Настройки cookie",
         marketing: "Также разрешить рекламные метки ({tools}), чтобы оценивать рекламу.",
       }
     : {
@@ -24,7 +23,6 @@
         play: "Play video",
         pause: "Pause video",
         ga: " We also use Google Analytics.",
-        cookieSettings: "Cookie settings",
         marketing: "Also allow advertising tags ({tools}) to measure ads.",
       };
   const body = document.body,
@@ -89,10 +87,10 @@
     gtmId = /^GTM-[A-Z0-9]{4,10}$/.test(body.dataset.gtm || "") ? body.dataset.gtm : "";
   const live = ["staging", "production"].includes(environment) && !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const marketingValid = Boolean(pixelId || gtmId) && live;
-  // A client with a CookieYes site key uses the CookieYes banner as its only consent prompt: statistics follow its
-  // "analytics" category, advertising tags its "advertisement" category; the page's own prompt is never shown.
-  const ckyKey = /^[a-f0-9]{24,32}$/.test(body.dataset.cookieyes || "") ? body.dataset.cookieyes : "";
-  const cmp = Boolean(ckyKey) && live && !preview;
+  // consentBanner "cookieconsent" (client analytics settings): the bundled CookieConsent bar is the only consent
+  // prompt; statistics follow its "analytics" category, advertising tags its "marketing" category.
+  const cmp = body.dataset.consentBanner === "cookieconsent" && live && !preview &&
+    typeof CookieConsent !== "undefined" && typeof CONSENT_CSS === "string";
   const consentBox = document.querySelector(".analytics-consent"),
     consentSettings = document.querySelector("[data-analytics-settings]");
   let referrerHost = "direct";
@@ -309,15 +307,10 @@
     label.append(caption);
     consentBox.insertBefore(label, consentBox.querySelector("[data-analytics-choice]"));
   }
-  // CookieYes answers in its own storage; mirror it into the page's keys so tabs and checks share one answer.
-  const syncCookieYes = () => {
-    let consent;
-    try {
-      consent = window.getCkyConsent?.();
-    } catch {}
-    if (!consent?.categories) return;
-    const statistics = consent.categories.analytics === true ? "yes" : "no",
-      advertising = consent.categories.advertisement === true ? "yes" : "no";
+  // The banner keeps its answer in its own cookie; mirror it into the page's keys so tabs and checks share one answer.
+  const syncBanner = () => {
+    const statistics = CookieConsent.acceptedCategory("analytics") ? "yes" : "no",
+      advertising = CookieConsent.acceptedCategory("marketing") ? "yes" : "no";
     try {
       localStorage.setItem("reverse-analytics", statistics);
       localStorage.setItem("reverse-marketing", advertising);
@@ -328,13 +321,70 @@
     else disableMarketing();
   };
   if (cmp) {
-    consentSettings.textContent = text.cookieSettings;
+    // The page's own colours, font and button shape, so the bar looks like the landing.
+    const style = getComputedStyle(body),
+      button = document.querySelector("[data-cta]"),
+      background = style.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) ? style.backgroundColor : "#111",
+      ink = style.color || "#eee",
+      radius = (button && getComputedStyle(button).borderRadius) || "8px";
+    const css = document.createElement("style");
+    css.textContent = CONSENT_CSS + `#cc-main{--cc-font-family:${style.fontFamily};--cc-bg:${background};--cc-primary-color:${ink};` +
+      `--cc-secondary-color:${ink};--cc-btn-primary-bg:${ink};--cc-btn-primary-color:${background};--cc-btn-primary-border-color:${ink};` +
+      `--cc-btn-primary-hover-bg:${background};--cc-btn-primary-hover-color:${ink};--cc-btn-primary-hover-border-color:${ink};` +
+      `--cc-btn-secondary-bg:${ink};--cc-btn-secondary-color:${background};--cc-btn-secondary-border-color:${ink};` +
+      `--cc-btn-secondary-hover-bg:${background};--cc-btn-secondary-hover-color:${ink};--cc-btn-secondary-hover-border-color:${ink};` +
+      `--cc-btn-border-radius:${radius};--cc-separator-border-color:${ink}33;--cc-toggle-on-bg:${ink};--cc-toggle-on-knob-bg:${background};` +
+      `--cc-cookie-category-block-bg:${background};--cc-cookie-category-block-border:${ink}33;--cc-cookie-category-block-hover-bg:${background};` +
+      `--cc-footer-bg:${background};--cc-footer-color:${ink};--cc-footer-border-color:${ink}33;--cc-link-color:${ink}}` +
+      `#cc-main .cm--bar{border-top:1px solid ${ink}33}`;
+    document.head.append(css);
+    const statisticsTools = ["PostHog (EU servers, a random browser ID, no email)", gaValid && "Google Analytics"].filter(Boolean).join(" and "),
+      marketingTools = [pixelId && "Meta Pixel", gtmId && "Google Tag Manager"].filter(Boolean).join(" and ");
+    const sections = [
+      { title: "Strictly necessary", description: "Stores your cookie choice in this browser.", linkedCategory: "necessary" },
+      { title: "Analytics", description: `Counts visits and clicks with ${statisticsTools}, so we can see which pages work.`, linkedCategory: "analytics" },
+    ];
+    if (marketingTools) sections.push({ title: "Marketing", linkedCategory: "marketing",
+      description: `Measures our ads with ${marketingTools}. Meta receives the fact of this page view, the page address, your IP address and browser details, and may link them to your Facebook or Instagram account.` });
+    sections.push({ title: "Change or withdraw", description: "Use “Cookie settings” at the bottom of the page at any time." });
+    consentSettings.textContent = "Cookie settings";
     consentSettings.hidden = false;
-    // CookieYes opens its preferences for any click on .cky-banner-element: settings and withdrawal from the footer.
-    consentSettings.classList.add("cky-banner-element");
-    document.addEventListener("cookieyes_banner_load", syncCookieYes);
-    document.addEventListener("cookieyes_consent_update", syncCookieYes);
-    script("https://cdn-cookieyes.com/client_data/" + ckyKey + "/script.js", "cookieyes");
+    CookieConsent.run({
+      guiOptions: {
+        consentModal: { layout: "bar inline", position: "bottom", equalWeightButtons: true, flipButtons: false },
+        preferencesModal: { layout: "box", equalWeightButtons: true, flipButtons: false },
+      },
+      disablePageInteraction: false,
+      categories: {
+        necessary: { enabled: true, readOnly: true },
+        analytics: {},
+        ...(marketingTools ? { marketing: { autoClear: { cookies: [{ name: /^_fb[pc]$/ }] } } } : {}),
+      },
+      onConsent: syncBanner,
+      onChange: syncBanner,
+      language: {
+        default: "en",
+        translations: {
+          en: {
+            consentModal: {
+              title: "We use cookies",
+              description: `We use analytics${marketingTools ? " and marketing" : ""} cookies only with your consent. You can change your choice at any time in “Cookie settings”.`,
+              acceptAllBtn: "Accept all",
+              acceptNecessaryBtn: "Reject all",
+              showPreferencesBtn: "Manage preferences",
+            },
+            preferencesModal: {
+              title: "Cookie preferences",
+              acceptAllBtn: "Accept all",
+              acceptNecessaryBtn: "Reject all",
+              savePreferencesBtn: "Save preferences",
+              closeIconLabel: "Close",
+              sections,
+            },
+          },
+        },
+      },
+    });
   } else if ((gaValid || phValid || marketingValid) && !preview) {
     // data-consent-prompt="off" (engine client config consentPrompt: false): the consent question is not
     // shown, so nobody consents and tracking stays off unless this browser said yes before.
@@ -352,7 +402,7 @@
       consentBox.hidden = false;
   }
   consentSettings?.addEventListener("click", () => {
-    if (cmp) return;
+    if (cmp) return CookieConsent.showPreferences();
     if (marketingBox) marketingBox.checked = savedMarketing() === "yes";
     consentBox.hidden = false;
     consentBox.querySelector("button").focus();

@@ -54,7 +54,10 @@ test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends
   let browser;
   try { browser = await chromium.launch(); } catch { return t.skip('no Chromium binary for this playwright version'); }
   t.after(() => browser.close());
-  const page = await browser.newPage();
+  // The consent bar hides itself from automated browsers; present an ordinary one.
+  const context = await browser.newContext();
+  await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+  const page = await context.newPage();
   const external = [];
   await page.route('**/*', async route => {
     const url = route.request().url();
@@ -66,7 +69,10 @@ test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends
   });
   await page.goto(result.planned_urls.b);
   assert.equal(s.captures.length, 0, 'nothing is sent before consent');
-  await page.click('[data-analytics-choice="yes"]');
+  // Statistics only: the visit is measured, nothing goes to Meta.
+  await page.click('#cc-main .cm button:has-text("Manage preferences")');
+  await page.locator('#cc-main .pm input.section__toggle[value="analytics"]').evaluate(e => e.click());
+  await page.click('#cc-main .pm button:has-text("Save preferences")');
   const view = await waitFor(() => s.captures.flatMap(c => Array.isArray(c) ? c : c.batch ?? [c]).find(e => e.event === 'landing_view'), 15000);
   assert.equal(view.properties.hypothesis_key, s.input.hypothesis.key);
   assert.equal(view.properties.variant, 'b');

@@ -1,13 +1,13 @@
 // One place per client for third-party analytics: the "analytics" object of clients/<id>/profile.json.
 // Only verified identifiers are accepted, never code: pages load the vendors' own scripts by id after consent.
 // Meta Pixel and Google Tag Manager need marketing consent; Google Analytics needs analytics consent.
-// With a CookieYes site key, CookieYes categories are that consent (advertisement and analytics).
+// With consentBanner "cookieconsent", the banner's categories are that consent (marketing and analytics).
 export const CLIENT_ANALYTICS = {
   metaPixelId: { pattern: /^[1-9][0-9]{14,15}$/, label: "Meta Pixel ID: 15-16 digits", attribute: "data-meta-pixel", bundle: "meta_pixel_id" },
   gaMeasurementId: { pattern: /^G-[A-Z0-9]{4,12}$/, label: "Google Analytics 4 ID: G-…", attribute: "data-analytics", bundle: "ga_measurement_id" },
   gtmContainerId: { pattern: /^GTM-[A-Z0-9]{4,10}$/, label: "Google Tag Manager ID: GTM-…", attribute: "data-gtm", bundle: "gtm_container_id" },
-  // The consent banner itself: with it, the CookieYes banner replaces the page's own consent prompt.
-  cookieYesSiteKey: { pattern: /^[a-f0-9]{24,32}$/, label: "CookieYes site key: 24-32 hex characters from the CookieYes install code", attribute: "data-cookieyes", bundle: "cookieyes_site_key" },
+  // The consent banner: "cookieconsent" shows the bundled CookieConsent bar instead of the page's own consent prompt.
+  consentBanner: { pattern: /^cookieconsent$/, label: 'Consent banner: "cookieconsent" or empty', attribute: "data-consent-banner", bundle: "consent_banner" },
 };
 
 // Empty strings mean "not set" and are dropped, so a cleared Studio field removes the id.
