@@ -16,7 +16,7 @@ test('[AC-11] upload-ready ReVerse v2 validates and all token assets are availab
   const { profile, files } = await source.get({ ...args, version });
   assert.equal(version, 2);
   assert.equal(profile.display_name, 're:verse');
-  assert.deepEqual(profile.locales, ['ru', 'en']);
+  assert.equal(profile.locales, undefined);
   assert.equal(profile.tokens.color.background, '#070c10');
   assert.equal(profile.tokens.color.accent, '#9cc3d9');
   assert.equal(profile.tokens.radius.button, '100px');

@@ -5,7 +5,7 @@
   "description": "profile.json inside one immutable version folder clients/<client_id>/v<version>/ of the shared file storage. Paths are relative to that folder. No secrets and no publishing target: credentials and the Vercel binding are engine configuration. SVG files must pass the engine's SVG rule (no script, foreignObject, on* attributes, or non-fragment href/xlink:href/url()). Layout and rules: docs/decisions/landing-tool-architecture.md, section 5.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "client_id", "version", "display_name", "locales", "tone_of_voice", "audience", "tokens", "logo"],
+  "required": ["schema_version", "client_id", "version", "display_name", "tone_of_voice", "audience", "tokens", "logo"],
   "$defs": {
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40 },
     "path": {

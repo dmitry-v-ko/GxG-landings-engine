@@ -252,3 +252,16 @@ test("[AC-4] invalid pins, oversized previews and profile mismatches never creat
     assert.equal(ctx.intentStore.calls.length, 0);
   }
 });
+
+test("a profile without locales accepts any well-formed locale and still rejects a malformed one", () => {
+  const { profile, catalogue } = context();
+  delete profile.locales;
+  const r = request();
+  r.variants.forEach((v) => { v.locale = "en"; });
+  assert.doesNotThrow(() => validatePublishInput(r, { profile, catalogue }));
+  r.variants[0].locale = "EN";
+  assert.throws(() => validatePublishInput(r, { profile, catalogue }), (e) => e.code === "invalid_input" && e.message.startsWith("variants[0].locale"));
+  const narrowed = { ...profile, locales: ["ru"] };
+  r.variants[0].locale = "en";
+  assert.throws(() => validatePublishInput(r, { profile: narrowed, catalogue }), (e) => e.code === "invalid_input" && e.message.startsWith("variants[0].locale"));
+});
