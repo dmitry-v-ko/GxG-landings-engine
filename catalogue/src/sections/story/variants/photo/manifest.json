@@ -1,0 +1,30 @@
+{
+  "id": "photo",
+  "type": "story",
+  "description": "Team story: heading, a wide captioned photograph and up to two columns of toned paragraphs",
+  "media_kinds": [
+    "wide"
+  ],
+  "shown_fields": [
+    "title",
+    "eyebrow",
+    "media",
+    "columns"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 0,
+  "source": {
+    "url": "https://github.com/makperova/reverse-landing/blob/524a2e0478205b0e209529777106109db1ef36ea/public/index.html",
+    "date": "2026-12-23",
+    "author": "re:verse (makperova/reverse-landing)",
+    "licence_status": "rebuilt",
+    "licence": "ReVerse's own brand site, named by the owner on 2026-12-23 as the source of styles and elements; composition rebuilt from catalogue primitives, no upstream code, copy or CSS copied",
+    "strength": "Team story: heading, a wide captioned photograph and up to two columns of toned paragraphs",
+    "breakdown": "The original site's Our Story section maps to story/photo; composition uses catalogue primitives and token roles with static native HTML."
+  }
+}

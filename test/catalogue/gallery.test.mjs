@@ -55,7 +55,12 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
       const html = await readFile(join(output, sample.path), 'utf8');
       const elements = nodes(parse(html));
       assert.equal(elements.filter(n => n.tagName === 'h1').length, 1);
-      if (sample.composed) {
+      if (sample.id === 'reverse-original') {
+        const ids = elements.filter(n => n.tagName === 'section').map(n => n.attrs.find(a => a.name === 'id')?.value);
+        assert.deepEqual(ids, ['hero', 'time', 'how', 'intent', 'features', 'control', 'story', 'security', 'faq', 'lead'], 'all ten original sections in the original order');
+        assert.equal(elements.filter(n => n.tagName === 'video').length, 1, 'the brand film plays in the hero');
+      }
+      if (sample.id === 'reverse') {
         assert.equal(elements.filter(n => n.tagName === 'video').length, 0);
         const heroSection = elements.find(n => n.tagName === 'section');
         assert.ok(heroSection.attrs.some(attr => attr.name === 'id' && attr.value === 'hero'), 'header skip link must target the hero');

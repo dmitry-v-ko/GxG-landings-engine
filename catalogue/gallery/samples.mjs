@@ -18,7 +18,7 @@ function copyText(short, normal, max, mode) {
 
 export function sampleSection(block, manifest, copy, optional) {
   const p = block.content_schema.properties;
-  const titles = { hero: 'Деньги под контролем. Жизнь — в ваших руках.', time: 'Больше места для самой жизни.', how: 'Большие планы начинаются с ясности.', intent: 'Просто скажите, что вам нужно.', features: 'Помощник для повседневных денежных дел.', control: 'Контроль остаётся у вас.', faq: 'Давайте проясним.', lead: 'Освободите мысли для жизни.' };
+  const titles = { hero: 'Деньги под контролем. Жизнь — в ваших руках.', time: 'Больше места для самой жизни.', how: 'Большие планы начинаются с ясности.', intent: 'Просто скажите, что вам нужно.', features: 'Помощник для повседневных денежных дел.', control: 'Контроль остаётся у вас.', story: 'Сделано людьми, которым это было нужно.', points: 'Приватность по умолчанию.', faq: 'Давайте проясним.', lead: 'Освободите мысли для жизни.' };
   const title = copyText('Больше ясности', titles[block.type], p.title.maxLength, copy);
   let content;
   if (block.type === 'hero') {
@@ -51,8 +51,20 @@ export function sampleSection(block, manifest, copy, optional) {
     if (p.response) content.response = copyText('С плана.', 'Сначала посмотрите обязательные расходы. Затем выберите, сколько оставить на остальные задачи.', p.response.maxLength, copy);
     if (optional && p.accent) content.accent = copyText('Спокойнее.', 'Больше внимания тому, что важно для вас.', p.accent.maxLength, copy);
     if (optional && p.media) content.media = { image: manifest.media_kinds.includes('screen') ? 'hero-phone' : 'night-landscape' };
+  } else if (block.type === 'story') {
+    const paragraph = p.columns.items.properties.paragraphs.items.properties.text;
+    const columns = copy === 'limit' ? p.columns.maxItems : optional ? 2 : 1;
+    const count = copy === 'limit' ? p.columns.items.properties.paragraphs.maxItems : 2;
+    content = { title, columns: Array.from({ length: columns }, () => ({ paragraphs: Array.from({ length: count }, (_, index) => ({ text: copyText('Коротко.', 'Мы делаем продукт для людей, чьи деньги живут в нескольких местах сразу.', paragraph.maxLength, copy), ...(optional ? { tone: ['muted', 'text', 'accent', 'lead'][index % 4] } : {}) })) })) };
+  } else if (block.type === 'points') {
+    const item = p.items.items.properties;
+    content = { title, items: Array.from({ length: copy === 'limit' ? p.items.maxItems : 3 }, () => ({ title: copyText('Шаг', 'Проверяйте каждый план', item.title.maxLength, copy), ...(optional ? { detail: copyText('Просто.', 'Ничего не происходит, пока вы не подтвердите действие.', item.detail.maxLength, copy) } : {}) })) };
+    if (optional) Object.assign(content, {
+      description: copyText('Просто.', 'Ассистент готовит и объясняет варианты, но не двигает деньги без вас.', p.description.maxLength, copy),
+      accent: copyText('Решаете вы.', 'Вы решаете, что подтвердить.', p.accent.maxLength, copy),
+    });
   } else throw new Error(`Gallery needs a sample for the new type ${block.type}`);
-  if (optional && manifest.shown_fields.includes('eyebrow')) content.eyebrow = { hero: 'AI-ассистент для финансов · private beta', time: 'Меньше держать в голове', how: 'Как это работает', intent: 'Своими словами', features: 'Что становится проще', control: 'Ваши деньги. Ваши решения.', faq: 'Вопросы и ответы', lead: 're:verse · private beta' }[block.type];
+  if (optional && manifest.shown_fields.includes('eyebrow')) content.eyebrow = { hero: 'AI-ассистент для финансов · private beta', time: 'Меньше держать в голове', how: 'Как это работает', intent: 'Своими словами', features: 'Что становится проще', control: 'Ваши деньги. Ваши решения.', story: 'Наша история', points: 'Приватность и безопасность', faq: 'Вопросы и ответы', lead: 're:verse · private beta' }[block.type];
   if (optional && block.type === 'lead') content.media = { image: 'open-landscape' };
   if (optional && block.type === 'how') content.media = { image: 'connected-screens' };
   if (optional && block.type === 'intent') content.media = { image: 'restaurant-expenses' };
@@ -60,6 +72,10 @@ export function sampleSection(block, manifest, copy, optional) {
   if (optional && block.type === 'features' && manifest.id === 'cards') for (const item of content.items) item.preview = { label: 'UPCOMING', value: 'Ближайший платёж · 120 €', primary: 'Подтвердить', secondary: 'Изменить' };
   if (optional && block.type === 'intent') content.media.companion = 'hero-phone';
   if (optional && block.type === 'control') Object.assign(content.media, { scene: 'team', scene_caption: 'THE RE:VERSE TEAM', caption: 'Подтверждение остаётся у вас' });
+  if (optional && block.type === 'story') content.media = { image: 'team', caption: 'THE RE:VERSE TEAM' };
+  if (optional && block.type === 'points') content.media = { image: 'secure-connection', caption: 'Подтверждение остаётся у вас' };
+  if (optional && block.type === 'hero' && p.accent && manifest.shown_fields.includes('accent')) content.accent = copyText('Решаете вы.', 'Он готовит следующий шаг. Вы подтверждаете.', p.accent.maxLength, copy);
+  if (optional && block.type === 'hero' && manifest.id === 'film') content.media = { image: 'brand-film', poster: 'phone-in-hand' };
   if (optional && block.type === 'lead') content.signature = 're:verse. Live by your own rules.';
   if (optional && block.type === 'features' && manifest.id === 'cards') content.caption = 'Примеры возможностей. Решения остаются за вами.';
   if (optional && block.type === 'control') {

@@ -12,7 +12,7 @@ const { sample } = Astro.props;
 const sections = sample.composed ? sample.sections : sample.sections.filter(section => `${section.type}/${section.variant}` === sample.key);
 ---
 <!doctype html>
-<html lang="ru">
+<html lang={sample.locale ?? 'ru'}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -21,10 +21,10 @@ const sections = sample.composed ? sample.sections : sample.sections.filter(sect
     <link rel="stylesheet" href={sample.themeUrl} />
   </head>
   <body>
-    {sample.composed && <Header logo={sample.logo} sections={sections} locale="ru" />}
+    {sample.composed && <Header logo={sample.logo} sections={sections} locale={sample.locale ?? 'ru'} />}
     <main>{!sample.composed && !sample.key.startsWith('hero/') && <h1 class="preview-title">{sample.key}</h1>}{sections.map(section => {
       const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
-      return <Component content={section.content} options={section.options} media={section.media} />;
+      return <Component content={section.content} options={section.options} media={section.media} locale={sample.locale ?? 'ru'} />;
     })}</main>
     {sample.composed && <Footer logo={sample.logo} footer={sample.footer} />}
   </body>

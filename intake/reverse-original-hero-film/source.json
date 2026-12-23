@@ -1,0 +1,54 @@
+{
+  "id": "reverse-original-hero-film",
+  "target": {
+    "type": "hero",
+    "variant": "film"
+  },
+  "source": {
+    "url": "https://github.com/makperova/reverse-landing/blob/524a2e0478205b0e209529777106109db1ef36ea/public/index.html",
+    "date": "2026-12-23",
+    "author": "re:verse (makperova/reverse-landing)",
+    "licence_status": "rebuilt",
+    "licence": "ReVerse's own brand site, named by the owner on 2026-12-23 as the source of styles and elements; composition rebuilt from catalogue primitives, no upstream code, copy or CSS copied",
+    "strength": "Left-aligned copy with an accent line over a full-height brand film feathered into the page",
+    "breakdown": "The original site's Hero section maps to hero/film; composition uses catalogue primitives and token roles with static native HTML."
+  },
+  "upstream": {
+    "name": "re:verse site — Hero section",
+    "repository": "https://github.com/makperova/reverse-landing",
+    "commit": "524a2e0478205b0e209529777106109db1ef36ea",
+    "path": "public/index.html",
+    "licence_url": null,
+    "inspection": "Inspected the owner-designated ReVerse site source over the network; it is the brand's own site, not a third-party licence grant. Only composition and visual intent were reconstructed; no markup, script, CSS or prose was imported. Media come from the pinned ReVerse profile."
+  },
+  "breakdown": {
+    "content": "Hero type gains an optional accent line; eyebrow, title, description and lead buttons as before.",
+    "composition": "Left-aligned copy with an accent line over a full-height brand film feathered into the page",
+    "tokens": "Existing profile colors, fonts, radii and catalogue scene roles only.",
+    "decoration": "Existing primitives and shared scene styles; no bespoke effects or external assets.",
+    "behavior": "Static HTML; the brand film uses the existing cinematic Media behavior (muted autoplay, reduced-motion fallback to the poster). No per-variant scripts."
+  },
+  "implementation": {
+    "primitives": [
+      "Section",
+      "Title",
+      "Cta",
+      "Media"
+    ],
+    "copied_code": false,
+    "copied_assets": false,
+    "primitive_changes": false,
+    "type_schema_changes": true,
+    "notes": "Added to reproduce the original ReVerse landing section by section; existing variants are unchanged."
+  },
+  "effort": {
+    "manual_minutes": 20,
+    "human_minutes": 0,
+    "basis": "estimate",
+    "notes": "Estimated agent reconstruction time; excludes shared testing and gallery work."
+  },
+  "review": {
+    "status": "pending",
+    "notes": "Awaiting owner acceptance against the original site; automated checks do not constitute visual acceptance."
+  }
+}

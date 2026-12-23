@@ -8,7 +8,7 @@ import { fixture } from './fixture.mjs';
 const profileRoot = new URL('../fixtures/profiles/clients/reverse/v1/', import.meta.url);
 const profile = JSON.parse(readFileSync(new URL('profile.json', profileRoot)));
 const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-const expectedTypes = ['hero', 'time', 'how', 'intent', 'features', 'control', 'faq', 'lead'];
+const expectedTypes = ['hero', 'time', 'how', 'intent', 'features', 'control', 'points', 'story', 'faq', 'lead'];
 
 function reverseInput() {
   const paths = new Set([
@@ -75,7 +75,7 @@ test('[AC-27] full eight-block page changes only theme token values under ReVers
   const first = await catalogue.build(input);
   const renderedText = nodes(parse(first['index.html'].toString())).filter(node => node.nodeName === '#text').map(node => node.value).join(' ');
   function assertShown(value, field = '') {
-    if (['media', 'action'].includes(field)) return;
+    if (['media', 'action', 'tone'].includes(field)) return;
     if (typeof value === 'string') assert.ok(renderedText.includes(value), `missing content: ${field}`);
     else if (Array.isArray(value)) value.forEach(item => assertShown(item));
     else for (const [key, child] of Object.entries(value)) assertShown(child, key);
@@ -89,4 +89,14 @@ test('[AC-27] full eight-block page changes only theme token values under ReVers
   assert.notDeepEqual(a['_assets/THEME/theme.css'], b['_assets/THEME/theme.css']);
   delete a['_assets/THEME/theme.css']; delete b['_assets/THEME/theme.css'];
   assert.deepEqual(a, b, 'all markup, component CSS, images, logos and other files remain identical');
+});
+
+test('points anchors must not repeat another section id', () => {
+  const catalogue = new AstroCatalogue();
+  const page = JSON.parse(readFileSync(new URL('../../catalogue/examples/reverse-original.json', import.meta.url)));
+  const { assets } = reverseInput();
+  catalogue.validatePage({ page, assets });
+  const clash = structuredClone(page);
+  clash.sections[7].options.anchor = 'control';
+  assert.throws(() => catalogue.validatePage({ page: clash, assets }), error => error.code === 'invalid_input' && /anchor/.test(error.field));
 });

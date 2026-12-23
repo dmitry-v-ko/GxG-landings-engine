@@ -1,0 +1,304 @@
+{
+  "locale": "en",
+  "theme": "reverse",
+  "seo": {
+    "title": "re:verse — Take money admin off your plate",
+    "description": "re:verse is your AI money agent for spending plans, savings, bills and currency moves across your accounts, cards and stablecoins."
+  },
+  "sections": [
+    {
+      "type": "hero",
+      "variant": "film",
+      "content": {
+        "eyebrow": "AI money agent · private beta",
+        "title": "Take money admin off your plate",
+        "description": "re:verse is your AI money agent for spending plans, savings, bills and currency moves across your accounts, cards and stablecoins.",
+        "accent": "It prepares the next move. You approve before anything happens.",
+        "buttons": [
+          {
+            "label": "Join the private beta",
+            "action": "lead"
+          }
+        ],
+        "media": {
+          "image": "brand-film",
+          "poster": "phone-in-hand"
+        }
+      }
+    },
+    {
+      "type": "time",
+      "variant": "statement",
+      "content": {
+        "title": "Your bank gave you tools. re:verse gives you time",
+        "description": "Balances, bills, subscriptions, savings, transfers — your apps show them. re:verse acts on them.",
+        "accent": "You stop being the one who has to remember.",
+        "media": {
+          "image": "night-landscape"
+        }
+      }
+    },
+    {
+      "type": "how",
+      "variant": "steps",
+      "content": {
+        "eyebrow": "Prevention",
+        "title": "Money problems start small",
+        "description": "re:verse catches these moments and prepares the next move before they turn into a problem. You review. You approve.",
+        "items": [
+          "A bill you forgot.",
+          "A subscription you meant to cancel.",
+          "Savings you planned to move.",
+          "Tax money left in your spending balance."
+        ],
+        "media": {
+          "image": "connected-screens"
+        }
+      }
+    },
+    {
+      "type": "intent",
+      "variant": "conversation",
+      "content": {
+        "eyebrow": "Intent",
+        "title": "When you want something, just say it",
+        "description": "re:verse comes to you when money needs attention. When you need something first, ask in your own words.",
+        "example": "“How much did I spend on restaurants?”",
+        "response": "re:verse turns your request into a clear plan with the amount, the reason and the outcome. You approve when it makes sense.",
+        "media": {
+          "image": "restaurant-expenses",
+          "companion": "hero-phone"
+        }
+      }
+    },
+    {
+      "type": "features",
+      "variant": "cards",
+      "content": {
+        "eyebrow": "Use cases",
+        "title": "One agent for the money work you keep in your head",
+        "items": [
+          {
+            "title": "Rent due in 5 days.",
+            "description": "re:verse helps with the financial tasks spread across your apps:",
+            "preview": {
+              "label": "UPCOMING",
+              "value": "Move €1,200 to Rent Reserve.",
+              "primary": "Approve",
+              "secondary": "Edit"
+            }
+          },
+          {
+            "title": "December savings goal.",
+            "description": "spending, savings, bills, rent,",
+            "preview": {
+              "label": "GOAL",
+              "value": "Add €250 from this income.",
+              "primary": "Approve",
+              "secondary": "Edit"
+            }
+          },
+          {
+            "title": "Netflix renews tomorrow.",
+            "description": "subscriptions, currency moves",
+            "preview": {
+              "label": "SUBSCRIPTION",
+              "value": "You have not opened it in 2 months.",
+              "primary": "Cancel",
+              "secondary": "Keep"
+            }
+          },
+          {
+            "title": "Card payment due in EUR.",
+            "description": "and stablecoins.",
+            "preview": {
+              "label": "CURRENCY MOVE",
+              "value": "Convert €300 from USDC.",
+              "primary": "Approve",
+              "secondary": "Edit"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "points",
+      "variant": "screen",
+      "options": {
+        "anchor": "control"
+      },
+      "content": {
+        "eyebrow": "Control",
+        "title": "You stay in control",
+        "description": "re:verse can suggest, prepare and explain. It does not move money without your approval.",
+        "items": [
+          {
+            "title": "Start in read-only mode",
+            "detail": "See what re:verse would prepare before enabling anything."
+          },
+          {
+            "title": "Review every plan",
+            "detail": "Nothing happens until you approve, edit or dismiss it."
+          },
+          {
+            "title": "Set limits when you are ready",
+            "detail": "Rules for repeated actions, trusted recipients, categories and amounts."
+          }
+        ],
+        "accent": "You decide what gets approved.",
+        "media": {
+          "image": "spending-insight",
+          "caption": "Approval stays in your hands"
+        }
+      }
+    },
+    {
+      "type": "story",
+      "variant": "photo",
+      "content": {
+        "eyebrow": "Our story",
+        "title": "Built for people whose money moves like they do",
+        "media": {
+          "image": "team",
+          "caption": "The re:verse team"
+        },
+        "columns": [
+          {
+            "paragraphs": [
+              {
+                "text": "For twenty years, our team built fintech products across payments, cards, currencies and cross-border money movement. Those products processed billions in volume and served millions of people."
+              },
+              {
+                "text": "We know the rails, the risks and the trust it takes to move money.",
+                "tone": "text"
+              },
+              {
+                "text": "But re:verse started from something more personal."
+              },
+              {
+                "text": "We are the people we are building for: founders, builders, travelers and remote teams whose financial lives no longer fit inside one country, one currency or one app."
+              }
+            ]
+          },
+          {
+            "paragraphs": [
+              {
+                "text": "Income arrives in one place. Bills hit in another. Savings sit somewhere else. Stablecoins, cards, accounts and currencies become part of the same life."
+              },
+              {
+                "text": "The tools exist. The admin still sits with you.",
+                "tone": "accent"
+              },
+              {
+                "text": "re:verse is an AI money agent built by people who needed one.",
+                "tone": "lead"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "points",
+      "variant": "screen",
+      "options": {
+        "anchor": "security"
+      },
+      "content": {
+        "eyebrow": "Privacy & security",
+        "title": "Privacy by design",
+        "description": "Nothing gets access by default — not even the AI model.",
+        "items": [
+          {
+            "title": "Permission-checked",
+            "detail": "Every request is checked against the permissions you set. The model cannot give itself more access or work around your rules."
+          },
+          {
+            "title": "Data stays inside",
+            "detail": "Sensitive data does not go to external LLMs. Your financial context stays inside our protected infrastructure, linked to an internal ID and reduced to the minimum before it reaches the AI layer. No raw card or personal details are passed into the model."
+          },
+          {
+            "title": "Built to standards",
+            "detail": "PCI DSS and GDPR principles from day one: encryption, access control, audit trail, permission revocation and data deletion on request."
+          }
+        ],
+        "media": {
+          "image": "secure-connection"
+        }
+      }
+    },
+    {
+      "type": "faq",
+      "variant": "dividers",
+      "content": {
+        "title": "FAQ",
+        "items": [
+          {
+            "question": "Does re:verse move money automatically?",
+            "answer": "No. re:verse prepares actions and waits for your approval. You can approve, edit or dismiss every move."
+          },
+          {
+            "question": "Can I start without giving money movement permissions?",
+            "answer": "Yes. You can start in read-only mode and see what re:verse would prepare before enabling approvals."
+          },
+          {
+            "question": "What can re:verse help with?",
+            "answer": "Spending plans, savings, bills, rent, subscriptions, currency moves and stablecoin balances."
+          },
+          {
+            "question": "Can I set limits?",
+            "answer": "Yes. You can set rules for repeated actions, trusted recipients, categories and amounts."
+          },
+          {
+            "question": "Does my data go to external LLMs?",
+            "answer": "Sensitive data does not go to external LLMs. No raw card or personal details are passed into the model."
+          },
+          {
+            "question": "What happens if I revoke access?",
+            "answer": "You can revoke permissions and request data deletion."
+          },
+          {
+            "question": "Who is re:verse built for?",
+            "answer": "People whose money lives across more than one place: accounts, cards, currencies, wallets and stablecoins."
+          },
+          {
+            "question": "When will I get access?",
+            "answer": "re:verse is in private beta. We invite users in batches as integrations become available."
+          }
+        ]
+      }
+    },
+    {
+      "type": "lead",
+      "variant": "form",
+      "content": {
+        "title": "Get your headspace back",
+        "button": "Join the private beta",
+        "email_label": "Email",
+        "consent": "I agree to receive emails about the re:verse private beta.",
+        "media": {
+          "image": "open-landscape"
+        },
+        "signature": "re:verse. Live by your own rules."
+      }
+    }
+  ],
+  "footer": {
+    "contact": "hello@revrs.ai",
+    "copyright": "© 2026 re:verse · Private beta",
+    "columns": [
+      {
+        "title": "Regulatory disclosure",
+        "text": "re:verse is a product of TARAKA HOLDING LTD, Cyprus, reg. no. HE 447833. TARAKA HOLDING LTD is not a bank, e-money institution or crypto-asset service provider. Payment and crypto-asset services are provided by licensed partners."
+      },
+      {
+        "title": "European Economic Area",
+        "text": "For users in the European Economic Area, payment services are provided by Equals Money Europe SA, authorised by the National Bank of Belgium."
+      },
+      {
+        "title": "United Kingdom",
+        "text": "For users with a UK market account, payment services are provided by Equals Money Plc. Equals Money Plc is authorised as a Payment Institution by the Financial Conduct Authority (FCA) with Firm Reference Number (FRN) 488396. Company registered in England & Wales No. 05539698. Registered Office: 3rd Floor, Vintners’ Place, 68 Upper Thames St, London, EC4V 3BJ."
+      }
+    ]
+  }
+}

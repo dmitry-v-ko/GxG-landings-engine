@@ -1,0 +1,33 @@
+{
+  "id": "film",
+  "type": "hero",
+  "description": "Left-aligned copy with an accent line over a full-height brand film feathered into the page",
+  "media_kinds": [
+    "video",
+    "wide"
+  ],
+  "shown_fields": [
+    "title",
+    "description",
+    "accent",
+    "buttons",
+    "media",
+    "eyebrow"
+  ],
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {}
+  },
+  "h1_count": 1,
+  "source": {
+    "url": "https://github.com/makperova/reverse-landing/blob/524a2e0478205b0e209529777106109db1ef36ea/public/index.html",
+    "date": "2026-12-23",
+    "author": "re:verse (makperova/reverse-landing)",
+    "licence_status": "rebuilt",
+    "licence": "ReVerse's own brand site, named by the owner on 2026-12-23 as the source of styles and elements; composition rebuilt from catalogue primitives, no upstream code, copy or CSS copied",
+    "strength": "Left-aligned copy with an accent line over a full-height brand film feathered into the page",
+    "breakdown": "The original site's Hero section maps to hero/film; composition uses catalogue primitives and token roles with static native HTML."
+  }
+}

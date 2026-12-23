@@ -46,6 +46,8 @@ export function checkPage({ page, assets = {} }, blocks) {
       }
     }
     if (section.type === 'control' && Boolean(section.content.privacy) !== Boolean(section.content.media?.security)) invalid(`${field}/content/privacy`, 'privacy copy and its security screen must be supplied together');
+    const anchor = section.options?.anchor;
+    if (anchor && page.sections.some(other => other !== section && (other.type === anchor || other.options?.anchor === anchor))) invalid(`${field}/options/anchor`, 'anchor duplicates another section id');
     headings += variant.h1_count;
   }
   if (page.sections[0].type !== 'hero') invalid('page/sections', 'hero must be first');
