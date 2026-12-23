@@ -231,6 +231,11 @@ export function validateSettings(s) {
     )
       throw Error("baseUrl: HTTPS origin без пути");
   }
+  if (s.hubPagesOrigin !== undefined) {
+    const u = new URL(s.hubPagesOrigin);
+    if (u.protocol !== "https:" || u.pathname !== "/" || u.search || u.hash || u.username || u.password)
+      throw Error("hubPagesOrigin: HTTPS origin без пути");
+  }
   if (s.analyticsId && !/^G-[A-Z0-9]+$/.test(s.analyticsId))
     throw Error("analyticsId: ожидается GA4 G-…");
   if (s.posthogKey && !/^phc_[A-Za-z0-9]+$/.test(s.posthogKey))
