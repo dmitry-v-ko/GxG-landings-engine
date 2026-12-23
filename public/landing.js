@@ -1,4 +1,26 @@
 (() => {
+  // UI messages follow the page language: Russian pages keep Russian, every other locale gets English.
+  const text = (document.documentElement?.lang ?? "ru").toLowerCase().startsWith("ru")
+    ? {
+        demo: "Демонстрация: приём заявок пока не включён. Email никуда не отправлен.",
+        sending: "Отправляем…",
+        local: "Тестовая заявка сохранена локально. Письмо не отправлялось.",
+        done: "Вы в списке. Мы свяжемся с вами по email.",
+        noReceiver: "Приём заявок пока не подключён. Пожалуйста, вернитесь позже.",
+        failed: "Не удалось отправить заявку. Попробуйте ещё раз.",
+        play: "Включить видео",
+        pause: "Пауза видео",
+      }
+    : {
+        demo: "Demo: sign-ups are not switched on yet. Your email was not sent anywhere.",
+        sending: "Sending…",
+        local: "Test sign-up saved locally. No email was sent.",
+        done: "You are on the list. We will email you.",
+        noReceiver: "Sign-ups are not connected yet. Please come back later.",
+        failed: "Could not send your sign-up. Please try again.",
+        play: "Play video",
+        pause: "Pause video",
+      };
   const body = document.body,
     version = body.dataset.version,
     campaign = body.dataset.campaign,
@@ -188,12 +210,15 @@
   });
   window.addEventListener("pageshow", stopIfWithdrawn);
   if ((gaValid || phValid) && !preview) {
-    consentSettings.hidden = false;
+    // data-consent-prompt="off" (engine client config consentPrompt: false): the consent question is not
+    // shown, so nobody consents and tracking stays off unless this browser said yes before.
+    const prompt = body.dataset.consentPrompt !== "off";
+    consentSettings.hidden = !prompt;
     const gaNotice = consentBox.querySelector("[data-consent-ga]");
     if (gaNotice) gaNotice.hidden = !gaValid;
     const consent = savedConsent();
     if (consent === "yes") enableAll();
-    else if (consent !== "no") consentBox.hidden = false;
+    else if (consent !== "no" && prompt) consentBox.hidden = false;
   }
   consentSettings?.addEventListener("click", () => {
     consentBox.hidden = false;
@@ -245,7 +270,7 @@
       const source = catalogue ? "closing" : form.dataset.source;
       if (preview || demo) {
         status.textContent =
-          "Демонстрация: приём заявок пока не включён. Email никуда не отправлен.";
+          text.demo;
         track("lead_failed", source, {
           failure_reason: "demo_mode",
         });
@@ -254,7 +279,7 @@
       const button = form.querySelector("button[type=submit]");
       button.disabled = true;
       form.dataset.submitting = "true";
-      status.textContent = "Отправляем…";
+      status.textContent = text.sending;
       try {
         const r = await fetch("/api/subscribe", {
           method: "POST",
@@ -275,8 +300,8 @@
         if (!r.ok || result.ok !== true)
           throw Error(result.error || "delivery_failed");
         status.textContent = result.local
-          ? "Тестовая заявка сохранена локально. Письмо не отправлялось."
-          : "Вы в списке. Мы свяжемся с вами по email.";
+          ? text.local
+          : text.done;
         form.dataset.done = "true";
         const fields = form.querySelector(catalogue ? ".email-label" : ".form-row");
         if (fields) fields.hidden = true;
@@ -298,8 +323,8 @@
         });
         status.textContent =
           err.message === "receiver_not_configured"
-            ? "Приём заявок пока не подключён. Пожалуйста, вернитесь позже."
-            : "Не удалось отправить заявку. Попробуйте ещё раз.";
+            ? text.noReceiver
+            : text.failed;
       } finally {
         button.disabled = false;
         form.dataset.submitting = "false";
@@ -328,15 +353,15 @@
         toggle.toggleAttribute("data-playing", !video.paused),
       );
     video.play().catch(() => {
-      toggle.textContent = "Включить видео";
+      toggle.textContent = text.play;
     });
     toggle.addEventListener("click", () => {
       if (video.paused) {
         video.play().catch(() => {});
-        toggle.textContent = "Пауза видео";
+        toggle.textContent = text.pause;
       } else {
         video.pause();
-        toggle.textContent = "Включить видео";
+        toggle.textContent = text.play;
       }
     });
   }

@@ -21,7 +21,7 @@ const { page, sections, logo, themeUrl, tracking } = data;
     <Header logo={logo} sections={sections} locale={page.locale} />
     <main>{sections.map(section => {
       const Component = variants[`../sections/${section.type}/variants/${section.variant}/index.astro`];
-      return <Component content={section.content} options={section.options ?? {}} media={section.media} />;
+      return <Component content={section.content} options={section.options ?? {}} media={section.media} locale={page.locale} />;
     })}</main>
     <Footer logo={logo} footer={page.footer} />
     <!-- catalogue:tracking -->
