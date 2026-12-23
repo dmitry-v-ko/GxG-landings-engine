@@ -1,7 +1,7 @@
 ---
-const { media, cinematic } = Astro.props;
+const { media, cinematic, locale } = Astro.props;
 ---
-{media.kind === 'video' ? cinematic && media.poster ? <div class="film"><img class="film-poster" src={media.poster.src} alt={media.poster.alt} /><video src={media.src} poster={media.poster.src} aria-label={media.alt} autoplay muted loop playsinline controls preload="metadata"></video><span class="film-caption">● звук</span></div> : <video src={media.src} aria-label={media.alt} controls preload="none"></video> : <img src={media.src} alt={media.alt} loading="lazy" decoding="async" />}
+{media.kind === 'video' ? cinematic && media.poster ? <div class="film"><img class="film-poster" src={media.poster.src} alt={media.poster.alt} /><video src={media.src} poster={media.poster.src} aria-label={media.alt} autoplay muted loop playsinline controls preload="metadata"></video><span class="film-caption">{locale === 'ru' ? '● звук' : '● sound'}</span></div> : <video src={media.src} aria-label={media.alt} controls preload="none"></video> : <img src={media.src} alt={media.alt} loading="lazy" decoding="async" />}
 <style>
   img, video { display: block; width: var(--layout-full); height: auto; border-radius: var(--radius-lg); object-fit: contain; }
 </style>

@@ -39,6 +39,7 @@ export function trackingAttributes(config, page) {
       invalidInput('tracking/variant_content', 'a durable variant content token is required');
   }
   if (config.demo !== undefined && typeof config.demo !== 'boolean') invalidInput('tracking/demo', 'a boolean is required');
+  if (config.consent_prompt !== undefined && typeof config.consent_prompt !== 'boolean') invalidInput('tracking/consent_prompt', 'a boolean is required');
   const list = config.utm_known ?? [];
   if (!Array.isArray(list) || list.some(v => typeof v !== 'string' || !/^[a-z0-9_.-]{1,64}$/.test(v)))
     invalidInput('tracking/utm_known', 'UTM identifiers are required');
@@ -58,6 +59,7 @@ export function trackingAttributes(config, page) {
     'data-environment': environment, 'data-posthog-host': host, 'data-posthog-key': projectKey,
     'data-version': `${config.hypothesis_key}-${page.key}`, 'data-campaign': config.utm_campaign ?? config.hypothesis_key,
     'data-preview': 'false', 'data-demo': String(config.demo === true), 'data-utm-known': known.join(' '), 'data-utm-campaigns': campaigns,
+    ...(config.consent_prompt === false ? { 'data-consent-prompt': 'off' } : {}),
   };
 }
 

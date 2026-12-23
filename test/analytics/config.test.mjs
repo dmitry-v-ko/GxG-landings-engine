@@ -36,3 +36,20 @@ test('[AC-19] explicit configured secret values are rejected in binary files and
     assert.throws(() => assertNoSecrets({ 'asset.bin': bytes }, [secret]), e => e.code === 'invalid_input' && !e.message.includes(secret));
   assertNoSecrets({ 'index.html': Buffer.from('phc_public') }, []);
 });
+
+test('consent_prompt false marks the page so the consent question is not shown; anything but a boolean is refused', () => {
+  const { tracking, page } = fixture();
+  assert.equal(trackingAttributes(tracking, page)['data-consent-prompt'], undefined);
+  assert.equal(trackingAttributes({ ...tracking, consent_prompt: false }, page)['data-consent-prompt'], 'off');
+  assert.equal(trackingAttributes({ ...tracking, consent_prompt: true }, page)['data-consent-prompt'], undefined);
+  assert.throws(() => trackingAttributes({ ...tracking, consent_prompt: 'no' }, page), e => e.code === 'invalid_input');
+});
+
+test('page script messages follow the page language: Russian for ru, English otherwise', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const script = await readFile(new URL('../../public/landing.js', import.meta.url), 'utf8');
+  const english = script.slice(script.indexOf(': {', script.indexOf('const text =')), script.indexOf('};', script.indexOf('const text =')));
+  assert.match(english, /You are on the list/);
+  assert.doesNotMatch(english.split(': {').at(-1), /[А-Яа-яЁё]/);
+  assert.match(script, /body\.dataset\.consentPrompt !== "off"/);
+});

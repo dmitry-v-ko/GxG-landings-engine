@@ -129,9 +129,11 @@ export async function createEngine({ config, env = process.env, storageTransport
   const analytics = {
     trackingConfig({ tenant, clientId }) {
       const client = config.clients.find(c => c.tenant === tenant && c.clientId === clientId);
-      return new PostHogTracking({ clients: client ? { [clientId]: {
+      const capture = new PostHogTracking({ clients: client ? { [clientId]: {
         host: client.posthogHost, projectKey: namedValue(env, client.posthogProjectKeyName),
       } } : {} }).trackingConfig({ clientId });
+      // consentPrompt false: pages do not ask for analytics consent, so they send nothing (owner 2026-12-23, temporary).
+      return client?.consentPrompt === false ? { ...capture, consent_prompt: false } : capture;
     },
   };
   const intentStore = new ApprovalServiceClient({ baseUrl: config.approval.baseUrl,

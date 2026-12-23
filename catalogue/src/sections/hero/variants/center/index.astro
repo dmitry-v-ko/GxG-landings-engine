@@ -3,7 +3,7 @@ import Section from '../../../../primitives/Section.astro';
 import Title from '../../../../primitives/Title.astro';
 import Cta from '../../../../primitives/Cta.astro';
 import Media from '../../../../primitives/Media.astro';
-const { content, options, media } = Astro.props;
+const { content, options, media, locale } = Astro.props;
 ---
 <Section id="hero" scene="hero" align={options.align}>
   <div class="copy" data-align={options.align}>
@@ -11,7 +11,7 @@ const { content, options, media } = Astro.props;
     {content.description && <p>{content.description}</p>}
     {content.buttons && <div class="actions" data-align={options.align}>{content.buttons.map(button => <Cta label={button.label} />)}</div>}
   </div>
-  {media && <div class="scene-media"><Media media={media} cinematic /></div>}
+  {media && <div class="scene-media"><Media media={media} cinematic locale={locale} /></div>}
 </Section>
 <style>
   .copy { max-width: var(--size-copy); margin-inline: auto; text-align: center; }
