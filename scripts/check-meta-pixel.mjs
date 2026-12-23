@@ -33,7 +33,11 @@ async function route(request) {
   const { hostname } = new URL(request.url());
   if (simulated[hostname]) return simulated[hostname];
   if (!passthrough.has(hostname) || !['GET', 'HEAD'].includes(request.method())) return null;
-  const response = await fetch(request.url(), { headers: { 'user-agent': request.headers()['user-agent'] ?? 'landing-check' } });
+  let response;
+  // A dropped connection is retried once; a page asset that still fails is aborted and shows up in the results.
+  for (let attempt = 0; !response && attempt < 2; attempt++)
+    response = await fetch(request.url(), { headers: { 'user-agent': request.headers()['user-agent'] ?? 'landing-check' } }).catch(() => null);
+  if (!response) return null;
   return { status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/octet-stream' }, body: Buffer.from(await response.arrayBuffer()) };
 }
 
