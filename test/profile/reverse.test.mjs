@@ -8,15 +8,15 @@ test('[AC-29] committed ReVerse v1 remains immutable under its approved bundle p
   await source.get({ tenant: 't-pilot', clientId: 'reverse', version: 1, pinnedChecksum: 'c8826079d2a1261ebada006079812bd043f9bf5621c3d449d4ec25217aa01ea8' });
 });
 
-test('[AC-11] upload-ready ReVerse v1 validates and all token assets are available', async () => {
+test('[AC-11] upload-ready ReVerse v2 validates and all token assets are available', async () => {
   const root = fileURLToPath(new URL('../fixtures/profiles/', import.meta.url));
   const source = new FixtureProfileSource({ root, tenant: 't-pilot' });
   const args = { tenant: 't-pilot', clientId: 'reverse' };
   const version = await source.latest(args);
   const { profile, files } = await source.get({ ...args, version });
-  assert.equal(version, 1);
+  assert.equal(version, 2);
   assert.equal(profile.display_name, 're:verse');
-  assert.deepEqual(profile.locales, ['ru']);
+  assert.equal(profile.locales, undefined);
   assert.equal(profile.tokens.color.background, '#070c10');
   assert.equal(profile.tokens.color.accent, '#9cc3d9');
   assert.equal(profile.tokens.radius.button, '100px');

@@ -74,7 +74,9 @@ export function validatePublishInput(input, { profile, catalogue }) {
     const field = `variants[${i}]`;
     if (keys.has(page.key)) invalidInput(`${field}.key`, "duplicate variant key");
     keys.add(page.key);
-    if (!profile.locales?.includes(page.locale)) invalidInput(`${field}.locale`, "locale is absent from the profile");
+    if (!/^[a-z]{2}(-[A-Z]{2})?$/.test(page.locale)) invalidInput(`${field}.locale`, "locale must look like en or en-US");
+    // A profile may narrow locales; without the field any well-formed locale passes.
+    if (profile.locales !== undefined && !profile.locales.includes(page.locale)) invalidInput(`${field}.locale`, "locale is absent from the profile");
     let headings = 0;
     for (const [j, section] of page.sections.entries()) {
       const sectionField = `${field}.sections[${j}]`;
