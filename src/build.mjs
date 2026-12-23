@@ -160,6 +160,15 @@ export async function build({
         outputDirectory: "public",
         cleanUrls: true,
         trailingSlash: true,
+        // Pages the Hub marketer publishes live in their own Vercel project; served here so one domain holds both.
+        ...(settings.hubPagesOrigin
+          ? {
+              rewrites: ["h", "_astro", "_assets", "_tracking"].map((prefix) => ({
+                source: `/${prefix}/:path*`,
+                destination: `${settings.hubPagesOrigin.replace(/\/$/, "")}/${prefix}/:path*`,
+              })),
+            }
+          : {}),
         redirects: [
           {
             source: "/",

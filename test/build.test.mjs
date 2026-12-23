@@ -47,3 +47,22 @@ test("build produces only selected static routes and deployable API, without stu
     "admin",
   ]);
 });
+
+test("hubPagesOrigin serves the Hub marketer pages on the versions domain; without it there are no rewrites", async () => {
+  const root = await fixtureRoot();
+  const output = await mkdtemp(join(tmpdir(), "reverse-build-"));
+  const plain = await mod.build({ root, codes: ["budget"], outputRoot: output });
+  assert.equal(JSON.parse(await readFile(join(plain.directory, "vercel.json"), "utf8")).rewrites, undefined);
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(join(root, "data/settings.json"), JSON.stringify({ baseUrl: "", demoMode: true, hubPagesOrigin: "https://hub.example.app" }));
+  const routed = await mod.build({ root, codes: ["budget"], outputRoot: await mkdtemp(join(tmpdir(), "reverse-build-")) });
+  const config = JSON.parse(await readFile(join(routed.directory, "vercel.json"), "utf8"));
+  assert.deepEqual(config.rewrites.map((r) => [r.source, r.destination]), [
+    ["/h/:path*", "https://hub.example.app/h/:path*"],
+    ["/_astro/:path*", "https://hub.example.app/_astro/:path*"],
+    ["/_assets/:path*", "https://hub.example.app/_assets/:path*"],
+    ["/_tracking/:path*", "https://hub.example.app/_tracking/:path*"],
+  ]);
+  await writeFile(join(root, "data/settings.json"), JSON.stringify({ baseUrl: "", demoMode: true, hubPagesOrigin: "http://hub.example.app/x" }));
+  await assert.rejects(mod.build({ root, codes: ["budget"], outputRoot: output }), /hubPagesOrigin/);
+});
