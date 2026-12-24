@@ -37,9 +37,9 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
     assert.equal(event.api_key, 'phc_publicTest');
     assert.equal(event.distinct_id, p.events()[0].distinct_id);
   }
-  assert.ok(p.requests.filter(r => r.url !== '/api/subscribe').every(r => r.url === 'https://eu.i.posthog.com/i/v0/e/' && r.options.redirect === 'error'));
+  assert.ok(p.requests.filter(r => r.url !== '/api/hub-subscribe/').every(r => r.url === 'https://eu.i.posthog.com/i/v0/e/' && r.options.redirect === 'error'));
   assert.ok(!JSON.stringify(p.events()).includes('@'));
-  assert.equal(p.requests.find(r => r.url === '/api/subscribe').body.email, 'person@example.com');
+  assert.equal(p.requests.find(r => r.url === '/api/hub-subscribe/').body.email, 'person@example.com');
 });
 
 test('[AC-12] a channel source equal to the hypothesis key reaches analytics as other', async () => {
