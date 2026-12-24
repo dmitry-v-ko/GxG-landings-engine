@@ -55,7 +55,20 @@
     campaigns = new Set([...known, ...list(body.dataset.utmCampaigns)]);
   const utm = {},
     safeUtm = {};
+  // Attribution survives moves inside the site within one tab: the link's own parameters win; a page opened
+  // without any keeps the ones the tab arrived with. Stored only in this tab (sessionStorage), never sent elsewhere.
+  const ATTRIBUTION = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ad_id"];
   const params = new URLSearchParams(location.search);
+  try {
+    const own = ATTRIBUTION.filter((k) => params.has(k));
+    if (own.length) {
+      if (!sessionStorage.getItem("reverse-attribution"))
+        sessionStorage.setItem("reverse-attribution", JSON.stringify(Object.fromEntries(own.map((k) => [k, params.get(k).slice(0, 150)]))));
+    } else {
+      const saved = JSON.parse(sessionStorage.getItem("reverse-attribution") || "{}");
+      for (const k of ATTRIBUTION) if (typeof saved[k] === "string") params.set(k, saved[k]);
+    }
+  } catch {}
   for (const k of [
     "utm_source",
     "utm_medium",
@@ -103,6 +116,7 @@
     marketing = false,
     pixelReady = false,
     pixelViewSent = false,
+    pixelLeadSent = false,
     gtmLoaded = false;
   // The saved answer is shared by all tabs. Without storage a refusal could not reach them,
   // so storage that cannot be read or written counts as a refusal.
@@ -472,7 +486,7 @@
       form.dataset.submitting = "true";
       status.textContent = text.sending;
       try {
-        const r = await fetch("/api/subscribe", {
+        const r = await fetch(catalogue ? "/api/hub-subscribe/" : "/api/subscribe", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: AbortSignal.timeout(15000),
@@ -485,6 +499,7 @@
             campaign,
             build: body.dataset.build,
             utm,
+            ...(safeUtm.ad_id ? { ad_id: safeUtm.ad_id } : {}),
           }),
         });
         const result = await r.json();
@@ -499,7 +514,14 @@
         const consent = form.querySelector(".consent");
         if (consent) consent.hidden = true;
         track("lead_submitted", source);
-        if (result.saved === "loops") track("lead_saved", source);
+        if (result.saved === "loops") {
+          track("lead_saved", source);
+          // Meta Lead only for a confirmed write, once per page, with marketing consent; never the email.
+          if (marketing && pixelReady && !pixelLeadSent) {
+            window.fbq("track", "Lead", { content_name: version });
+            pixelLeadSent = true;
+          }
+        }
       } catch (err) {
         track("lead_failed", source, {
           failure_reason: [

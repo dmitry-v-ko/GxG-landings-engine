@@ -19,6 +19,7 @@ export function validateLead(body, versions) {
     "utm_term",
   ])
     if (typeof body.utm?.[k] === "string") utm[k] = body.utm[k].slice(0, 150);
+  const adId = /^\d{16,20}$/.test(body.ad_id ?? "") ? body.ad_id : undefined;
   return {
     email,
     version: body.version,
@@ -26,6 +27,7 @@ export function validateLead(body, versions) {
     source: body.source,
     consent: true,
     utm,
+    ...(adId ? { ad_id: adId } : {}),
     created_at: new Date().toISOString(),
   };
 }

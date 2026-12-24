@@ -173,6 +173,8 @@ export async function build({
               // trailingSlash is on here: a page path ends with "/", which :path* alone does not match.
               rewrites: [
                 { source: "/h/:path*/", destination: `${settings.hubPagesOrigin.replace(/\/$/, "")}/h/:path*/` },
+                // Hub pages send their sign-ups to the Hub's own handler; this site's /api/subscribe stays for its pages.
+                { source: "/api/hub-subscribe/", destination: `${settings.hubPagesOrigin.replace(/\/$/, "")}/api/hub-subscribe/` },
                 ...["_astro", "_assets", "_tracking"].map((prefix) => ({
                   source: `/${prefix}/:path*`,
                   destination: `${settings.hubPagesOrigin.replace(/\/$/, "")}/${prefix}/:path*`,
