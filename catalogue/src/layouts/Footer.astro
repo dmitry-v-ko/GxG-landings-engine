@@ -4,7 +4,8 @@ const { logo, footer } = Astro.props;
 <footer class="site-footer">
   <div class="footer-top">
     {logo && <a href="#hero"><img src={logo.src} alt={logo.alt} width="113" height="20" /></a>}
-    {footer && <><p>{footer.contact}</p><p class="footer-copyright">{footer.copyright}</p></>}
+    {footer && <>{footer.contact_href ? <a class="footer-contact" href={footer.contact_href}>{footer.contact}</a> : <p>{footer.contact}</p>}<p class="footer-copyright">{footer.copyright}</p></>}
   </div>
-  {footer && <div class="footer-columns">{footer.columns.map(column => <div><p class="footer-label">{column.title}</p><p>{column.text}</p></div>)}</div>}
+  {footer?.title && <p class="footer-label footer-title">{footer.title}</p>}
+  {footer && <div class="footer-columns">{footer.columns.map(column => <div>{column.title && <p class="footer-label">{column.title}</p>}<p>{column.text}{column.links && <> {column.links.map((link, index) => <>{index > 0 && ' · '}<a class="footer-link" href={link.href}>{link.label}</a></>)}</>}</p></div>)}</div>}
 </footer>

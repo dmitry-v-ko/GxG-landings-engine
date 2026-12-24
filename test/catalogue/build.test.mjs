@@ -243,3 +243,13 @@ test('a build whose last checks finish after the deadline is refused', async () 
   } }).build(fixture(), { deadline: Date.now() + 8000 }), error => error.code === 'invalid_input' && /deadline/.test(error.message));
   assert.ok(checked, 'the build itself finished inside the budget');
 });
+
+test('trusted footer links are allowed only as the listed a href', () => {
+  const links = ['https://revrs.ai/legal', 'mailto:hello@revrs.ai'];
+  checkHtml({ 'index.html': Buffer.from('<h1>Safe</h1><a href="https://revrs.ai/legal">Legal</a><a href="mailto:hello@revrs.ai">Mail</a>') }, { links });
+  for (const html of [
+    '<a href="https://revrs.ai/other">Other</a>',
+    '<img src="https://revrs.ai/legal" alt="">',
+    '<link rel="stylesheet" href="https://revrs.ai/legal">',
+  ]) assert.throws(() => checkHtml({ 'index.html': Buffer.from('<h1>Safe</h1>' + html) }, { links }), error => error.code === 'invalid_input', html);
+});

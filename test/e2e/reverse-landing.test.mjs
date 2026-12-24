@@ -45,6 +45,8 @@ test('the full ReVerse catalogue landing is published end to end by an agent', a
   assert.ok(html.includes(example.seo.title), 'page title');
   assert.match(html, /<form[^>]*>/, 'lead form');
   assert.match(html, /analytics-consent/);
+  for (const href of ['mailto:hello@revrs.ai', 'https://revrs.ai/legal', 'https://revrs.ai/terms', 'https://revrs.ai/cookies']) assert.ok(html.includes(`href="${href}"`), `footer link ${href} from the client profile`);
+  assert.ok(html.includes('Regulatory disclosure'), 'footer disclosure from the client profile');
   for (const secret of [s.env.VERCEL_TOKEN, s.env.HUB_AGENT_TOKEN, s.env.HUB_GATEWAY_TOKEN]) assert.ok(!html.includes(secret));
 
   let chromium;

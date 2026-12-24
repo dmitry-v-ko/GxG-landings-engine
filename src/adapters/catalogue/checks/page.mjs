@@ -4,14 +4,14 @@ const slug = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 4
 const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const assetsValidator = ajv.compile({
   type: 'object', additionalProperties: false, $defs: profileSchema.$defs,
-  properties: { images: profileSchema.properties.images, logo: profileSchema.properties.logo, files: { type: 'object' } },
+  properties: { images: profileSchema.properties.images, logo: profileSchema.properties.logo, footer: profileSchema.properties.footer, files: { type: 'object' } },
 });
 const pageValidator = ajv.compile({
-  type: 'object', additionalProperties: false, required: ['locale', 'seo', 'sections'],
+  type: 'object', additionalProperties: false, required: ['locale', 'seo', 'sections'], $defs: profileSchema.$defs,
   properties: {
     key: slug, layout: { const: 'landing' }, theme: slug,
     locale: { type: 'string', pattern: '^[a-z]{2}(-[A-Z]{2})?$' },
-    footer: { type: 'object', additionalProperties: false, required: ['contact', 'copyright', 'columns'], properties: { contact: text(120), copyright: text(160), columns: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['title', 'text'], properties: { title: text(80), text: text(600) } } } } },
+    footer: profileSchema.properties.footer,
     seo: { type: 'object', additionalProperties: false, required: ['title', 'description'], properties: { title: text(200), description: text(500) } },
     sections: { type: 'array', minItems: 2, maxItems: 20, items: {
       type: 'object', additionalProperties: false, required: ['type', 'variant', 'content'],

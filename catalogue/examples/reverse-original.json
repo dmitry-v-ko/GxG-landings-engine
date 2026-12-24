@@ -285,18 +285,31 @@
   ],
   "footer": {
     "contact": "hello@revrs.ai",
+    "contact_href": "mailto:hello@revrs.ai",
     "copyright": "© 2026 re:verse · Private beta",
+    "title": "Regulatory disclosure",
     "columns": [
       {
-        "title": "Regulatory disclosure",
-        "text": "re:verse is a product of TARAKA HOLDING LTD, Cyprus, reg. no. HE 447833. TARAKA HOLDING LTD is not a bank, e-money institution or crypto-asset service provider. Payment and crypto-asset services are provided by licensed partners."
+        "text": "re:verse is a product of TARAKA HOLDING LTD, Cyprus, reg. no. HE 447833. TARAKA HOLDING LTD is not a bank, e-money institution or crypto-asset service provider. Payment and crypto-asset services are provided by licensed partners.",
+        "links": [
+          {
+            "label": "Legal notice",
+            "href": "https://revrs.ai/legal"
+          },
+          {
+            "label": "Terms and Conditions",
+            "href": "https://revrs.ai/terms"
+          },
+          {
+            "label": "Cookies Policy",
+            "href": "https://revrs.ai/cookies"
+          }
+        ]
       },
       {
-        "title": "European Economic Area",
         "text": "For users in the European Economic Area, payment services are provided by Equals Money Europe SA, authorised by the National Bank of Belgium."
       },
       {
-        "title": "United Kingdom",
         "text": "For users with a UK market account, payment services are provided by Equals Money Plc. Equals Money Plc is authorised as a Payment Institution by the Financial Conduct Authority (FCA) with Firm Reference Number (FRN) 488396. Company registered in England & Wales No. 05539698. Registered Office: 3rd Floor, Vintners’ Place, 68 Upper Thames St, London, EC4V 3BJ."
       }
     ]

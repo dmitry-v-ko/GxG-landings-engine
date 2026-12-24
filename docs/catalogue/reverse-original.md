@@ -37,6 +37,15 @@ New blocks, available to every caller through `list()`:
 
 Existing variants, their output and the Design C example are unchanged.
 
+## Footer
+
+The footer is brand data, not page content: `footer` in the client profile
+(`docs/schemas/client-profile.v1.schema.json`, reverse profile v4) carries the
+contact, copyright, the "Regulatory disclosure" text and the original links
+(Legal notice, Terms and Conditions, Cookies Policy on revrs.ai, mailto
+contact). Every engine page of the client gets it; agents cannot write it. The
+output gate allows exactly these links, and only as `a href`.
+
 ## Known differences from the original
 
 - Hero and closing buttons: the original opens an inline email form on click;
@@ -47,7 +56,6 @@ Existing variants, their output and the Design C example are unchanged.
   film needs a script and is not reproduced.
 - Intent: the original's two numbered lines become the request card and response.
 - Prevention: the closing sentence is shown above the list, not below it.
-- Footer: the legal-page links are not rendered; disclosure text is kept.
 
 ## Local review
 
