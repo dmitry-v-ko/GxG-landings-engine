@@ -15,9 +15,9 @@
     "kind": "loops",
     "client": "reverse",
     "apiKeyEnv": "LOOPS_API_KEY_REVERSE",
-    "mailingListId": "",
+    "mailingListId": "cmy1u8y5ucrp50kvcelpkhwpa",
     "userGroup": "reverse-waitlist",
-    "consentTextVersion": ""
+    "consentTextVersion": "2026-12-24"
   },
   "analytics": {
     "metaPixelId": "2358199994938969",

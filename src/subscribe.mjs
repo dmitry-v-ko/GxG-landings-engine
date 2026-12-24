@@ -51,7 +51,10 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "receiver_not_configured" });
   if (runtime.leadDelivery?.kind === "loops") {
     try {
-      await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion }, { host });
+      // Pages published before a consent version was configured recorded none. Their text is fixed in their own
+      // immutable HTML (landingVersion and landingCampaign name the page), so the lead says so instead of borrowing
+      // today's version.
+      await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion || "as-shown-on-page" }, { host });
       return res.status(200).json({ ok: true, saved: "loops" });
     } catch (e) {
       if (e.code === "loops_not_configured")

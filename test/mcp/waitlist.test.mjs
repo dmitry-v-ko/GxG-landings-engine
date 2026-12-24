@@ -103,6 +103,15 @@ test('the client domain reaches the Hub handler through /api/hub-subscribe/: its
   assert.equal(calls.length, 2);
 });
 
+test('a page recorded without a consent version still saves, labelled as the text shown on that page', async t => {
+  const { files, pages } = await publishedArtifact(t, { waitlist: { delivery: async () => delivery, settings: async () => live } });
+  const registry = Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, { ...v, consentTextVersion: '' }]));
+  const handler = await load({ ...files, 'api/_lib/pages.json': Buffer.from(JSON.stringify(registry)) });
+  const calls = fakeNetwork(t);
+  assert.deepEqual(await post(handler, leadFor(Object.keys(pages)[0])), { status: 200, body: { ok: true, saved: 'loops' } });
+  assert.equal(JSON.parse(calls[0][1].body).waitlistConsentVersion, 'as-shown-on-page');
+});
+
 test('landing settings allow the public base URL host', () => {
   assert.deepEqual(landingSettings(JSON.stringify({ baseUrl: 'https://lp.revrs.ai', demoMode: false })).allowedHosts, ['lp.revrs.ai']);
   assert.equal(landingSettings('{}').allowedHosts, undefined);
