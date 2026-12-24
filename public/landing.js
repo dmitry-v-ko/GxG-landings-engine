@@ -331,8 +331,8 @@
     css.textContent = CONSENT_CSS + `#cc-main{--cc-font-family:${style.fontFamily};--cc-bg:${background};--cc-primary-color:${ink};` +
       `--cc-secondary-color:${ink};--cc-btn-primary-bg:${ink};--cc-btn-primary-color:${background};--cc-btn-primary-border-color:${ink};` +
       `--cc-btn-primary-hover-bg:${background};--cc-btn-primary-hover-color:${ink};--cc-btn-primary-hover-border-color:${ink};` +
-      `--cc-btn-secondary-bg:${ink};--cc-btn-secondary-color:${background};--cc-btn-secondary-border-color:${ink};` +
-      `--cc-btn-secondary-hover-bg:${background};--cc-btn-secondary-hover-color:${ink};--cc-btn-secondary-hover-border-color:${ink};` +
+      `--cc-btn-secondary-bg:${background};--cc-btn-secondary-color:${ink};--cc-btn-secondary-border-color:${ink};` +
+      `--cc-btn-secondary-hover-bg:${ink};--cc-btn-secondary-hover-color:${background};--cc-btn-secondary-hover-border-color:${ink};` +
       `--cc-btn-border-radius:${radius};--cc-separator-border-color:${ink}33;--cc-toggle-on-bg:${ink};--cc-toggle-on-knob-bg:${background};` +
       `--cc-cookie-category-block-bg:${background};--cc-cookie-category-block-border:${ink}33;--cc-cookie-category-block-hover-bg:${background};` +
       `--cc-footer-bg:${background};--cc-footer-color:${ink};--cc-footer-border-color:${ink}33;--cc-link-color:${ink}}` +
@@ -351,7 +351,7 @@
     consentSettings.hidden = false;
     CookieConsent.run({
       guiOptions: {
-        consentModal: { layout: "bar inline", position: "bottom", equalWeightButtons: true, flipButtons: false },
+        consentModal: { layout: "bar inline", position: "bottom", equalWeightButtons: false, flipButtons: false },
         preferencesModal: { layout: "box", equalWeightButtons: true, flipButtons: false },
       },
       disablePageInteraction: false,

@@ -84,6 +84,10 @@ export async function checkMetaPixel(browser, url, { route, fbevents = simulated
   await wait(page);
   result.promptShown = await ui.shown(page);
   result.ownPromptShown = await page.$eval('.analytics-consent', b => !b.hidden);
+  if (consent === 'banner') {
+    result.bannerActions = await page.locator('#cc-main .cm button').evaluateAll(buttons =>
+      buttons.map(button => [button.textContent.trim(), getComputedStyle(button).backgroundColor]));
+  }
   result.beforeConsent = log.length;
   if (result.promptShown) {
     await ui.refuse(page);
