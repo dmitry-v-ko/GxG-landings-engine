@@ -47,7 +47,7 @@
     "notes": "Estimated agent reconstruction time; excludes shared testing and gallery work."
   },
   "review": {
-    "status": "pending",
-    "notes": "Awaiting owner acceptance against the original site; automated checks do not constitute visual acceptance."
+    "status": "accepted",
+    "notes": "Owner decision, 24 Dec 2026: the full original reVerse test page built from these blocks (lp.revrs.ai original-full) is accepted. This records the owner decision, not independent verification of an upstream licence."
   }
 }
