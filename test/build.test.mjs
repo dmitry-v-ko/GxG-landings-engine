@@ -59,6 +59,7 @@ test("hubPagesOrigin serves the Hub marketer pages on the versions domain; witho
   const config = JSON.parse(await readFile(join(routed.directory, "vercel.json"), "utf8"));
   assert.deepEqual(config.rewrites.map((r) => [r.source, r.destination]), [
     ["/h/:path*/", "https://hub.example.app/h/:path*/"],
+    ["/api/hub-subscribe/", "https://hub.example.app/api/hub-subscribe/"],
     ["/_astro/:path*", "https://hub.example.app/_astro/:path*"],
     ["/_assets/:path*", "https://hub.example.app/_assets/:path*"],
     ["/_tracking/:path*", "https://hub.example.app/_tracking/:path*"],

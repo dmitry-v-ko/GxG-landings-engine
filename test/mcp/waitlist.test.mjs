@@ -34,10 +34,10 @@ async function publishedArtifact(t, options) {
   return { h, files, pages, handler: await load(files) };
 }
 
-async function post(handler, body) {
+async function post(handler, body, headers = { host: 'example.test', origin: 'https://example.test' }) {
   const result = {};
   const res = { setHeader() {}, status(s) { result.status = s; return this; }, json(v) { result.body = v; return this; } };
-  await handler({ method: 'POST', headers: { host: 'example.test', origin: 'https://example.test', 'content-type': 'application/json' }, body }, res);
+  await handler({ method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body }, res);
   return result;
 }
 
@@ -83,6 +83,31 @@ test('a Hub publication carries a working /api/subscribe with the client config 
     { ...leadFor(keys[0]), consent: false }, { ...leadFor(`${build}/${version}`), version: '__proto__' }])
     assert.equal((await post(handler, bad)).status, 400);
   assert.equal(calls.length, 1);
+});
+
+test('the client domain reaches the Hub handler through /api/hub-subscribe/: its Origin is allowed, others are not', async t => {
+  const settings = async () => ({ ...live, allowedHosts: ['lp.example.test'] });
+  const { files, pages, handler } = await publishedArtifact(t, { waitlist: { delivery: async () => delivery, settings } });
+  assert.equal(Buffer.from(files['api/hub-subscribe.mjs']).toString(), 'export { default } from "./subscribe.mjs";\n');
+  assert.deepEqual(JSON.parse(Buffer.from(files['api/_lib/runtime.json'])).allowedHosts, ['lp.example.test']);
+  const calls = fakeNetwork(t);
+  const lead = { ...leadFor(Object.keys(pages)[0]), ad_id: '120212345678901234' };
+  const rewritten = { host: 'hub.vercel.example', origin: 'https://lp.example.test' };
+  assert.deepEqual(await post(handler, lead, rewritten), { status: 200, body: { ok: true, saved: 'loops' } });
+  const contact = JSON.parse(calls[0][1].body);
+  assert.equal(contact.adId, '120212345678901234');
+  assert.match(contact.source, /@lp\.example\.test$/);
+  assert.equal((await post(handler, lead, { host: 'hub.vercel.example', origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post(handler, { ...lead, ad_id: '+15551234567' }, rewritten)).status, 200);
+  assert.equal(JSON.parse(calls[1][1].body).adId, undefined);
+  assert.equal((await post(handler, { ...lead, ad_id: ['120212345678901234'] }, rewritten)).status, 200);
+  assert.equal(JSON.parse(calls[2][1].body).adId, undefined);
+  assert.equal(calls.length, 3);
+});
+
+test('landing settings allow the public base URL host', () => {
+  assert.deepEqual(landingSettings(JSON.stringify({ baseUrl: 'https://lp.revrs.ai', demoMode: false })).allowedHosts, ['lp.revrs.ai']);
+  assert.equal(landingSettings('{}').allowedHosts, undefined);
 });
 
 test('demo mode from the landing settings reaches the Hub handler and the page', async t => {

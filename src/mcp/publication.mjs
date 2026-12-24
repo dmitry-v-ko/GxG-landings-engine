@@ -117,7 +117,7 @@ export async function execute(body, claims, access, ports) {
   const pages = Object.fromEntries(body.args.variants.map(page => [`${buildId}/${body.args.hypothesis.key}-${page.key}`,
     { campaign, consentTextVersion: leadDelivery?.consentTextVersion ?? '' }]));
   const files = { ...await buildFiles(body.args, snapshot, ports.catalogue, tracking),
-    ...await waitlistFiles({ source: 'hub', leadDelivery, demoMode: settings.demoMode, pages }) };
+    ...await waitlistFiles({ source: 'hub', leadDelivery, demoMode: settings.demoMode, pages, allowedHosts: settings.allowedHosts ?? [] }) };
   await access.resolve(identity, body.args.client_ref, 'propose');
   await ports.intentStore.dispatch(body.execution_id, body.execution_token);
   try {

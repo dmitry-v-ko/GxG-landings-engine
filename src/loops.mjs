@@ -78,6 +78,7 @@ export function loopsContact(lead, delivery, { host, list, now = new Date() } = 
   };
   for (const [k, prop] of Object.entries(UTM)) if (lead.utm?.[k]) contact[prop] = lead.utm[k];
   if (PAIR_ID.test(lead.utm?.utm_content ?? "")) contact.pairId = lead.utm.utm_content;
+  if (lead.ad_id) contact.adId = lead.ad_id;
   return contact;
 }
 

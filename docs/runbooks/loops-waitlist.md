@@ -2,9 +2,11 @@
 
 Owner decision, 2026-12-19: landing forms write waitlist leads to Loops. Each client has its own Loops
 team (audience). reVerse leads go only to the separate "reVerse" Loops team, never to the GxG audience.
-Nothing is sent and no email is sent until the owner says yes separately: the forms stay in demo mode
-(`data/settings.json` → `demoMode: true`, packaged as `api/_lib/runtime.json`), and the reVerse config below is
-left empty on purpose.
+Owner decision, 2026-12-24: switch reVerse on. Its leads go to the Loops team REVRS, private list
+"reVerse waitlist" (`cmy1u8y5ucrp50kvcelpkhwpa`), consent text version `2026-12-24`; the contact properties below
+were created in REVRS on 2026-12-24. The key `LOOPS_API_KEY_REVERSE` is a REVRS team API key kept only in the
+Vercel project env of the project that serves the form. The owner's Loops plugin in Codex is an interactive agent
+connection, not a runtime credential. Demo mode is switched off in `data/settings.json` only after the key works.
 
 ## How it works
 

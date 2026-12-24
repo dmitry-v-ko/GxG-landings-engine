@@ -293,12 +293,12 @@ test("gxg-test reads its list from its own env variable and never uses reVerse's
   );
 });
 
-test("repository profiles: reVerse stays unconfigured, gxg-test uses its own variables", async () => {
+test("repository profiles: reVerse writes to its own REVRS list (owner decision 2026-12-24), gxg-test uses its own variables", async () => {
   const reverse = JSON.parse(await readFile("clients/reverse/profile.json", "utf8")).leadDelivery;
   const gxg = JSON.parse(await readFile("clients/gxg-test/profile.json", "utf8")).leadDelivery;
   assert.equal(reverse.apiKeyEnv, "LOOPS_API_KEY_REVERSE");
-  assert.equal(reverse.mailingListId, "");
-  assert.equal(reverse.consentTextVersion, "");
+  assert.equal(reverse.mailingListId, "cmy1u8y5ucrp50kvcelpkhwpa");
+  assert.equal(reverse.consentTextVersion, "2026-12-24");
   assert.deepEqual(gxg, gxgTest);
 });
 

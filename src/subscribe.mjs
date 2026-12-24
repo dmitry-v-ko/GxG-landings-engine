@@ -19,10 +19,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "method_not_allowed" });
   }
   const origin = req.headers.origin;
+  let host = req.headers.host;
   if (origin) {
     try {
-      if (new URL(origin).host !== req.headers.host)
+      const from = new URL(origin).host;
+      if (from !== req.headers.host && !(runtime.allowedHosts ?? []).includes(from))
         return res.status(403).json({ error: "invalid_origin" });
+      host = from;
     } catch {
       return res.status(403).json({ error: "invalid_origin" });
     }
@@ -48,7 +51,7 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "receiver_not_configured" });
   if (runtime.leadDelivery?.kind === "loops") {
     try {
-      await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion }, { host: req.headers.host });
+      await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion }, { host });
       return res.status(200).json({ ok: true, saved: "loops" });
     } catch (e) {
       if (e.code === "loops_not_configured")

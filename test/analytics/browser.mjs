@@ -2,6 +2,8 @@ import vm from 'node:vm';
 import { parse } from 'parse5';
 
 // Browser boundary for executing the emitted tracker against real built markup.
+// Studio pages post to /api/subscribe; Hub (catalogue) pages to /api/hub-subscribe/.
+const LEAD = /^\/api\/(?:subscribe|hub-subscribe\/)$/;
 export function openPage(files, { query = '', store = new Map(), writable = true, storage = true, subscribe = async () => Response.json({ ok: true }) } = {}) {
   const requests = [], listeners = {};
   function element(node) {
@@ -47,7 +49,7 @@ export function openPage(files, { query = '', store = new Map(), writable = true
     },
     fetch: async (url, options) => {
       requests.push({ url, options, body: JSON.parse(options.body) });
-      return url === '/api/subscribe' ? subscribe() : Response.json({});
+      return LEAD.test(url) ? subscribe() : Response.json({});
     },
     matchMedia: () => ({ matches: true }), CustomEvent: class {}, dispatchEvent() {},
     addEventListener: (type, fn) => { listeners[type] = fn; },
@@ -61,6 +63,6 @@ export function openPage(files, { query = '', store = new Map(), writable = true
     click: () => document.querySelector('[data-cta]')?.fire('click'),
     submit: () => document.querySelector('form')?.fire('submit'),
     fireWindow: (type, event = {}) => listeners[type]?.(event),
-    events: () => requests.filter(r => r.url !== '/api/subscribe').map(r => r.body),
+    events: () => requests.filter(r => !LEAD.test(r.url)).map(r => r.body),
   };
 }
