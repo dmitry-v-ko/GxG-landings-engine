@@ -19,7 +19,7 @@ export function validateLead(body, versions) {
     "utm_term",
   ])
     if (typeof body.utm?.[k] === "string") utm[k] = body.utm[k].slice(0, 150);
-  const adId = /^\d{16,20}$/.test(body.ad_id ?? "") ? body.ad_id : undefined;
+  const adId = typeof body.ad_id === "string" && /^\d{16,20}$/.test(body.ad_id) ? body.ad_id : undefined;
   return {
     email,
     version: body.version,

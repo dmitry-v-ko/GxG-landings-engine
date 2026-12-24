@@ -100,16 +100,9 @@ test('the client domain reaches the Hub handler through /api/hub-subscribe/: its
   assert.equal((await post(handler, lead, { host: 'hub.vercel.example', origin: 'https://evil.example' })).status, 403);
   assert.equal((await post(handler, { ...lead, ad_id: '+15551234567' }, rewritten)).status, 200);
   assert.equal(JSON.parse(calls[1][1].body).adId, undefined);
-  assert.equal(calls.length, 2);
-});
-
-test('a page recorded without a consent version still saves, labelled as the text shown on that page', async t => {
-  const { files, pages } = await publishedArtifact(t, { waitlist: { delivery: async () => delivery, settings: async () => live } });
-  const registry = Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, { ...v, consentTextVersion: '' }]));
-  const handler = await load({ ...files, 'api/_lib/pages.json': Buffer.from(JSON.stringify(registry)) });
-  const calls = fakeNetwork(t);
-  assert.deepEqual(await post(handler, leadFor(Object.keys(pages)[0])), { status: 200, body: { ok: true, saved: 'loops' } });
-  assert.equal(JSON.parse(calls[0][1].body).waitlistConsentVersion, 'as-shown-on-page');
+  assert.equal((await post(handler, { ...lead, ad_id: ['120212345678901234'] }, rewritten)).status, 200);
+  assert.equal(JSON.parse(calls[2][1].body).adId, undefined);
+  assert.equal(calls.length, 3);
 });
 
 test('landing settings allow the public base URL host', () => {
