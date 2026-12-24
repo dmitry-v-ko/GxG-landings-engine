@@ -178,7 +178,11 @@ function escapePlainText(html) {
   return html;
 }
 
-export function checkHtml(files, { posthogHost, tracking = false } = {}) {
+// links: the footer's trusted profile links (https pages and mailto), allowed only as an a href.
+export const footerLinks = footer => footer ? [footer.contact_href, ...footer.columns.flatMap(column => column.links ?? []).map(link => link.href)].filter(Boolean) : [];
+
+export function checkHtml(files, { posthogHost, tracking = false, links = [] } = {}) {
+  const allowedLinks = new Set(links);
   if (!files['index.html']) invalid('build', 'missing index.html');
   for (const [path, bytes] of Object.entries(files)) if (/\.(m?js|map)$/i.test(path) &&
     !(tracking && path === trackingPath.slice(1) && Buffer.from(bytes).equals(trackingScript)))
@@ -233,7 +237,7 @@ export function checkHtml(files, { posthogHost, tracking = false } = {}) {
       for (const attribute of attrs) {
         if (/^on/i.test(attribute.name) || attribute.name === 'srcdoc') invalid(field, 'unsafe attribute');
         if (['action', 'formaction'].includes(attribute.name) && attribute.value !== '/api/subscribe') invalid(field, 'unexpected form endpoint');
-        if (urlAttributes.has(attribute.name)) checkUrl(attribute.value, field);
+        if (urlAttributes.has(attribute.name) && !(node.tagName === 'a' && attribute.name === 'href' && allowedLinks.has(attribute.value))) checkUrl(attribute.value, field);
         if (attribute.name === 'ping') for (const value of attribute.value.trim().split(/\s+/)) checkUrl(value, field);
         if (['srcset', 'imagesrcset'].includes(attribute.name)) for (const candidate of attribute.value.split(',')) checkUrl(candidate.trim().split(/\s+/)[0], field);
         if (attribute.name === 'style') checkOutputCss(attribute.value, field, 'declarationList');
@@ -303,7 +307,8 @@ export class AstroCatalogue {
       }
       const sections = page.sections.map(section => ({ ...section, media: resolveSectionMedia(section, assets, base) }));
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
-      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
+      const footer = page.footer ?? assets.footer;
+      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page: footer ? { ...page, footer } : page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
       check();
       await this.runBuild({ root: temporary, deadline });
       const files = await readOutput(join(temporary, 'dist'));
@@ -312,7 +317,7 @@ export class AstroCatalogue {
       assertNoSecrets(files, secrets);
       for (const path of Object.keys(files).filter(path => /\.html$/i.test(path))) files[path] = Buffer.from(escapePlainText(files[path].toString()));
       assertNoSecrets(files, secrets);
-      checkHtml(files, { posthogHost: input.tracking.host ?? EU_HOST, tracking: true });
+      checkHtml(files, { posthogHost: input.tracking.host ?? EU_HOST, tracking: true, links: footerLinks(page.footer ?? assets.footer) });
       assertCatalogueTracking(Object.entries(files).filter(([path]) => /\.html$/i.test(path)).map(([path, bytes]) => ({ path, html: bytes.toString() })), { ...input.tracking, page });
       // Last, right before the result is accepted: anything that finishes after the deadline is refused.
       check();

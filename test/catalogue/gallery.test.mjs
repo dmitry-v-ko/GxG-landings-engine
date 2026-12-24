@@ -78,7 +78,12 @@ test('[AC-28] static gallery is generated from all intake manifests and preserve
       }
 
       assert.equal(elements.filter(n => n.tagName === 'script').length, 0);
-      assert.ok(!html.includes('https://'), 'previews must not fetch source code or assets');
+      const links = elements.filter(n => n.tagName === 'a').map(n => n.attrs.find(a => a.name === 'href')?.value);
+      assert.ok(!html.replace(/<a class="footer-link"[^>]*href="https:\/\/[^"]+"/g, '').includes('https://'), 'previews must not fetch source code or assets');
+      if (sample.id === 'reverse-original') {
+        assert.deepEqual(links.filter(href => /^(https|mailto):/.test(href)), ['mailto:hello@revrs.ai', 'https://revrs.ai/legal', 'https://revrs.ai/terms', 'https://revrs.ai/cookies'], 'original footer links');
+        assert.equal(elements.filter(n => n.attrs?.some(a => a.name === 'class' && a.value.split(' ').includes('footer-title'))).length, 1);
+      }
       assert.equal(elements.filter(n => n.tagName === 'form').length, sample.composed || sample.key.startsWith('lead/') ? 1 : 0, 'forms belong only to lead previews or the page ending');
     }
     await writeFile(join(output, 'stale-preview.html'), 'Old candidate');

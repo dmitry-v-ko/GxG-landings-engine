@@ -60,7 +60,7 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
   }
   for (const image of profile.images ?? []) if (image.path) paths.add(image.path);
   for (const key of ['primary', 'on_dark']) if (profile.logo?.[key]) paths.add(profile.logo[key]);
-  const assets = { images: profile.images ?? [], logo: profile.logo, files: Object.fromEntries(await Promise.all([...paths].map(async path => [path, await snapshot.files(path)]))) };
+  const assets = { images: profile.images ?? [], logo: profile.logo, ...(profile.footer ? { footer: profile.footer } : {}), files: Object.fromEntries(await Promise.all([...paths].map(async path => [path, await snapshot.files(path)]))) };
   const files = {};
   // One deadline for the whole publication: every variant's build shares it.
   const deadline = catalogue.budgetMs ? Date.now() + catalogue.budgetMs : undefined;

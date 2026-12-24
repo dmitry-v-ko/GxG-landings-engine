@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanIntake } from '../../intake/scan.mjs';
-import { AstroCatalogue, checkHtml } from '../../src/adapters/catalogue/astro-catalogue.mjs';
+import { AstroCatalogue, checkHtml, footerLinks } from '../../src/adapters/catalogue/astro-catalogue.mjs';
 import { runAstroBuild } from '../../src/adapters/catalogue/runner.mjs';
 import { resolveSectionMedia } from '../../src/adapters/catalogue/media.mjs';
 import { checkPage } from '../../src/adapters/catalogue/checks/page.mjs';
@@ -90,7 +90,7 @@ export async function buildGallery({ output = join(repo, 'builds/catalogue-galle
       const file = join(path.parentPath, path.name);
       files[file.slice(join(temporary, 'dist').length + 1)] = await readFile(file);
     }
-    checkHtml({ ...files, 'index.html': Buffer.from('<h1>Gallery output validation</h1>') });
+    checkHtml({ ...files, 'index.html': Buffer.from('<h1>Gallery output validation</h1>') }, { links: cases.flatMap(sample => footerLinks(sample.footer)) });
     const cards = entries.map(entry => {
       const previews = cases.filter(c => c.key === entry.key);
       return `<section><h2>${escape(entry.key)}</h2><p>${escape(entry.card.upstream.name)} · <strong>${entry.production ? escape(entry.card.source.licence_status) : 'unclear — review only; production blocked'}</strong></p><p>${escape(entry.manifest.description)}</p><p>Licence: ${escape(entry.card.source.licence)}. Owner review: ${escape(entry.card.review.status)}.</p><details><summary>Source and breakdown</summary><p>Evidence: ${escape(entry.card.source.url)}</p><p>Commit: ${escape(entry.card.upstream.commit ?? 'unidentified')}</p>${Object.entries(entry.card.breakdown).map(([key, value]) => `<p><strong>${escape(key)}:</strong> ${escape(value)}</p>`).join('')}</details>${Object.keys(themes).map(theme => {

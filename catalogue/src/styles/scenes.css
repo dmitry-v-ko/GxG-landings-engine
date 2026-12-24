@@ -120,14 +120,19 @@
 :root input:checked + .checkbox-mark::after { content: '✓'; }
 :root input:focus-visible + .checkbox-mark { outline: 2px solid var(--color-accent); outline-offset: 4px; }
 :root .section .closing-signature { margin-top: 32px; text-transform: none; color: var(--color-text); }
-:root .site-footer { max-width: 1240px; margin-inline: auto; padding: 40px 56px 64px; color: var(--color-muted); }
-:root .footer-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; padding: 0 0 32px; border-bottom: 1px solid var(--color-border); }
-:root .footer-top img { display: block; width: 113px; height: auto; }
+:root .site-footer { max-width: 1280px; margin-inline: auto; padding: 28px 56px; color: var(--color-muted); }
+:root .footer-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; padding: 0 0 24px; border-bottom: 1px solid var(--color-border); }
+:root .footer-top img { display: block; width: auto; height: 15px; }
 :root .footer-top p { margin: 0; font-size: 13px; }
 :root .footer-copyright, :root .footer-label { font-family: var(--font-mono); font-size: 11px; }
 :root .footer-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 32px; }
 :root .footer-label { text-transform: uppercase; letter-spacing: .1em; color: var(--color-text); }
-:root .footer-columns p:not(.footer-label) { font-size: 12px; line-height: 1.7; }
+:root .footer-columns p:not(.footer-label) { margin: 0; font-size: 13px; line-height: 1.6; }
+:root .footer-contact { font-size: 14px; color: var(--color-muted); text-decoration: none; }
+:root .footer-contact:hover, :root .footer-link:hover { color: var(--color-text); }
+:root .footer-title { margin: 24px 0 0; color: var(--color-accent); letter-spacing: .14em; }
+:root .footer-title + .footer-columns { margin-top: 16px; }
+:root .footer-link { font-family: var(--font-mono); font-size: 12px; color: var(--color-muted); text-decoration: underline; }
 
 @media (max-width: 1079px) {
   :root body .section { padding: 96px 36px; }
@@ -162,9 +167,8 @@
 
   :root .photo-scene img { height: 330px; }
   :root .section .photo-caption { left: 20px; bottom: 12px; }
-  :root .site-footer { padding: 32px 20px 48px; }
+  :root .site-footer { padding: 28px 20px; }
   :root .footer-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  :root .footer-top { align-items: start; flex-direction: column; }
   :root .film-caption { right: 20px; font-size: 10px; }
 
   :root .section[data-scene="closing"] { min-height: 820px; padding-block: 100px; }
@@ -197,6 +201,7 @@
 /* Original ReVerse site scenes: hero/film, story/photo, points/screen. */
 :root .section[data-scene="hero"] .film-copy > p.accent { color: var(--color-accent); margin-top: 0; }
 :root .section[data-scene="hero"] .film-stage { left: 38%; }
+:root .section[data-scene="hero"]:has(.film-stage) { min-height: max(560px, calc(100svh - 68px)); }
 :root .section[data-scene="hero"] .film-stage::after { background: linear-gradient(90deg, var(--color-background) 0%, color-mix(in srgb, var(--color-background) 45%, transparent) 20%, transparent 50%), linear-gradient(180deg, color-mix(in srgb, var(--color-background) 60%, transparent), transparent 22%, transparent 72%, var(--color-background)); }
 :root #story .story-photo { margin-top: 48px; }
 :root .section .story-columns > div > p + p { margin-top: 20px; }
