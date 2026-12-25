@@ -33,6 +33,7 @@ test('[AC-17] successful tool results validate against the advertised output sch
   await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'hypothesis', hypothesis: 'budget', statement: 's', target_metric: 'm', expected_change: '+1', status: 'draft', recorded_by: 'test' });
   const args = {
     'landing.catalog.list': { client_ref: 'reverse' },
+    'landing.published.search': { client_ref: 'reverse' },
     'landing.page.propose_publish': request(),
     'bundle.pairs.list': { client_ref: 'reverse' },
     'bundle.pair.create': { client_ref: 'reverse', hypothesis: 'budget', landing: { url: 'https://example.test/h/budget/a/', version: 'budget@1' },

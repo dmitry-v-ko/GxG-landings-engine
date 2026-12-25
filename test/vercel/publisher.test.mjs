@@ -34,6 +34,33 @@ test("[AC-14] publication retains previous pages, private inputs and verifies ev
   assert.match(await readFile(join(stateDirectory, "reverse.json"), "utf8"), /intent-budget/);
 });
 
+test("published search returns live unpaired pages newest first and leaves pending pages out", async t => {
+  const { publisher } = await fixture(t);
+  const legacy = publication("budget");
+  legacy.files["h/budget/a/index.html"] = "<title>Income &amp; expenses</title>" + html.replace("<body", '<body data-campaign="old-budget"');
+  await publisher.deploy({ ...legacy, inputs: null });
+  await publisher.deploy({ ...publication("l-original-revision"), inputs: {
+    hypothesis: { key: "original-site" }, variants: [{ key: "a", seo: { title: "ReVerse Personal Finance" } }],
+    utm_campaign: "l-original", private_note: "hidden",
+  } });
+  const production = publisher.provider.productionByClient.get("reverse");
+  publisher.provider.loseCreateResponse = true;
+  await assert.rejects(publisher.deploy(publication("pending")), { code: "outcome_unknown" });
+
+  const search = args => publisher.searchPublished({ clientId: "reverse", ...args });
+  await assert.rejects(search(), { code: "temporarily_unavailable" });
+  publisher.provider.productionByClient.set("reverse", production);
+  const latest = await search({ limit: 1 });
+  const current = { url: "https://example.test/h/l-original-revision/a/", hypothesis: "original-site", variant: "a",
+    title: "ReVerse Personal Finance", utm_campaign: "l-original" };
+  assert.deepEqual(latest, { pages: [current], next_offset: 1 });
+  assert.deepEqual(await search({ query: "ORIGINAL finance" }), { pages: [current], next_offset: null });
+  const older = { pages: [{ url: "https://example.test/h/budget/a/", hypothesis: "budget", variant: "a",
+    title: "Income & expenses", utm_campaign: "old-budget" }], next_offset: null };
+  assert.deepEqual(await search({ offset: latest.next_offset }), older);
+  assert.deepEqual(await search({ query: "income old-budget" }), older);
+});
+
 test("the waitlist function under api/ is replaced by the newest publication; pages stay immutable", async t => {
   const { publisher } = await fixture(t);
   const withApi = (key, handler) => { const p = publication(key); p.files["api/subscribe.mjs"] = handler; return p; };

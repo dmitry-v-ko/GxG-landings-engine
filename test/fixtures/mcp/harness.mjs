@@ -72,6 +72,7 @@ export async function harness(t, options = {}) {
       dispatch: async (id, token) => { calls.push(['intent.dispatch', id, token]); if (fixtures.dispatchError) throw fixtures.dispatchError; return { dispatch_deadline: new Date(Date.now() + 180000).toISOString() }; },
     },
     publisher: {
+      searchPublished: options.searchPublished ?? (async () => ({ pages: [], next_offset: null })),
       deploy: async input => { calls.push(['publisher.deploy', input]); if (fixtures.deployError) throw fixtures.deployError; return { deploymentId: 'dpl_test', urls: ['https://example.test/h/ex-spend/a/'] }; },
       findByIntent: async id => { calls.push(['publisher.find', id]); if (fixtures.findError) throw fixtures.findError; return fixtures.finding; },
     },
