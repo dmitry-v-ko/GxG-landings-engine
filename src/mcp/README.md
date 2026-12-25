@@ -252,6 +252,16 @@ The table needs
 `supabase/migrations/20261219230000_landing_creative_bundles_metrics.sql` in
 dmitry-v-ko/gxg_agents_v2 ([PR #404](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/404), not applied) before the first entry can be written.
 
+## Published landing links
+
+`landing.published.search` reads the client's confirmed production index in the
+engine. Call it with `client_ref` and `limit: 1` to get the latest public page, or
+add `query` to filter by title, hypothesis, variant, campaign or URL. The call
+returns public URLs and descriptive fields. Hub authorizes the tool call.
+The engine uploads the generated HTML and assets directly to Vercel with its own
+deployment credential. Requests for the published page and its assets go to
+the client's site.
+
 ## Copying the manifest to the Hub
 
 The Hub keeps a copy of this connector's manifest and schemas in GxG-hub at

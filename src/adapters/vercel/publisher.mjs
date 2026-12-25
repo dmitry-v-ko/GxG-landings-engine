@@ -1,3 +1,4 @@
+import { parse } from "parse5";
 import { canonicalHash } from "../../core/canonical.mjs";
 import { PrivateState } from "./state.mjs";
 import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./validation.mjs";
@@ -17,6 +18,15 @@ function mergePages(live, next) {
   for (const [key, value] of Object.entries(b))
     if (Object.hasOwn(a, key) && canonicalHash(a[key]) !== canonicalHash(value)) throw new PublisherError("conflict", "A published page cannot change its waitlist entry");
   return Buffer.from(JSON.stringify({ ...a, ...b })).toString("base64");
+}
+
+function publishedMetadata(bytes) {
+  const children = parse(Buffer.from(bytes, "base64").toString("utf8")).childNodes.find(node => node.tagName === "html").childNodes;
+  const title = children.find(node => node.tagName === "head")?.childNodes.find(node => node.tagName === "title")
+    ?.childNodes[0]?.value.trim().slice(0, 120);
+  const attrs = children.find(node => node.tagName === "body")?.attrs ?? [];
+  const campaign = attrs.find(attr => attr.name === "data-campaign")?.value;
+  return { title, campaign };
 }
 
 // Authentication, dispatch CAS, grants and build gates are the inbound adapter's responsibility.
@@ -42,6 +52,40 @@ export class Publisher {
     this.binding(clientId);
     const { live } = await this.state.read(clientId);
     return { ...live, files: decodeFiles(live.files) };
+  }
+
+  async searchPublished({ clientId, query = "", limit = 25, offset = 0 }) {
+    const binding = this.binding(clientId);
+    const { live } = await this.state.read(clientId);
+    const current = await this.provider.production(clientId, binding);
+    if ((current?.id ?? null) !== live.deploymentId || (current?.meta?.gxg_build_id ?? null) !== live.buildId)
+      throw new PublisherError("temporarily_unavailable", "Production publication state is not current");
+
+    const normalize = value => value.normalize("NFKC").toLowerCase().replaceAll("-", " ");
+    const terms = normalize(query).split(/\s+/).filter(Boolean);
+    const seen = new Set();
+    const pages = [];
+    for (const { urls, inputs } of [...live.landings].reverse()) {
+      for (const url of urls) {
+        const path = new URL(url).pathname;
+        const route = /^\/h\/([a-z0-9-]+)\/([a-z0-9-]+)\/$/.exec(path);
+        const html = live.files[`${path.slice(1)}index.html`];
+        if (!route || !html || seen.has(path)) continue;
+        seen.add(path);
+        const [, slug, variant] = route;
+        const hypothesis = inputs?.hypothesis?.key ?? slug;
+        const metadata = inputs ? {} : publishedMetadata(html);
+        const title = inputs?.variants?.find(page => page.key === variant)?.seo?.title ?? metadata.title;
+        const campaign = inputs?.utm_campaign ?? metadata.campaign;
+        const link = binding.baseUrl + path;
+        const text = normalize([hypothesis, variant, title, campaign, link].join(" "));
+        if (terms.every(term => text.includes(term))) {
+          pages.push({ url: link, hypothesis, variant, ...(title ? { title } : {}), ...(campaign ? { utm_campaign: campaign } : {}) });
+        }
+      }
+    }
+    const end = offset + limit;
+    return { pages: pages.slice(offset, end), next_offset: end < pages.length ? end : null };
   }
 
   async verify(urls) {

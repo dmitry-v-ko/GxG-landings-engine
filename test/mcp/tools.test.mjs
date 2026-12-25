@@ -25,6 +25,20 @@ test('[AC-3] reader can discover catalogue but cannot propose', async t => {
   assert.ok(!h.calls.some(c => c[0] === 'profile.get'));
 });
 
+test('published search requires a client read grant and passes only the resolved scope', async t => {
+  const requests = [];
+  const h = await harness(t, { grant: ['read'], searchPublished: async query => {
+    requests.push(query);
+    return { pages: [], next_offset: null };
+  } });
+  const search = (args, claims) => h.call('landing.published.search', args, claims);
+  assert.equal((await search({ client_ref: 'other' })).body.result.structuredContent.code, 'not_found');
+  assert.equal((await search({ client_ref: 'reverse' }, { tenant_id: 't-other', sub: 'agent:t-other:test' })).body.result.structuredContent.code, 'not_found');
+  assert.equal((await search({ client_ref: 'reverse', limit: 0 })).body.result.structuredContent.code, 'invalid_input');
+  assert.deepEqual((await search({ client_ref: 'reverse', query: 'budget', limit: 1, offset: 0 })).body.result.structuredContent, { pages: [], next_offset: null });
+  assert.deepEqual(requests, [{ clientId: 'reverse', query: 'budget', limit: 1, offset: 0 }]);
+});
+
 test('[AC-20] propose pins the profile and creates an intent without build or publisher calls', async t => {
   const h = await harness(t);
   const result = await h.call('landing.page.propose_publish', request());
@@ -61,10 +75,10 @@ test('[AC-17] manifest and discovery contain only the bounded public tools', asy
   }
 });
 
-test('[AC-17] without bundle ports only the two landing tools are published', async t => {
+test('[AC-17] without bundle ports only the landing tools are published', async t => {
   const h = await harness(t, { bundles: false });
   const listed = (await h.http('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, h.gateway)).body.result.tools;
-  assert.deepEqual(listed.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish']);
+  assert.deepEqual(listed.map(t => t.name), ['landing.catalog.list', 'landing.page.propose_publish', 'landing.published.search']);
   const execution = await h.effectExecution('bundle.pair.create', { client_ref: 'reverse' });
   assert.equal((await h.http('/internal/v1/execute/bundle.pair.execute', execution, { authorization: `Bearer ${await h.sign('service')}` })).status, 401);
 });
