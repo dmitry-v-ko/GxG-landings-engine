@@ -111,7 +111,7 @@
     referrerHost = new URL(document.referrer).hostname || "direct";
   } catch {}
   let analytics = false,
-    posthog = false,
+    phOn = false,
     viewSent = false,
     marketing = false,
     pixelReady = false,
@@ -196,47 +196,103 @@
     if (pixelReady) window.fbq("consent", "revoke");
     if (gtmLoaded) window.dataLayer.push(["consent", "update", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }]);
   };
-  // Never cached: another tab may have deleted the ID.
-  const phId = () => {
-    let id;
+  // PostHog through its official browser SDK (posthog-js), loaded with PostHog's documented snippet only after
+  // consent. The SDK keeps no data and sends nothing until opt_in_capturing(); autocapture, page views, replay,
+  // surveys, heatmaps, flags and extra scripts are off, so it sends only the events below. URLs lose their query
+  // and fragment and a referrer keeps only its origin, so no email or free text from a link reaches PostHog.
+  // The SDK also copies the link's campaign parameters into session and first-visit properties
+  // ($session_entry_utm_content, $initial_utm_term …); those are dropped: the sanitised UTM above is sent instead.
+  const sdkEntry = /^\$(?:session_entry_|initial_)/,
+    sdkEntryKept = /^\$(?:session_entry_|initial_)(?:url|current_url|referrer|referring_domain|host|pathname)$/;
+  const scrubUrls = (data) => {
+    for (const key in data) {
+      const value = data[key];
+      if (sdkEntry.test(key) && !sdkEntryKept.test(key)) delete data[key];
+      else if (value && typeof value === "object") scrubUrls(value);
+      else if (typeof value === "string" && /^https?:\/\//i.test(value))
+        data[key] = /referrer/i.test(key) ? value.replace(/^(https?:\/\/[^/?#]*).*$/is, "$1") : value.replace(/[?#].*$/s, "");
+    }
+    return data;
+  };
+  const phOptions = {
+    api_host: phHost,
+    ui_host: phHost === "https://us.i.posthog.com" ? "https://us.posthog.com" : "https://eu.posthog.com",
+    defaults: "2026-08-30",
+    persistence: "localStorage",
+    person_profiles: "identified_only",
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true,
+    autocapture: false,
+    capture_pageview: false,
+    capture_pageleave: false,
+    capture_heatmaps: false,
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_performance: false,
+    rageclick: false,
+    disable_session_recording: true,
+    disable_surveys: true,
+    disable_conversations: true,
+    disable_web_experiments: true,
+    disable_external_dependency_loading: true,
+    advanced_disable_flags: true,
+    save_campaign_params: false,
+    save_referrer: false,
+    before_send: (event) => event && scrubUrls(event),
+  };
+  let phStarted = false;
+  // Everything the SDK keeps in the browser starts with "ph_" or "__ph_"; "reverse-ph-id" is the ID of the
+  // earlier hand-written transport.
+  const clearPosthogStorage = () => {
+    for (const storage of ["localStorage", "sessionStorage"])
+      try {
+        const store = window[storage];
+        for (let i = store.length; i--; ) {
+          const key = store.key(i);
+          if (/^(?:__)?ph_|^reverse-ph-id$/.test(key || "")) store.removeItem(key);
+        }
+      } catch {}
+  };
+  const startPosthog = () => {
+    if (!phStarted) {
+      // prettier-ignore
+      !function(t,e){var o,n,p,r;e.__SV||(window.posthog && window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}p||((p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",p.onerror=function(){p=null},(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r));var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],Object.defineProperty(u,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e}}),Object.defineProperty(u.people,"toString",{configurable:!0,enumerable:!0,writable:!0,value:function(){return u.toString(1)+".people (stub)"}}),o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagResult isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+      window.posthog.init(phKey, phOptions);
+      phStarted = true;
+    }
     try {
-      id = localStorage.getItem("reverse-ph-id");
-      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id || "")) {
-        id = crypto.randomUUID();
-        localStorage.setItem("reverse-ph-id", id);
-      }
-    } catch { return; }
-    return id;
+      localStorage.removeItem("reverse-ph-id");
+    } catch {}
+    window.posthog.opt_in_capturing({ captureEventName: false });
+  };
+  const stopPosthog = () => {
+    const ph = window.posthog;
+    if (phStarted && !ph.__loaded) {
+      // The SDK has not arrived yet: drop the queued init and calls, so it starts nothing when it does.
+      // The dropped landing_view never left the browser, so a later acceptance may send it.
+      ph.length = 0;
+      ph._i.length = 0;
+      phStarted = false;
+      if (!analytics) viewSent = false;
+    } else if (phOn) {
+      ph.opt_out_capturing();
+      ph.reset();
+    }
+    phOn = false;
+    clearPosthogStorage();
   };
   const phCapture = (event, props) => {
     try {
-      const distinctId = phId();
-      if (!distinctId) return;
-      fetch(phHost.replace(/\/$/, "") + "/i/v0/e/", {
-        method: "POST",
-        keepalive: true,
-        redirect: "error",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          api_key: phKey,
-          event,
-          distinct_id: distinctId,
-          properties: {
-            ...safeUtm,
-            ...props,
-            ...(catalogue ? catalogueProperties : { variant_id: version + "." + design, design_variant: design }),
-            environment,
-            build_id: body.dataset.build,
-            referrer_host: referrerHost,
-            device_type: innerWidth < 768 ? "mobile" : "desktop",
-            $current_url: location.origin + location.pathname,
-            $lib: "reverse-landing",
-            $process_person_profile: false,
-            $geoip_disable: true,
-          },
-          timestamp: new Date().toISOString(),
-        }),
-      }).catch(() => {});
+      window.posthog.capture(event, {
+        ...safeUtm,
+        ...props,
+        ...(catalogue ? catalogueProperties : { variant_id: version + "." + design, design_variant: design }),
+        environment,
+        build_id: body.dataset.build,
+        referrer_host: referrerHost,
+        device_type: innerWidth < 768 ? "mobile" : "desktop",
+        $geoip_disable: true,
+      });
     } catch {}
   };
   const track = (event, source = "", extra = {}) => {
@@ -246,7 +302,7 @@
     );
     stopIfWithdrawn();
     if (analytics) window.gtag("event", event, { version, campaign, source });
-    if (posthog) phCapture(event, { ...(catalogue ? {} : { version, campaign }), source, ...extra });
+    if (phOn) phCapture(event, { ...(catalogue ? {} : { version, campaign }), source, ...extra });
   };
   const sendView = () => {
     if (!viewSent) {
@@ -255,8 +311,9 @@
     }
   };
   const enablePosthog = () => {
-    if (posthog || preview || !phValid) return;
-    posthog = true;
+    if (phOn || preview || !phValid) return;
+    phOn = true;
+    startPosthog();
   };
   const enableAnalytics = () => {
     if (analytics || preview || !gaValid) return;
@@ -286,14 +343,12 @@
     if (savedConsent() !== "yes") return;
     enableAnalytics();
     enablePosthog();
-    if (analytics || posthog) sendView();
+    if (analytics || phOn) sendView();
   };
   const disableAll = () => {
-    analytics = posthog = false;
+    stopPosthog();
+    analytics = false;
     if (gaValid) window["ga-disable-" + analyticsId] = true;
-    try {
-      localStorage.removeItem("reverse-ph-id");
-    } catch {}
   };
   const stopIfWithdrawn = () => {
     if (savedConsent() !== "yes") disableAll();
