@@ -148,3 +148,11 @@ test("[AC-15] ambiguous matches and incomplete pagination never mean not_execute
   mode = "pagination-loop";
   assert.equal((await mod.reconcilePublication(publisher, { intent_id: "same", execution_id: "e" })).finding, "unknown");
 });
+
+test("a page published before a tracker update still verifies; a foreign script does not", async () => {
+  const { tracked } = await import("../../src/adapters/vercel/validation.mjs");
+  const page = src => `<body data-posthog-key="phc_x" data-posthog-host="https://eu.i.posthog.com"><div class="analytics-consent"></div><script src="${src}"></script></body>`;
+  assert.equal(tracked(page(`/_tracking/${"a".repeat(64)}.js`)), true);
+  assert.equal(tracked(page("/_tracking/old.js")), false);
+  assert.equal(tracked(page("https://evil.example/_tracking/" + "a".repeat(64) + ".js")), false);
+});

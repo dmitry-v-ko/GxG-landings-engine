@@ -14,9 +14,10 @@ export const unknown = () => new PublisherError("outcome_unknown", "Publication 
 
 export function tracked(html) {
   const page = html.replace(/<!--[\s\S]*?-->/g, "");
-  // Legacy builds load /landing.js; catalogue builds load the content-addressed tracking script.
+  // Legacy builds load /landing.js; catalogue builds load a content-addressed tracking script. Pages published
+  // before a tracker update keep their own version, so any content-addressed path counts, not only the current one.
   const scripts = [...page.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(match => match[1]);
-  return scripts.some(src => src === "/landing.js" || src === trackingPath)
+  return scripts.some(src => src === "/landing.js" || src === trackingPath || /^\/_tracking\/[0-9a-f]{64}\.js$/.test(src))
     && /\bdata-posthog-key=["'][^"']+["']/i.test(page)
     && /\bdata-posthog-host=["']https:\/\/eu\.i\.posthog\.com["']/i.test(page)
     && /\bclass=["'][^"']*\banalytics-consent\b[^"']*["']/i.test(page);
