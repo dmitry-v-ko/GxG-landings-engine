@@ -231,3 +231,69 @@ test('[A6.4][AC-4] M1 a corrupt stored UTM URL is never returned as receipt-veri
   assert.equal(h.calls.length, calls);
   assert.equal(h.ports.publisher.provider.deployments.length, 1);
 });
+
+const shortUrl = /^https:\/\/example\.test\/([a-z0-9]{6})\/$/;
+
+test('[SHORT-1] new pages get stable unique short public codes served from <code>/index.html', async t => {
+  const h = await setup(t), input = request('short-new');
+  input.analytics.ab = true;
+  input.variants.push({ ...structuredClone(input.variants[0]), key: 'b' });
+  const { result } = await h.run(input);
+  const codes = Object.values(result.planned_urls).map(url => url.match(shortUrl)?.[1]);
+  assert.ok(codes.every(code => /[0-9]/.test(code ?? '')), JSON.stringify(result.planned_urls));
+  assert.equal(new Set(codes).size, 2);
+  for (const key of ['a', 'b']) assert.equal(result.planned_utm_urls[key].split('?')[0], result.planned_urls[key]);
+  const disk = JSON.parse(await readFile(join(h.directory, 'landing-identities.json'), 'utf8'));
+  assert.deepEqual(Object.values(Object.values(disk.requests)[0].publication.page_codes).sort(), [...codes].sort());
+  const live = await h.ports.publisher.liveSet({ clientId: 'reverse' });
+  for (const code of codes) assert.ok(live.files[`${code}/index.html`]);
+  assert.ok(!Object.keys(live.files).some(path => path.startsWith('h/')));
+  // Replay of the same request keeps the codes; a republication is a new page with new codes.
+  assert.deepEqual((await h.proposeInput(input)).planned_urls, result.planned_urls);
+  const again = await h.proposeInput({ ...input, operation: 'republish', landing_id: result.landing_id, idempotency_key: 'short-republish' });
+  assert.ok(Object.values(again.planned_urls).every(url => shortUrl.test(url) && !Object.values(result.planned_urls).includes(url)));
+});
+
+test('[SHORT-2] a ledger record reserved before short codes keeps its long route through replay and execution', async t => {
+  const h = await setup(t), input = request('legacy-route');
+  await h.proposeInput(input);
+  const path = join(h.directory, 'landing-identities.json');
+  const ledger = JSON.parse(await readFile(path, 'utf8'));
+  const record = Object.values(ledger.requests)[0];
+  delete record.publication.page_codes;
+  const { idempotency_key, ...canonical } = { ...record.plan.intent.canonical_args, idempotency_key: input.idempotency_key };
+  delete canonical.page_codes;
+  const { publicationPlan } = await import('../../src/core/publish.mjs');
+  record.plan = publicationPlan(canonical, { idempotency_key }, { identity, connectionId: binding.connectionId, binding });
+  await writeFile(path, JSON.stringify(ledger), { mode: 0o600 });
+  h.intents.set(input.idempotency_key, { ...record.plan.intent, id: h.intents.get(input.idempotency_key).id });
+  const replay = await h.proposeInput(input);
+  assert.equal(replay.planned_urls.a, `https://example.test/h/${record.publication.route_key}/a/`);
+  assert.match(record.publication.route_key, /^l-[a-p]{32}-r-[a-p]{32}$/);
+  const claims = { ten: identity.tenant_id, req: identity.principal, con: binding.connectionId, res: binding.resourceId, idk: input.idempotency_key };
+  const outcome = await execute({ args: record.plan.intent.canonical_args, intent_id: replay.intent_id, execution_id: 'exec', execution_token: 'token' }, claims, { resolve: async () => binding }, h.ports);
+  assert.equal(outcome.status, 'succeeded');
+  assert.ok((await h.ports.publisher.liveSet({ clientId: 'reverse' })).files[`h/${record.publication.route_key}/a/index.html`]);
+  // A new publication next to the legacy record still gets a short address.
+  assert.match((await h.proposeInput(request('after-legacy'))).planned_urls.a, shortUrl);
+});
+
+test('[SHORT-3] malformed, reserved or reused stored page codes fail closed', async t => {
+  const h = await setup(t);
+  await h.proposeInput(request('codes-one'));
+  await h.proposeInput(request('codes-two'));
+  const path = join(h.directory, 'landing-identities.json');
+  const initial = JSON.parse(await readFile(path, 'utf8'));
+  const [one, two] = Object.keys(initial.requests);
+  for (const mutate of [
+    l => { l.requests[two].publication.page_codes.a = l.requests[one].publication.page_codes.a; },
+    l => { l.requests[one].publication.page_codes.a = 'abcdef'; },
+    l => { l.requests[one].publication.page_codes.a = 'ab12'; },
+    l => { l.requests[one].publication.page_codes = { b: l.requests[one].publication.page_codes.a }; },
+  ]) {
+    const damaged = structuredClone(initial);
+    mutate(damaged);
+    await writeFile(path, JSON.stringify(damaged), { mode: 0o600 });
+    await assert.rejects(h.proposeInput(request('codes-three')), { code: 'temporarily_unavailable' });
+  }
+});

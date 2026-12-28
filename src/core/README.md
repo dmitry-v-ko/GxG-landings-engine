@@ -46,9 +46,12 @@ context. In this mode caller `utm_campaign`/`utm_content` are rejected.
 
 `preparePublication` remains pure: identity mode requires its trusted
 `context.publication` reservation from the application port. The public input
-cannot supply revision IDs, route keys or variant-content mappings. Canonical
+cannot supply revision IDs, route keys, page codes or variant-content mappings. Canonical
 arguments include those values, profile/checksum/catalogue pins and content.
-Routes are `/h/<landing_id>-<revision_id>/<variant>/`; campaign is the landing
+Each page of a new publication gets its own public code (`page_codes`, six
+`[a-z0-9]` characters with at least one digit, allocated and kept unique by the
+identity ledger) and the route `/<code>/`. Records reserved before page codes
+keep `/h/<landing_id>-<revision_id>/<variant>/`. Campaign is the landing
 ID, with content tokens such as `v-a` and `v-b`. Reordering/removing/restoring
 variant keys never changes their tokens. Generated IDs contain no digits and
 survive the unchanged visitor sanitizer.

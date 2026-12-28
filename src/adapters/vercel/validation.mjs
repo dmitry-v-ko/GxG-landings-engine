@@ -39,8 +39,11 @@ export function encodeFiles(files) {
 
 export const decodeFiles = files => Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, Buffer.from(bytes, "base64")]));
 
+// A landing page file: h/<route>/<variant>/index.html (pages published before short codes) or <code>/index.html.
+export const PAGE_FILE = /^(?:h\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9]{6})\/index\.html$/;
+
 export function pageUrls(files, baseUrl) {
-  const pages = Object.keys(files).filter(path => /^h\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*\/index\.html$/.test(path));
+  const pages = Object.keys(files).filter(path => PAGE_FILE.test(path));
   if (!pages.length) throw new PublisherError("invalid_input", "No landing page files");
   for (const path of pages) if (!tracked(Buffer.from(files[path], "base64").toString("utf8"))) throw new PublisherError("invalid_input", "Landing page lacks tracking");
   return pages.map(path => `${baseUrl}/${path.slice(0, -10)}`);

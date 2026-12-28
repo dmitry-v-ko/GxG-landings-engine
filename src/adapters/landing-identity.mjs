@@ -1,13 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { canonicalHash } from '../core/canonical.mjs';
 import { CoreError } from '../core/errors.mjs';
-import { normalizePublishInput, publicationPlan } from '../core/publish.mjs';
+import { isPageCode, normalizePublishInput, publicationPlan } from '../core/publish.mjs';
 import { PrivateState } from './vercel/state.mjs';
 
 const ledgerName = 'landing-identities';
 const keyFor = (scope, key) => canonicalHash([scope.tenant, scope.principal, key]);
 const matches = (a, b) => canonicalHash(a) === canonicalHash(b);
 const publicId = prefix => `${prefix}-${[...randomBytes(16)].map(byte => String.fromCharCode(97 + (byte >> 4), 97 + (byte & 15))).join('')}`;
+const CODE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+function pageCode() {
+  let code = '';
+  // 252 is the largest multiple of 36 below 256: rejection keeps every character equally likely.
+  while (code.length < 6) for (const byte of randomBytes(8)) if (byte < 252 && code.length < 6) code += CODE_ALPHABET[byte % 36];
+  return code;
+}
 function contentToken(index) {
   let letters = '';
   do { letters = String.fromCharCode(97 + index % 26) + letters; index = Math.floor(index / 26) - 1; } while (index >= 0);
@@ -21,7 +28,7 @@ export class LandingIdentityStore {
     const ledger = await this.state.readIdentities();
     try {
       const covered = new Map(Object.keys(ledger.landings).map(id => [id, { creates: 0, content: {} }]));
-      const revisions = new Set();
+      const revisions = new Set(), codes = new Set();
       for (const [key, record] of Object.entries(ledger.requests)) {
         const { scope, publication, plan } = record;
         const input = normalizePublishInput(record.input);
@@ -41,9 +48,20 @@ export class LandingIdentityStore {
           if (typeof content !== 'string' || !/^v-[a-z]{1,98}$/.test(content)) throw Error('content');
           coverage.content[variant] = content;
         }
+        // Records reserved before short codes have none and keep their long route.
+        if (publication.page_codes !== undefined) {
+          const pageCodes = publication.page_codes;
+          if (!pageCodes || typeof pageCodes !== 'object' || Array.isArray(pageCodes)
+            || !matches(Object.keys(pageCodes).sort(), input.variants.map(page => page.key).sort())) throw Error('codes');
+          for (const code of Object.values(pageCodes)) {
+            if (!isPageCode(code) || codes.has(code)) throw Error('codes');
+            codes.add(code);
+          }
+        }
         const expected = { landing_id: publication.landing_id, revision_id: publication.revision_id,
           route_key: `${publication.landing_id}-${publication.revision_id}`, utm_campaign: landing.campaign,
-          channel_context: landing.channel, variant_content };
+          channel_context: landing.channel, variant_content,
+          ...(publication.page_codes === undefined ? {} : { page_codes: publication.page_codes }) };
         if (!matches(publication, expected)) throw Error('publication');
         const { profile_version, profile_checksum, catalogue_version } = plan.intent.canonical_args;
         if (!Number.isSafeInteger(profile_version) || profile_version < 1 || !/^[a-f0-9]{64}$/.test(profile_checksum ?? '')
@@ -99,9 +117,17 @@ export class LandingIdentityStore {
       for (const page of input.variants) if (!Object.hasOwn(landing.content, page.key)) landing.content[page.key] = contentToken(Object.keys(landing.content).length);
       let revisionId;
       do { revisionId = publicId('r'); } while (Object.values(ledger.requests).some(r => r.publication.revision_id === revisionId));
+      // Each new page gets its own short public code, never reused across the ledger.
+      const used = new Set(Object.values(ledger.requests).flatMap(r => Object.values(r.publication.page_codes ?? {})));
+      const page_codes = Object.fromEntries(input.variants.map(page => {
+        let code;
+        do { code = pageCode(); } while (used.has(code) || !isPageCode(code));
+        used.add(code);
+        return [page.key, code];
+      }));
       const publication = { landing_id: landingId, revision_id: revisionId, route_key: `${landingId}-${revisionId}`,
         utm_campaign: landing.campaign, channel_context: landing.channel,
-        variant_content: Object.fromEntries(input.variants.map(page => [page.key, landing.content[page.key]])) };
+        variant_content: Object.fromEntries(input.variants.map(page => [page.key, landing.content[page.key]])), page_codes };
       const plan = prepare(publication);
       const record = { scope, fingerprint: canonicalHash(input), input, publication, plan };
       ledger.requests[keyFor(scope, input.idempotency_key)] = record;

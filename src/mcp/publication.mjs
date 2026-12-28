@@ -70,7 +70,8 @@ async function buildFiles(args, snapshot, catalogue, tracking) {
       if (path.startsWith('/') || path.split('/').some(part => !part || part === '.' || part === '..')) throw new CoreError('invalid_input', 'Invalid build path');
       // Only static page files may come from a build; platform files at the project root are the engine's alone.
       if (path !== 'index.html' && !/^_(?:astro|assets|tracking)\//.test(path)) throw new CoreError('invalid_input', 'Invalid build path');
-      const target = path === 'index.html' ? `h/${args.route_key ?? args.hypothesis.key}/${page.key}/index.html` : path;
+      const page_path = args.page_codes ? args.page_codes[page.key] : `h/${args.route_key ?? args.hypothesis.key}/${page.key}`;
+      const target = path === 'index.html' ? `${page_path}/index.html` : path;
       if (Object.hasOwn(files, target) && !Buffer.from(files[target]).equals(Buffer.from(bytes))) throw new CoreError('conflict', 'Conflicting build assets');
       files[target] = bytes;
     }

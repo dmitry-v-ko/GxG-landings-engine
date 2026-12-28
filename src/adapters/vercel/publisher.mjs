@@ -1,6 +1,6 @@
 import { canonicalHash } from "../../core/canonical.mjs";
 import { PrivateState } from "./state.mjs";
-import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls } from "./validation.mjs";
+import { PublisherError, unknown, encodeFiles, decodeFiles, pageUrls, PAGE_FILE } from "./validation.mjs";
 
 // The waitlist function under api/ serves every landing of the client: the newest publication replaces it.
 // Pages and assets stay immutable.
@@ -46,7 +46,7 @@ export class Publisher {
 
   async verify(urls) {
     for (const url of urls) {
-      if (!Object.values(this.bindings).some(b => url.startsWith(`${b.baseUrl}/h/`))) throw new PublisherError("invalid_input", "Verification URL is outside client bindings");
+      if (!Object.values(this.bindings).some(b => url.startsWith(`${b.baseUrl}/`) && PAGE_FILE.test(`${url.slice(b.baseUrl.length + 1)}index.html`))) throw new PublisherError("invalid_input", "Verification URL is outside client bindings");
     }
     const checked = await Promise.allSettled(urls.map(url => this.provider.verify(url)));
     if (checked.some(result => result.status === "rejected")) throw unknown();
