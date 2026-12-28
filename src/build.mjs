@@ -14,6 +14,7 @@ import { loadProfile } from "./profiles.mjs";
 import { trackerScript } from "./tracker.mjs";
 import { validateClientAnalytics, analyticsAttributes } from "./client-analytics.mjs";
 import { waitlistFiles, UTM_VALUE } from "./waitlist.mjs";
+import { applyFavicon } from "./favicon.mjs";
 export async function readProject(root, env = process.env) {
   const profile = await loadProfile(root, env);
   const [csv, template, settingsText] = await Promise.all(
@@ -25,6 +26,8 @@ export async function readProject(root, env = process.env) {
   return {
     // Third-party analytics ids come from the client's profile, never from the shared settings.
     clientAnalytics: validateClientAnalytics(profile.profile.analytics),
+    // The client's favicon tags (src/favicon.mjs) replace any icon link a template carries.
+    faviconHtml: profile.favicon.html,
     profileRevision: hash(await readFile(join(profile.directory, "profile.json"), "utf8")),
     rows: parseCSV(csv),
     csv,
@@ -44,7 +47,7 @@ export async function build({
 }) {
   if (!["local", "staging", "production"].includes(target))
     throw Error("Неизвестное окружение " + target);
-  const { rows, template, settings, csv, clientAnalytics } = await readProject(root, env);
+  const { rows, template, settings, csv, clientAnalytics, faviconHtml } = await readProject(root, env);
   const profile = await loadProfile(root, env);
   const selected = selectRows(rows, codes);
   const tracked = validateSettings({
@@ -58,6 +61,7 @@ export async function build({
     randomUUID().slice(0, 8);
   const rendered = selected.map((r) => {
     let html = render(template, r, tracked, { target, buildId: id });
+    if (faviconHtml) html = applyFavicon(html, faviconHtml);
     if (!settings.baseUrl || settings.demoMode)
       html = html
         .replace(/<link\s+rel="canonical"\s+href=""\s*\/?>/g, "")

@@ -6,7 +6,7 @@ import Header from '../layouts/Header.astro';
 import Footer from '../layouts/Footer.astro';
 import Tracking from '../tracking/Tracking.astro';
 const variants = import.meta.glob('../sections/*/variants/*/index.astro', { eager: true, import: 'default' });
-const { page, sections, logo, themeUrl, tracking } = data;
+const { page, sections, logo, themeUrl, favicon = [], tracking } = data;
 ---
 <!doctype html>
 <html lang={page.locale}>
@@ -16,6 +16,7 @@ const { page, sections, logo, themeUrl, tracking } = data;
     <title>{page.seo.title}</title>
     <meta name="description" content={page.seo.description} />
     <link rel="stylesheet" href={themeUrl} />
+    {favicon.map(link => <link rel={link.rel} type={link.type} sizes={link.sizes} href={link.href} />)}
   </head>
   <body {...tracking.attributes}>
     <Header logo={logo} sections={sections} locale={page.locale} />

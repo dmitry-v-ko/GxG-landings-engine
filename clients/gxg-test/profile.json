@@ -9,6 +9,7 @@
   "defaultAdStyle": null,
   "defaultAdLayout": null,
   "status": "draft",
+  "favicon": { "icon": "favicon-32.png", "apple_touch_icon": "apple-touch-icon.png" },
   "leadDelivery": {
     "kind": "loops",
     "client": "gxg-test",

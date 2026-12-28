@@ -13,6 +13,7 @@ import { checkPage } from './checks/page.mjs';
 import { checkVariant } from './checks/variant.mjs';
 import { checkStylesheet } from './checks/stylesheet.mjs';
 import { runAstroBuild } from './runner.mjs';
+import { faviconAssets } from '../../favicon.mjs';
 import { assertCatalogueTracking } from '../posthog/assert-tracking.mjs';
 import { trackingAttributes, trackingScript, trackingPath, isTrackingScript, EU_HOST, configuredSecretValues, assertNoSecrets } from '../posthog/tracking.mjs';
 
@@ -301,6 +302,11 @@ export class AstroCatalogue {
       // Every static file except the page and its stylesheets comes from the engine, never from the build.
       const own = { [`${base.slice(1)}/theme.css`]: Buffer.from(themeCss(tokens, base)), [trackingPath.slice(1)]: Buffer.from(trackingScript) };
       for (const [path, bytes] of Object.entries(assetFiles)) own[`${base.slice(1)}/${path}`] = Buffer.from(bytes);
+      // Favicons are content-addressed per file, the same URLs the operator refresh writes into live pages.
+      let favicon;
+      try { favicon = await faviconAssets(assets.favicon, path => assetBytes(assets, path, 'assets/favicon')); }
+      catch (error) { invalid('assets/favicon', error.message); }
+      Object.assign(own, favicon.files);
       for (const [path, bytes] of Object.entries(own)) {
         await mkdir(dirname(join(temporary, 'public', path)), { recursive: true });
         await writeFile(join(temporary, 'public', path), bytes);
@@ -308,7 +314,7 @@ export class AstroCatalogue {
       const sections = page.sections.map(section => ({ ...section, media: resolveSectionMedia(section, assets, base) }));
       const logo = assets.logo ? { src: `${base}/${assets.logo.primary}`, alt: assets.logo.alt ?? '' } : null;
       const footer = page.footer ?? assets.footer;
-      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page: footer ? { ...page, footer } : page, sections, logo, themeUrl: `${base}/theme.css`, tracking: { attributes, src: trackingPath } }));
+      await writeFile(join(temporary, 'src/build-data.json'), JSON.stringify({ page: footer ? { ...page, footer } : page, sections, logo, themeUrl: `${base}/theme.css`, favicon: favicon.links, tracking: { attributes, src: trackingPath } }));
       check();
       await this.runBuild({ root: temporary, deadline });
       const files = await readOutput(join(temporary, 'dist'));

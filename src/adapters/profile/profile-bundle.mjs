@@ -1,6 +1,7 @@
 import { reject, relativePath } from './profile-source.mjs';
 import { parseJSON, parseManifest, bundleChecksum, sha256, validateProfile, freezeProfile } from './validate-profile.mjs';
 import { validateSvg } from './validate-svg.mjs';
+import { checkFaviconPng } from '../../favicon.mjs';
 
 export const slug = value => typeof value === 'string' && value.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value);
 const versionNumber = value => Number.isSafeInteger(value) && value >= 1;
@@ -43,6 +44,10 @@ export async function readProfileBundle({ args, directory, readFile, listPaths, 
   }
   const profile = parseJSON(bytes.get('profile.json'), 'profile.json');
   const referenced = validateProfile(profile, args);
+  for (const role of ['icon', 'apple_touch_icon']) if (profile.favicon?.[role] && bytes.has(profile.favicon[role])) {
+    try { checkFaviconPng(bytes.get(profile.favicon[role]), role); }
+    catch { reject('invalid_input', 'Profile favicon must be a square PNG within its size limits'); }
+  }
   if (referenced.size !== bytes.size || [...referenced].some(path => !bytes.has(path)))
     reject('invalid_input', 'Profile folder must contain exactly the referenced files and licences');
   // Check after all awaits so simultaneous reads cannot overwrite an observed pin.

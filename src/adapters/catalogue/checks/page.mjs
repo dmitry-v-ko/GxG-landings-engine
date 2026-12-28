@@ -4,7 +4,7 @@ const slug = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 4
 const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const assetsValidator = ajv.compile({
   type: 'object', additionalProperties: false, $defs: profileSchema.$defs,
-  properties: { images: profileSchema.properties.images, logo: profileSchema.properties.logo, footer: profileSchema.properties.footer, files: { type: 'object' } },
+  properties: { images: profileSchema.properties.images, logo: profileSchema.properties.logo, favicon: profileSchema.properties.favicon, footer: profileSchema.properties.footer, files: { type: 'object' } },
 });
 const pageValidator = ajv.compile({
   type: 'object', additionalProperties: false, required: ['locale', 'seo', 'sections'], $defs: profileSchema.$defs,

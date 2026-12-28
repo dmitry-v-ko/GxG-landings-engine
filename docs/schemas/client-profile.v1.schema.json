@@ -110,6 +110,14 @@
         "alt": { "type": "string", "maxLength": 120 }
       }
     },
+    "favicon": {
+      "description": "Brand favicons under favicon/, PNG only: icon is a square 16-64 px browser-tab icon (at most 16 KiB), apple_touch_icon a square 120-512 px home-screen icon (at most 128 KiB). Every engine page links them in its head.",
+      "type": "object", "additionalProperties": false, "required": ["icon"],
+      "properties": {
+        "icon": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^favicon/[a-z0-9]+(-[a-z0-9]+)*\\.png$" }] },
+        "apple_touch_icon": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^favicon/[a-z0-9]+(-[a-z0-9]+)*\\.png$" }] }
+      }
+    },
     "images": {
       "type": "array", "maxItems": 100,
       "items": {
