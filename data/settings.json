@@ -1,7 +1,7 @@
 {
   "baseUrl": "https://lp.revrs.ai",
   "hubPagesOrigin": "https://reverse-landings-hub.vercel.app",
-  "demoMode": true,
+  "demoMode": false,
   "analyticsUtmValues": [
     "meta",
     "facebook",
