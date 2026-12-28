@@ -2,7 +2,7 @@
 
 Target: `GxG-landings-engine`, commit `a809d02`. Written 3 December 2026, before implementation. The owner approved the recommended defaults in section 7. Current behaviour is described in `README.md`; where they differ, the README wins.
 
-**Recommendation.** Keep the tracking code that exists; it already reaches every page through the shared template. Add what is missing: the EU address and project key, a build gate that refuses untracked pages, richer event labels, and a read-only `stats` command for agents. No PostHog script, no per-version setup, no new dependency.
+**Recommendation.** Keep the tracking code that exists; it already reaches every page through the shared template. Add what is missing: the EU address and project key, a build gate that refuses untracked pages, richer event labels, and a read-only `stats` command for agents. No per-version setup. (The "no PostHog script" part was reversed on 28 December 2026: the official SDK is used, see section 2.)
 
 ## 1. Current state
 
@@ -12,7 +12,7 @@ Target: `GxG-landings-engine`, commit `a809d02`. Written 3 December 2026, before
 | --- | --- |
 | Every version gets the same tracking attributes and `/landing.js`; nothing is set per CSV row. | `templates/landing.html:17-25`, `src/engine.mjs:218-227` |
 | Three events exist: `landing_view`, `cta_click`, `lead_submitted`, with `version`, `campaign`, `source` and incoming UTMs. Email is not sent. | `public/landing.js:53-66,121,173`, `:37-49` |
-| Events go to `/i/v0/e/` with a random browser ID, no person profile, and a URL without its query string. | `public/landing.js:23-52` |
+| Events go to `/i/v0/e/` with a random browser ID, no person profile, and a URL without its query string. (Historical: replaced by the official SDK on 28 December 2026, see section 2.) | `public/landing.js:23-52` |
 | The README description of this (line 100) is correct, and the studio has both PostHog fields. | `studio/index.html:230-241`, `src/server.mjs:210` |
 | **No key is configured**: `data/settings.json` has no `posthogKey` or `posthogHost`, and `demoMode` is `true`. | `data/settings.json` |
 
@@ -49,7 +49,7 @@ Design directions A and B exist on branches `design-ab/a` and `design-ab/b`. Bot
 
 **One shared tracker, checked at build time.** A new CSV row is tracked because it uses the shared template; the build proves it for each page. Per-row settings could be forgotten, so there are none.
 
-- **Keep direct HTTP capture.** The endpoint is documented, and `$process_person_profile: false` makes events anonymous ([capture API](https://posthog.com/docs/api/capture)). It sends only an explicit list of fields. The full PostHog script would add autocapture that the questions below do not need. PostHog plans to retire this endpoint "in the future" with advance notice; its [successor](https://posthog.com/docs/api/capture-v1) is a later change to one function.
+- ~~Keep direct HTTP capture.~~ **Superseded 28 December 2026: use the official PostHog browser SDK.** Owner requirement of 2026-12-28: native service tools come first; a deviation must be justified and approved by the owner. `public/landing.js` now loads posthog-js with PostHog's documented HTML snippet (`https://eu-assets.i.posthog.com/static/array.js`) only after analytics consent, and every event goes through `posthog.capture`. The SDK is configured to keep the earlier promises: no autocapture, page views, page leaves, replay, surveys, heatmaps, dead clicks, exception capture, flags or extra scripts; `person_profiles: 'identified_only'` and no `identify`, so events stay anonymous; `persistence: 'localStorage'`; nothing kept or sent before `opt_in_capturing`; `before_send` strips query strings and fragments from URLs, keeps only the origin of referrers and drops the SDK's copies of campaign parameters. Withdrawal calls `opt_out_capturing()` and `reset()` and removes the SDK's `ph_*` / `__ph_*` storage. The SDK adds its standard browser properties (`$browser`, `$os`, screen size, `$session_id`); that is the accepted cost of the native tool. The old direct `/i/v0/e/` transport and its `reverse-ph-id` were removed.
 - **Trade-off:** PostHog's ready-made Web Analytics screen will be mostly empty, because it relies on pageviews, sessions and autocapture ([dashboard docs](https://posthog.com/docs/web-analytics/dashboard)). Agents use SQL, so this is acceptable for now.
 - **EU address, stated explicitly.** Default to `https://eu.i.posthog.com` and accept only the two official capture addresses. This also catches the common mistake of pasting `eu.posthog.com`. Docs for the new endpoint say a well-formed token matching no project still gets `200` while nothing is stored ([status codes](https://posthog.com/docs/api/capture-v1)); assume the same here. **HTTP 200 is therefore never proof of arrival.**
 - **Split `demoMode` from analytics.** Demo keeps blocking leads in the browser and on the server; visits and clicks are measured after consent. Studio preview stays silent.

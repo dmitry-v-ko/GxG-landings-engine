@@ -27,6 +27,9 @@ const signalsConfig = address => {
 const simulated = {
   'eu.i.posthog.com': { status: 200, contentType: 'application/json', body: '{}' },
   'us.i.posthog.com': { status: 200, contentType: 'application/json', body: '{}' },
+  // The PostHog SDK script is replaced by an empty one, so its queued calls never leave the browser.
+  'eu-assets.i.posthog.com': { status: 200, contentType: 'application/javascript', body: '' },
+  'us-assets.i.posthog.com': { status: 200, contentType: 'application/javascript', body: '' },
 };
 const passthrough = new Set(urls.map(u => new URL(u).hostname));
 async function route(request) {

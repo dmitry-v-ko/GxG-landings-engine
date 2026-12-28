@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { generateKeyPairSync, sign, randomBytes, randomUUID, createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,7 +60,7 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
   await writeFile(join(directory, 'bundle.sig'), JSON.stringify({ kid: 'stand', alg: 'EdDSA', sig: sign(null, bundleBytes, keys.bundle.privateKey).toString('base64url') }));
   const storage = await fakeHub(fileURLToPath(new URL('../profiles/', import.meta.url)));
   const storageClient = await storage.createMcpClient({});
-  const captures = [], failures = [], uploads = new Map(), deployedFiles = new Map(), intents = new Map(), calls = [];
+  const captures = [], posthogRequests = [], failures = [], uploads = new Map(), deployedFiles = new Map(), intents = new Map(), calls = [];
   let deployment, engineBase;
   async function jwt(kind, claims = {}) {
     const now = Math.floor(Date.now() / 1000);
@@ -166,9 +167,23 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
         if (path === '/v13/deployments/dpl_Stand') return json(res, deployment);
         if (path === '/v6/deployments') return json(res, { deployments: deployment ? [deployment] : [], pagination: { next: null } });
       }
-      if (url.pathname === '/capture/i/v0/e/') {
-        captures.push(JSON.parse(await bytes(req)));
-        return json(res, { status: 1 });
+      // The real PostHog browser SDK (posthog-js from devDependencies) is served for the assets host, so the stand
+      // measures what the SDK itself sends. Its event bodies are JSON, gzipped JSON or base64 form data.
+      if (url.pathname === '/posthog-assets/static/array.js') {
+        posthogRequests.push(url.pathname);
+        return res.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' })
+          .end(await readFile(fileURLToPath(new URL('../../../node_modules/posthog-js/dist/array.js', import.meta.url))));
+      }
+      if (url.pathname.startsWith('/posthog-assets/') || url.pathname.startsWith('/capture/')) {
+        posthogRequests.push(url.pathname);
+        if (url.pathname.startsWith('/capture/') && req.method === 'POST') {
+          let body = await bytes(req);
+          if (body[0] === 0x1f && body[1] === 0x8b) body = gunzipSync(body);
+          let text = body.toString();
+          if (/^data=/.test(text)) text = Buffer.from(new URLSearchParams(text).get('data'), 'base64').toString();
+          captures.push(JSON.parse(text));
+        }
+        return res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }).end('{"status":1}');
       }
       if (url.pathname.startsWith('/site/')) {
         let path = url.pathname.slice(6);
@@ -188,7 +203,8 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
   function mapUrl(address) {
     const url = new URL(address);
     const prefix = { 'https://hub.example.test': '', 'https://approval.example.test': '',
-      'https://api.vercel.com': '/vercel', [site]: '/site', 'https://eu.i.posthog.com': '/capture' }[url.origin];
+      'https://api.vercel.com': '/vercel', [site]: '/site', 'https://eu.i.posthog.com': '/capture',
+      'https://eu-assets.i.posthog.com': '/posthog-assets' }[url.origin];
     assert.notEqual(prefix, undefined, 'No external requests are allowed in the stand');
     return local + prefix + url.pathname + url.search;
   }
@@ -256,5 +272,5 @@ export async function stand(t, { profileSource = 'hub', profileDirectories, publ
   input.variants[1].key = 'b';
   input.variants[1].sections[0].content.title = 'Планируйте расходы с ReVerse';
   input.analytics.ab = true;
-  return { ...app, config, env, local, engineBase, call, input, mapUrl, request, captures, failures, calls, sandbox, storage, intents, deployedFiles };
+  return { ...app, config, env, local, engineBase, call, input, mapUrl, request, captures, posthogRequests, failures, calls, sandbox, storage, intents, deployedFiles };
 }

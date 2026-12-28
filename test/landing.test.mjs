@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
+import { installPosthog } from "./support/posthog-sdk.mjs";
 const script = await readFile("public/landing.js", "utf8");
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -18,6 +19,7 @@ function open({
   referrer = "https://news.example/private?email=a@b.c",
   promise = null,
   subscribe = async () => Response.json({ ok: true }),
+  sdkLoad = "auto",
 } = {}) {
   const requests = [];
   const element = (dataset = {}) => {
@@ -54,6 +56,7 @@ function open({
     document: {
       referrer,
       createElement: () => ({}),
+      getElementsByTagName: () => ph.scripts(),
       head: { append() {} },
       body: {
         dataset: {
@@ -79,6 +82,11 @@ function open({
     },
     location: { hostname, search: query, origin: "https://" + hostname, pathname: "/v/budget/" },
     localStorage: {
+      get length() {
+        if (!storage) blocked();
+        return store.size;
+      },
+      key: (i) => [...store.keys()][i] ?? null,
       getItem: storage ? (k) => store.get(k) ?? null : blocked,
       setItem: storage && writable ? (k, v) => store.set(k, v) : blocked,
       removeItem: storage ? (k) => store.delete(k) : blocked,
@@ -98,25 +106,66 @@ function open({
     addEventListener: (type, fn) => (windowListeners[type] = fn),
   });
   context.window = context;
+  const ph = installPosthog(context, { load: sdkLoad });
   vm.runInContext(script, context);
   return {
-    consent, settings, yes, no, cta, form, store, requests, window: context,
+    consent, settings, yes, no, cta, form, store, window: context, ph,
+    // Every request of the page: its own fetches, the SDK script and the events the SDK sends.
+    get requests() {
+      return [...requests, ...ph.requests];
+    },
     fireWindow: (type, event = {}) => windowListeners[type]?.(event),
-    events: () => requests.filter((r) => r.url !== "/api/subscribe").map((r) => r.body),
+    events: () => ph.sent,
   };
 }
 
-test("accepted visitor sends exactly the documented fields to the EU host", () => {
-  const p = open({ query: "?utm_source=tg&utm_content=person@example.com&utm_term=a%2Bb" });
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const phKeys = (store) => [...store.keys()].filter((k) => /^(?:__)?ph_|^reverse-ph-id$/.test(k));
+
+test("accepted visitor loads the official PostHog SDK from the EU assets host and sends the documented fields", () => {
+  const p = open({ query: "?utm_source=tg&utm_content=person@example.com&utm_term=a%2Bb&email=person@example.com" });
   assert.equal(p.consent.hidden, false);
   assert.equal(p.requests.length, 0);
+  assert.equal(p.window.posthog, undefined);
   p.yes.fire("click");
   p.cta.fire("click");
+  assert.equal(p.requests[0].url, "https://eu-assets.i.posthog.com/static/array.js");
+  assert.deepEqual(p.ph.named("init").map((c) => c[1]), ["phc_test"]);
+  const { before_send, ...options } = p.ph.initOptions();
+  assert.equal(typeof before_send, "function");
+  assert.deepEqual(plain(options), {
+    api_host: "https://eu.i.posthog.com",
+    ui_host: "https://eu.posthog.com",
+    defaults: "2026-08-30",
+    persistence: "localStorage",
+    person_profiles: "identified_only",
+    opt_out_capturing_by_default: true,
+    opt_out_persistence_by_default: true,
+    autocapture: false,
+    capture_pageview: false,
+    capture_pageleave: false,
+    capture_heatmaps: false,
+    capture_dead_clicks: false,
+    capture_exceptions: false,
+    capture_performance: false,
+    rageclick: false,
+    disable_session_recording: true,
+    disable_surveys: true,
+    disable_conversations: true,
+    disable_web_experiments: true,
+    disable_external_dependency_loading: true,
+    advanced_disable_flags: true,
+    save_campaign_params: false,
+    save_referrer: false,
+  });
+  assert.deepEqual(plain(p.ph.named("opt_in_capturing")), [["opt_in_capturing", { captureEventName: false }]]);
+  assert.equal(p.ph.named("identify").length, 0);
   const [view, click] = p.events();
-  assert.equal(p.requests[0].url, "https://eu.i.posthog.com/i/v0/e/");
   assert.deepEqual([view.event, click.event], ["landing_view", "cta_click"]);
+  assert.deepEqual(p.ph.named("capture").map((c) => c[1]), ["landing_view", "cta_click"]);
+  assert.ok(view.distinct_id);
   assert.equal(view.distinct_id, click.distinct_id);
-  assert.deepEqual(click.properties, {
+  assert.deepEqual(plain(click.properties), {
     utm_source: "tg",
     version: "budget",
     campaign: "reverse_budget",
@@ -127,12 +176,48 @@ test("accepted visitor sends exactly the documented fields to the EU host", () =
     build_id: "build-1",
     referrer_host: "news.example",
     device_type: "mobile",
-    $current_url: "https://landing.example/v/budget/",
-    $lib: "reverse-landing",
-    $process_person_profile: false,
     $geoip_disable: true,
+    $current_url: "https://landing.example/v/budget/",
+    $referrer: "https://news.example",
+    $pathname: "/v/budget/",
   });
-  assert.ok(!JSON.stringify(p.requests).includes("@"));
+  assert.deepEqual(plain(click.$set_once), { $initial_current_url: "https://landing.example/v/budget/", $initial_referrer: "https://news.example" });
+  assert.ok(!JSON.stringify(p.events()).includes("@"));
+  assert.ok(!JSON.stringify(p.events()).includes("private"));
+});
+test("the US host loads the SDK from the US assets host with the US interface", () => {
+  const p = open({ data: { posthogHost: "https://us.i.posthog.com" }, stored: { "reverse-analytics": "yes" } });
+  assert.equal(p.requests[0].url, "https://us-assets.i.posthog.com/static/array.js");
+  assert.equal(p.ph.initOptions().api_host, "https://us.i.posthog.com");
+  assert.equal(p.ph.initOptions().ui_host, "https://us.posthog.com");
+});
+test("before_send keeps URLs without query or fragment, referrers as their origin, and drops SDK campaign copies", () => {
+  const p = open({ stored: { "reverse-analytics": "yes" } });
+  const event = p.ph.initOptions().before_send({
+    event: "landing_view",
+    properties: {
+      $current_url: "https://landing.example/v/budget/?email=person@example.com#x",
+      $referrer: "https://mail.example/inbox/person@example.com?q=1",
+      nested: { $initial_current_url: "http://landing.example/a#person@example.com" },
+      $session_entry_url: "https://landing.example/v/budget/?utm_content=person@example.com",
+      $session_entry_utm_content: "person@example.com",
+      $session_entry_gclid: "x",
+      source: "hero",
+    },
+    $set_once: { $initial_referrer: "https://news.example/path?x=1", $initial_utm_term: "person", $initial_person_info: { u: "https://a.example/?e=person@example.com" } },
+  });
+  assert.deepEqual(plain(event), {
+    event: "landing_view",
+    properties: {
+      $current_url: "https://landing.example/v/budget/",
+      $referrer: "https://mail.example",
+      nested: { $initial_current_url: "http://landing.example/a" },
+      $session_entry_url: "https://landing.example/v/budget/",
+      source: "hero",
+    },
+    $set_once: { $initial_referrer: "https://news.example" },
+  });
+  assert.equal(p.ph.initOptions().before_send(null), null);
 });
 test("nothing is sent or stored without acceptance, a key or a published page", () => {
   for (const [name, options, act] of [
@@ -148,21 +233,67 @@ test("nothing is sent or stored without acceptance, a key or a published page", 
     act?.(p);
     p.cta.fire("click");
     assert.equal(p.requests.length, 0, name);
-    assert.ok(!p.store.has("reverse-ph-id"), name);
+    assert.equal(p.window.posthog, undefined, name);
+    assert.deepEqual(phKeys(p.store), [], name);
   }
 });
-test("withdrawal stops sending and deletes the browser ID", () => {
-  const p = open({ stored: { "reverse-analytics": "yes" } });
+test("withdrawal opts out, resets PostHog and deletes its storage", () => {
+  const p = open({ stored: { "reverse-analytics": "yes", "reverse-ph-id": "old" } });
   assert.equal(p.events().length, 1);
-  assert.ok(p.store.has("reverse-ph-id"));
+  assert.ok(phKeys(p.store).length > 0);
+  assert.ok(!p.store.has("reverse-ph-id"));
   assert.equal(p.settings.hidden, false);
   p.settings.fire("click");
   assert.equal(p.consent.hidden, false);
   p.no.fire("click");
   p.cta.fire("click");
   assert.equal(p.events().length, 1);
-  assert.ok(!p.store.has("reverse-ph-id"));
+  assert.deepEqual(p.ph.calls.slice(-2).map((c) => c[0]), ["opt_out_capturing", "reset"]);
+  assert.equal(p.ph.named("capture").length, 1);
+  assert.deepEqual(phKeys(p.store), []);
   assert.equal(p.store.get("reverse-analytics"), "no");
+  const requests = p.requests.length;
+  p.cta.fire("click");
+  p.fireWindow("pageshow");
+  assert.equal(p.requests.length, requests);
+  assert.equal(p.ph.named("opt_out_capturing").length, 1);
+});
+test("re-consent opts in again with a new ID and never repeats landing_view", () => {
+  const p = open({ stored: { "reverse-analytics": "yes" } });
+  const id = p.events()[0].distinct_id;
+  p.no.fire("click");
+  p.yes.fire("click");
+  p.yes.fire("click");
+  p.cta.fire("click");
+  assert.deepEqual(p.events().map((e) => e.event), ["landing_view", "cta_click"]);
+  assert.notEqual(p.events()[1].distinct_id, id);
+  assert.equal(p.ph.named("init").length, 1);
+  assert.equal(p.requests.filter((r) => r.url.endsWith("/array.js")).length, 1);
+  assert.equal(p.ph.named("opt_in_capturing").length, 2);
+});
+test("a refusal before the SDK arrives drops the queued init, so the SDK starts nothing", () => {
+  const p = open({ sdkLoad: "manual" });
+  p.yes.fire("click");
+  p.no.fire("click");
+  p.ph.load();
+  p.cta.fire("click");
+  assert.deepEqual(p.ph.calls, []);
+  assert.deepEqual(p.events(), []);
+  assert.deepEqual(phKeys(p.store), []);
+  p.yes.fire("click");
+  p.cta.fire("click");
+  assert.equal(p.ph.named("init").length, 1);
+  assert.deepEqual(p.events().map((e) => e.event), ["landing_view", "cta_click"]);
+});
+test("an early refusal never makes Google Analytics count the view twice", () => {
+  const p = open({ sdkLoad: "manual", data: { analytics: "G-TEST" } });
+  p.yes.fire("click");
+  p.no.fire("click");
+  p.ph.load();
+  p.yes.fire("click");
+  const views = [...p.window.dataLayer].filter((a) => a[0] === "event" && a[1] === "landing_view");
+  assert.equal(views.length, 1);
+  assert.deepEqual(p.events(), []);
 });
 test("blocked storage sends nothing, because a refusal could not reach other tabs", () => {
   for (const options of [{ storage: false }, { writable: false }]) {
@@ -203,7 +334,7 @@ test("a refusal in one tab stops every open tab, even before it is notified", as
   b.cta.fire("click");
   assert.deepEqual(a.events().map((e) => e.event), ["landing_view"]);
   assert.deepEqual(b.events().map((e) => e.event), ["landing_view"]);
-  assert.ok(!store.has("reverse-ph-id"));
+  assert.deepEqual(phKeys(store), []);
   a.yes.fire("click");
   a.cta.fire("click");
   assert.equal(a.events().at(-1).event, "cta_click");
@@ -219,7 +350,7 @@ test("a tab that slept through a refusal and a new acceptance drops the old brow
   b.yes.fire("click");
   a.cta.fire("click");
   assert.notEqual(a.events().at(-1).distinct_id, id);
-  assert.equal(a.events().at(-1).distinct_id, store.get("reverse-ph-id"));
+  assert.equal(a.events().at(-1).distinct_id, JSON.parse(store.get("ph_phc_test_posthog")).distinct_id);
 });
 test("a refusal in another tab switches Google Analytics off without a click", () => {
   for (const type of ["storage", "pageshow"]) {

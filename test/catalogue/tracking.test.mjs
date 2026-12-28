@@ -13,6 +13,8 @@ const tracking = {
   client_id: 'reverse', hypothesis_key: 'ex-spend', build_id: 'build-1', intent_id: 'intent-1',
   ab: true, theme: 'reverse', environment: 'production', utm_known: ['tg'],
 };
+const phKeys = store => [...store.keys()].filter(k => /^(?:__)?ph_|^reverse-ph-id$/.test(k));
+const plain = value => JSON.parse(JSON.stringify(value));
 const input = () => ({ ...fixture(), page: { ...fixture().page, key: 'b' }, tracking });
 let built;
 const build = () => built ??= new AstroCatalogue().build(input());
@@ -23,21 +25,23 @@ test('[AC-12] built catalogue tracker sends all three events with explicit metad
   assert.equal(p.requests.length, 0);
   p.choose('yes'); p.click(); await p.submit();
   assert.deepEqual(p.events().map(e => e.event), ['landing_view', 'cta_click', 'lead_submitted']);
+  assert.equal(p.ph.initOptions().api_host, 'https://eu.i.posthog.com');
+  assert.deepEqual(p.ph.named('init').map(c => c[1]), ['phc_publicTest']);
+  assert.ok(p.requests.some(r => r.url === 'https://eu-assets.i.posthog.com/static/array.js'));
   for (const event of p.events()) {
-    assert.deepEqual(event.properties, {
+    assert.deepEqual(plain(event.properties), {
       client_id: 'reverse', hypothesis_key: 'ex-spend', variant: 'b', landing_id: 'reverse/ex-spend',
       build_id: 'build-1', intent_id: 'intent-1', ab: true, theme: 'reverse',
       section_variants: ['hero/center', 'faq/accordion', 'lead/form'],
       environment: 'production', source: event.event === 'landing_view' ? '' : event.event === 'cta_click' ? 'lead' : 'closing',
       utm_source: 'tg', utm_medium: 'other', utm_campaign: 'ex-spend',
-      referrer_host: 'news.example', device_type: 'mobile',
-      $current_url: 'https://landing.example/h/ex-spend/b/', $lib: 'reverse-landing',
-      $process_person_profile: false, $geoip_disable: true,
+      referrer_host: 'news.example', device_type: 'mobile', $geoip_disable: true,
+      $current_url: 'https://landing.example/h/ex-spend/b/', $referrer: 'https://news.example', $pathname: '/h/ex-spend/b/',
     });
-    assert.equal(event.api_key, 'phc_publicTest');
+    assert.ok(event.distinct_id);
     assert.equal(event.distinct_id, p.events()[0].distinct_id);
   }
-  assert.ok(p.requests.filter(r => r.url !== '/api/hub-subscribe/').every(r => r.url === 'https://eu.i.posthog.com/i/v0/e/' && r.options.redirect === 'error'));
+  assert.ok(p.requests.filter(r => r.url !== '/api/hub-subscribe/').every(r => /^https:\/\/eu(?:-assets)?\.i\.posthog\.com\//.test(r.url)));
   assert.ok(!JSON.stringify(p.events()).includes('@'));
   assert.equal(p.requests.find(r => r.url === '/api/hub-subscribe/').body.email, 'person@example.com');
 });
@@ -58,14 +62,16 @@ test('[AC-12] catalogue consent, withdrawal, blocked storage and failed leads pr
     const p = openPage(files, options);
     p.click(); await p.submit();
     assert.deepEqual(p.events(), []);
-    assert.equal(p.store.has('reverse-ph-id'), false);
+    assert.deepEqual(phKeys(p.store), []);
+    assert.equal(p.window.posthog, undefined);
     if (options.writable === false || options.storage === false) { p.choose('yes'); p.click(); assert.deepEqual(p.events(), []); }
   }
   const store = new Map();
   const a = openPage(files, { store }), b = openPage(files, { store });
   a.choose('yes'); b.choose('no'); a.click();
   assert.equal(a.events().length, 1);
-  assert.equal(store.has('reverse-ph-id'), false);
+  assert.deepEqual(phKeys(store), []);
+  assert.deepEqual(a.ph.calls.slice(-2).map(c => c[0]), ['opt_out_capturing', 'reset']);
   for (const subscribe of [async () => Response.json({ error: 'person@example.com' }, { status: 400 }), async () => { throw Error('person@example.com'); }]) {
     const p = openPage(files, { subscribe }); p.choose('yes'); await p.submit();
     assert.equal(p.events().at(-1).event, 'lead_failed');
@@ -82,16 +88,14 @@ test('[AC-13] catalogue build requires configured tracking before starting Astro
   }
 });
 
-test('[AC-12] a browser ID must be persisted successfully and cannot contain personal text', async () => {
+test('[AC-12] the SDK keeps its ID in localStorage only after consent and the old hand-written ID is removed', async () => {
   const files = await build();
-  const blocked = openPage(files);
-  const setItem = blocked.window.localStorage.setItem;
-  blocked.window.localStorage.setItem = (key, value) => { if (key === 'reverse-ph-id') throw Error('blocked'); setItem(key, value); };
-  blocked.choose('yes'); blocked.click();
-  assert.deepEqual(blocked.events(), []);
   const p = openPage(files, { store: new Map([['reverse-ph-id', 'person@example.com']]) });
   p.choose('yes');
   assert.equal(p.events().length, 1);
+  assert.equal(p.store.has('reverse-ph-id'), false);
+  assert.equal(p.ph.initOptions().persistence, 'localStorage');
+  assert.ok(p.store.has('ph_phc_publicTest_posthog'));
   assert.ok(!JSON.stringify(p.events()).includes('@'));
 });
 

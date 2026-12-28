@@ -1,10 +1,11 @@
 import vm from 'node:vm';
 import { parse } from 'parse5';
+import { installPosthog } from '../support/posthog-sdk.mjs';
 
 // Browser boundary for executing the emitted tracker against real built markup.
 // Studio pages post to /api/subscribe; Hub (catalogue) pages to /api/hub-subscribe/.
 const LEAD = /^\/api\/(?:subscribe|hub-subscribe\/)$/;
-export function openPage(files, { query = '', store = new Map(), writable = true, storage = true, subscribe = async () => Response.json({ ok: true }) } = {}) {
+export function openPage(files, { query = '', store = new Map(), writable = true, storage = true, subscribe = async () => Response.json({ ok: true }), sdkLoad = 'auto' } = {}) {
   const requests = [], listeners = {};
   function element(node) {
     const attrs = Object.fromEntries((node.attrs ?? []).map(a => [a.name, a.value]));
@@ -38,11 +39,14 @@ export function openPage(files, { query = '', store = new Map(), writable = true
   document.referrer = 'https://news.example/private?email=person@example.com';
   document.createElement = tagName => element({ tagName });
   document.getElementById = id => document.querySelector(`[id="${id}"]`);
+  document.getElementsByTagName = () => ph.scripts();
   const fail = () => { throw Error('storage unavailable'); };
   const context = vm.createContext({
     document, URL, URLSearchParams, crypto, AbortSignal, innerWidth: 390,
     location: { hostname: 'landing.example', origin: 'https://landing.example', pathname: '/h/ex-spend/b/', search: query },
     localStorage: {
+      get length() { return storage ? store.size : fail(); },
+      key: index => [...store.keys()][index] ?? null,
       getItem: storage ? key => store.get(key) ?? null : fail,
       setItem: storage && writable ? (key, value) => store.set(key, value) : fail,
       removeItem: storage ? key => store.delete(key) : fail,
@@ -55,14 +59,17 @@ export function openPage(files, { query = '', store = new Map(), writable = true
     addEventListener: (type, fn) => { listeners[type] = fn; },
   });
   context.window = context;
+  const ph = installPosthog(context, { load: sdkLoad });
   const script = document.querySelector('script');
   if (script) vm.runInContext(files[script.attrs.src.slice(1)].toString(), context);
   return {
-    document, store, requests, window: context,
+    document, store, window: context, ph,
+    // Every request of the page: its own fetches, the SDK script and the events the SDK sends.
+    get requests() { return [...requests, ...ph.requests]; },
     choose: choice => document.querySelector(`[data-analytics-choice="${choice}"]`)?.fire('click'),
     click: () => document.querySelector('[data-cta]')?.fire('click'),
     submit: () => document.querySelector('form')?.fire('submit'),
     fireWindow: (type, event = {}) => listeners[type]?.(event),
-    events: () => requests.filter(r => !LEAD.test(r.url)).map(r => r.body),
+    events: () => ph.sent,
   };
 }
