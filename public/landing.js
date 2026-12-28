@@ -591,7 +591,11 @@
         if (consent) consent.hidden = true;
         track("lead_submitted", source);
         if (result.saved === "loops") {
-          track("lead_saved", source);
+          const waitlistId = result.waitlist_id;
+          const properties = typeof waitlistId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(waitlistId)
+            ? { waitlist_id: waitlistId }
+            : {};
+          track("lead_saved", source, properties);
           // Meta Lead only for a confirmed write, once per page, with marketing consent; never the email.
           if (marketing && pixelReady && !pixelLeadSent) {
             window.fbq("track", "Lead", { content_name: version });

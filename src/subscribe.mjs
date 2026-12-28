@@ -1,5 +1,5 @@
 import { validateLead, deliverLead } from "./_lib/leads.mjs";
-import { deliverToLoops } from "./_lib/loops.mjs";
+import { deliverToLoops, loopsReceipt } from "./_lib/loops.mjs";
 import runtime from "./_lib/runtime.json" with { type: "json" };
 
 import pages from "./_lib/pages.json" with { type: "json" };
@@ -51,8 +51,8 @@ export default async function handler(req, res) {
     return res.status(503).json({ error: "receiver_not_configured" });
   if (runtime.leadDelivery?.kind === "loops") {
     try {
-      await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion }, { host });
-      return res.status(200).json({ ok: true, saved: "loops" });
+      const result = await deliverToLoops(lead, { ...runtime.leadDelivery, consentTextVersion: page.consentTextVersion }, { host });
+      return res.status(200).json(loopsReceipt(result));
     } catch (e) {
       if (e.code === "loops_not_configured")
         return res.status(503).json({ error: "receiver_not_configured" });

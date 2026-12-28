@@ -23,8 +23,10 @@ connection, not a runtime credential. Demo mode is switched off in `data/setting
     Errors carry only a code, never the key or the Loops response text.
   - The baseline Loops rate limit is 10 requests/second per team; a 429 shows the visitor an error
     instead of retrying.
-- On success the API answers `{ ok: true, saved: "loops" }` and the page sends a separate PostHog/GA
-  event `lead_saved` (version, campaign, variant_id, source, safe UTM; never the email). Analytics never
+- On success the API answers `{ ok: true, saved: "loops", waitlist_id: "<Loops contact ID>" }`
+  when Loops provides a contact ID. The page sends `lead_saved` with the safe attribution fields and
+  adds `waitlist_id` to PostHog so an app registered against the same waitlist contact can be joined
+  to the landing events. Analytics never
   gets `utm_term` or `utm_content`. `utm_source`, `utm_medium` and `utm_campaign` are sent only when the
   value is trusted: `utm_source` and `utm_medium` only from `data/settings.json` → `analyticsUtmValues`
   (`data-utm-known`, up to 50 distinct values); `utm_campaign` also from the page's own campaign and
@@ -74,6 +76,7 @@ otherwise Loops rejects the request:
 | `landingForm` | string | `hero` or `closing` |
 | `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `utmTerm` | string | UTM as sent (up to 150 chars), when present |
 | `pairId` | string | bundle pair id, when `utm_content` is one |
+| `adId` | string | Meta ad id from `ad_id`, when it contains 16 to 20 digits |
 
 ## First live test: GxG test client on the local stand
 

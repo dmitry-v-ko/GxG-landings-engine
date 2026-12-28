@@ -460,7 +460,7 @@ test("lead_saved follows only a confirmed Loops write and carries no email", asy
   const p = open({
     query: "?utm_source=meta&utm_campaign=h1&utm_content=pabcdefghijklmnop",
     stored: { "reverse-analytics": "yes" },
-    subscribe: async () => Response.json({ ok: true, saved: "loops" }),
+    subscribe: async () => Response.json({ ok: true, saved: "loops", waitlist_id: "contact_123" }),
   });
   await p.form.fire("submit");
   await tick();
@@ -473,6 +473,8 @@ test("lead_saved follows only a confirmed Loops write and carries no email", asy
   assert.equal(saved.utm_source, "meta");
   assert.equal(saved.utm_content, undefined);
   assert.equal(saved.pair_id, "pabcdefghijklmnop");
+  assert.equal(saved.waitlist_id, "contact_123");
+  assert.equal(events[0].properties.waitlist_id, undefined);
   assert.ok(!JSON.stringify(events).includes("@"));
   assert.ok(!JSON.stringify(events).includes("person@example.com"));
   const plain = open({ stored: { "reverse-analytics": "yes" } });
