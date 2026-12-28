@@ -117,7 +117,10 @@ test('a new engine page carries the pixel and the consent bar from the client pr
   const checked = await checkMetaPixel(b, url, { route, pixelId: PIXEL, settle: 300, consent: 'banner' });
   assert.deepEqual(pick(checked, KEYS), expected);
   assert.equal(checked.ownPromptShown, false);
-  const actions = new Map(checked.bannerActions);
+  const actions = new Map(checked.bannerActions.map(([text, ...rest]) => [text, rest]));
   assert.deepEqual([...actions.keys()], ['Accept all', 'Reject all', 'Manage preferences']);
-  assert.notEqual(actions.get('Accept all'), actions.get('Reject all'), 'accept is filled and reject remains a visible button');
+  const [accept, reject, prefs] = ['Accept all', 'Reject all', 'Manage preferences'].map(k => actions.get(k));
+  assert.notEqual(accept[0], reject[0], 'accept is filled and reject remains a visible button');
+  assert.ok(accept[1] >= 150 && Math.abs(accept[1] - reject[1]) <= 8 && accept[2] >= 48, `accept and reject are large and equal: ${accept} ${reject}`);
+  assert.ok(prefs[1] < accept[1] && prefs[2] < accept[2], `preferences is a compact link: ${prefs}`);
 });

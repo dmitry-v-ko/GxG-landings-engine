@@ -350,7 +350,15 @@
       `--cc-btn-border-radius:${radius};--cc-separator-border-color:${ink}33;--cc-toggle-on-bg:${ink};--cc-toggle-on-knob-bg:${background};` +
       `--cc-cookie-category-block-bg:${background};--cc-cookie-category-block-border:${ink}33;--cc-cookie-category-block-hover-bg:${background};` +
       `--cc-footer-bg:${background};--cc-footer-color:${ink};--cc-footer-border-color:${ink}33;--cc-link-color:${ink}}` +
-      `#cc-main .cm--bar{border-top:1px solid ${ink}33}`;
+      `#cc-main .cm--bar{border-top:1px solid ${ink}33}` +
+      // Accept all and Reject all: two equally large buttons side by side; Manage preferences: a compact text link.
+      `#cc-main .cm .cm__btns{gap:10px}#cc-main .cm .cm__btn{font-size:16px;font-weight:600;min-height:52px;padding:14px 32px}` +
+      `#cc-main .cm .cm__btn-group:first-child{display:flex;flex-direction:row!important;align-items:stretch;gap:12px}` +
+      `#cc-main .cm .cm__btn[data-role=all],#cc-main .cm .cm__btn[data-role=necessary]{flex:1 1 0;min-width:190px;margin:0!important}` +
+      `#cc-main .cm .cm__btn-group:has(> [data-role=show]){display:flex;justify-content:center;width:auto;margin:0}` +
+      `#cc-main .cm .cm__btn[data-role=show]{background:none!important;border:0!important;color:${ink}!important;text-decoration:underline;` +
+      `text-underline-offset:3px;min-width:0;min-height:0;width:auto!important;flex:0 0 auto!important;margin:0 auto;padding:6px 8px;font-size:14px;font-weight:400}` +
+      `@media (max-width:640px){#cc-main .cm .cm__btn[data-role=all],#cc-main .cm .cm__btn[data-role=necessary]{min-width:0!important;width:auto!important;padding:14px 12px}}`;
     document.head.append(css);
     const statisticsTools = ["PostHog (EU servers, a random browser ID, no email)", gaValid && "Google Analytics"].filter(Boolean).join(" and "),
       marketingTools = [pixelId && "Meta Pixel", gtmId && "Google Tag Manager"].filter(Boolean).join(" and ");
