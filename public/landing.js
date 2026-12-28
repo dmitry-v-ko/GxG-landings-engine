@@ -431,11 +431,12 @@
     const footer = consentSettings.closest("footer") || document.querySelector("footer");
     if (policy) policy.after(document.createTextNode(" · "), consentSettings);
     else if (footer && !consentSettings.closest("footer")) footer.append(consentSettings);
-    const like = policy || footer?.querySelector("a");
-    consentSettings.classList.add("consent-link");
-    if (like) {
-      const look = getComputedStyle(like);
-      Object.assign(consentSettings.style, { color: look.color, textDecoration: look.textDecoration, fontSize: look.fontSize });
+    if (!consentSettings.classList.contains("footer-link")) {
+      consentSettings.classList.add("consent-link");
+      const look = getComputedStyle(policy || footer || document.body);
+      Object.assign(consentSettings.style, policy
+        ? { color: look.color, textDecoration: look.textDecoration, fontSize: look.fontSize, fontFamily: look.fontFamily, letterSpacing: look.letterSpacing }
+        : { color: look.color, opacity: "0.75", textDecoration: "underline", fontSize: "13px" });
     }
     consentSettings.hidden = false;
     CookieConsent.run({
