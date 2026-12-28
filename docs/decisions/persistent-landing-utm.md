@@ -30,7 +30,11 @@ existing signed execution, build, grant recheck, dispatch CAS and provider fence
 Publish at `/h/<landing>-<revision>/<variant>/`, preserving the publisher's
 existing route grammar, full live-set merge and no-overwrite invariant. A new
 revision can change its content while keeping campaign and variant attribution.
-No old routes/bytes are removed. Tracking uses the recorded landing/campaign/
+No old routes/bytes are removed. Amended 2026-12-28 (owner): each page of a
+publication reserved from then on gets a ledger-allocated six-character public
+code and the short route `/<code>/` (file `<code>/index.html`, served on the
+client domain by a studio rewrite); records reserved earlier keep the route
+above unchanged, with no alias or mapping. Tracking uses the recorded landing/campaign/
 content while retaining distinct hypothesis and variant fields. Known channel
 values are validated and frozen at creation; missing values are omitted, and
 republish inherits them. Channel changes require a separate future contract.

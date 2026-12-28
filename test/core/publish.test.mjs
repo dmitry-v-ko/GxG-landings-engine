@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { proposePublish, preparePublication, planUrls, validatePublishInput } from "../../src/core/publish.mjs";
+import { proposePublish, preparePublication, planUrls, validatePublishInput, isPageCode } from "../../src/core/publish.mjs";
 import { canonicalHash } from "../../src/core/canonical.mjs";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../fixtures/core/${name}.json`, import.meta.url)));
@@ -157,6 +157,23 @@ test("[AC-8] URL planning preserves a configured base path and rejects unsafe ba
   for (const base of ["http://example.test", "https://user:pass@example.test", "https://example.test/?x=1", "https://example.test/#x", "https://example.test/../x", "https://example.test/%2e%2e", "https://example.test\\evil", "https://example.test/\n"]) {
     assert.throws(() => planUrls(r, { clientId: "reverse", baseUrl: base }), { code: "invalid_input" });
   }
+});
+
+test("[SHORT] page codes give /<code>/ URLs; malformed, reserved or incomplete codes are refused", () => {
+  const route_key = `l-${"a".repeat(32)}-r-${"b".repeat(32)}`;
+  const r = { ...request(), route_key }; r.variants.push({ ...structuredClone(r.variants[0]), key: "b" });
+  const binding = { clientId: "reverse", baseUrl: "https://example.test/" };
+  assert.deepEqual(planUrls(r, binding), { a: `https://example.test/h/${route_key}/a/`, b: `https://example.test/h/${route_key}/b/` });
+  assert.deepEqual(planUrls({ ...r, page_codes: { a: "k3x9qa", b: "0abc12" } }, binding), { a: "https://example.test/k3x9qa/", b: "https://example.test/0abc12/" });
+  for (const page_codes of [{ a: "k3x9qa", b: "k3x9qa" }, { a: "k3x9qa" }, { a: "k3x9qa", c: "0abc12" }, { a: "assets", b: "0abc12" }, { a: "abcdef", b: "0abc12" },
+    { a: "K3X9QA", b: "0abc12" }, { a: "k3x9q", b: "0abc12" }, { a: "k3x9qa7", b: "0abc12" }, null, ["k3x9qa", "0abc12"]]) {
+    assert.throws(() => planUrls({ ...r, page_codes }, binding), { code: "invalid_input" }, JSON.stringify(page_codes));
+  }
+  const { route_key: _, ...hypothesisRoute } = r;
+  assert.throws(() => planUrls({ ...hypothesisRoute, page_codes: { a: "k3x9qa", b: "0abc12" } }, binding), { code: "invalid_input" });
+  for (const reserved of ["h", "v", "api", "assets", "_astro", "_assets", "_tracking", "favicon.ico", "robots.txt", "sitemap.xml"]) assert.equal(isPageCode(reserved), false);
+  assert.equal(isPageCode("k3x9qa"), true);
+  assert.equal(isPageCode("health"), false);
 });
 
 test("[AC-8] refuses missing or mismatched engine bindings without falling back to the profile", async () => {

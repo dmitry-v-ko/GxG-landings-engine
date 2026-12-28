@@ -31,7 +31,8 @@ The token is never passed to the Catalogue port or public URL verification.
   calls also retain the exact canonical inputs for receipt-to-revision mapping.
   This does not add full retained-input Catalogue rebuilding to MCP execute.
 - `deploy` returns `{deploymentId, buildId, urls}`; urls contain the new landing's
-  routes. `/h/<hypothesis>/<variant>/index.html` maps to a trailing-slash URL.
+  routes. `<code>/index.html` and `h/<route>/<variant>/index.html` map to
+  trailing-slash URLs (`/<code>/`, `/h/<route>/<variant>/`).
   `plannedUrls`, when supplied, must exactly match the new pages.
 - `findByIntent(intentId)` returns null or `{id, readyState, promoted, meta}`.
   Pending local state is committed only after READY, promotion, matching build

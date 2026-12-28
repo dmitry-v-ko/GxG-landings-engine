@@ -22,7 +22,7 @@
 
 | | Ссылка связки (для рекламы) | Ссылка после публикации (без креатива) |
 | --- | --- | --- |
-| Кто делает | `bundle.pair.create` → [`src/bundles.mjs#L40`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L40) | `landing.page.propose_publish` → [`src/core/publish.mjs#L139`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L139) |
+| Кто делает | `bundle.pair.create` → [`src/bundles.mjs#L40`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L40) | `landing.page.propose_publish` → [`src/core/publish.mjs#L153`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L153) |
 | `utm_source` | всегда `meta` | из `channel_context.source`, если его передали; иначе метки нет |
 | `utm_medium` | всегда `paid` | из `channel_context.medium`, если его передали; иначе метки нет |
 | `utm_campaign` | ключ гипотезы, например `budget-control` | номер лендинга `l-` + 32 буквы |
@@ -33,29 +33,31 @@
 
 Ниже все номера выдуманы, но собраны по тем же правилам, что и настоящие.
 
-Адрес страницы после публикации (`planned_urls`):
+Адрес страницы после публикации (`planned_urls`). Каждая страница (вариант публикации) получает свой короткий код: 6 символов `a-z0-9`, хотя бы одна цифра, регулярка `^[a-z0-9]{6}$`. Код не меняется при повторе того же запроса и никогда не выдаётся другой странице:
 
 ```
-https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddgdgdmbgikodl/a/
+https://lp.revrs.ai/k3x9qa/
 ```
 
 Ссылка связки, которую возвращает `bundle.pair.create`. Её вставляют в поле Website URL:
 
 ```
-https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddgdgdmbgikodl/a/?utm_source=meta&utm_medium=paid&utm_campaign=budget-control&utm_content=pinjipccbokkijcdi
+https://lp.revrs.ai/k3x9qa/?utm_source=meta&utm_medium=paid&utm_campaign=budget-control&utm_content=pinjipccbokkijcdi
 ```
 
 Что видит посетитель после клика. Meta добавляет `ad_id` из «Параметров URL» и сама дописывает `fbclid`:
 
 ```
-https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddgdgdmbgikodl/a/?utm_source=meta&utm_medium=paid&utm_campaign=budget-control&utm_content=pinjipccbokkijcdi&ad_id=120212345678901234&fbclid=…
+https://lp.revrs.ai/k3x9qa/?utm_source=meta&utm_medium=paid&utm_campaign=budget-control&utm_content=pinjipccbokkijcdi&ad_id=120212345678901234&fbclid=…
 ```
 
 Ссылка после публикации без связки (`planned_utm_urls` / `live_utm_urls`), если передан канал `email`/`organic`:
 
 ```
-https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddgdgdmbgikodl/b/?utm_campaign=l-lcbimadkbnclgncofpcoblclmnkjmfoo&utm_content=v-b&utm_source=email&utm_medium=organic
+https://lp.revrs.ai/0abc12/?utm_campaign=l-lcbimadkbnclgncofpcoblclmnkjmfoo&utm_content=v-b&utm_source=email&utm_medium=organic
 ```
+
+Страницы, опубликованные до коротких кодов, навсегда остаются по длинному адресу `/h/<лендинг>-<ревизия>/<вариант>/`, например `https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddgdgdmbgikodl/a/`; перевыпуск оператором их адреса не меняет. Студия отдаёт `/<код>/` перезаписью (rewrite) на проект Hub, адрес в строке браузера остаётся коротким, метки и `ad_id` сохраняются.
 
 Старые версии из студии лежат по адресу `/v/<код версии>/`, например `https://lp.revrs.ai/v/reverse-budget/`. У них метки задаёт только тот, кто ставит ссылку. Сам движок их не генерирует.
 
@@ -69,8 +71,8 @@ https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddg
 
 | | |
 | --- | --- |
-| Откуда | В ссылке связки всегда `meta` ([`src/bundles.mjs#L40`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L40)). В ссылке публикации берётся из `channel_context.source` ([`src/core/publish.mjs#L141`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L141)) |
-| Формат в ссылке публикации | 1–100 символов: буквы любого языка, цифры, пробел, `_ . \| : -`. Похожее на телефон запрещено ([`src/core/publish.mjs#L54-L60`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L54)). Значение фиксируется при создании лендинга и наследуется при перевыпуске ([`src/adapters/landing-identity.mjs#L93-L96`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/landing-identity.mjs#L93)) |
+| Откуда | В ссылке связки всегда `meta` ([`src/bundles.mjs#L40`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L40)). В ссылке публикации берётся из `channel_context.source` ([`src/core/publish.mjs#L155`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L155)) |
+| Формат в ссылке публикации | 1–100 символов: буквы любого языка, цифры, пробел, `_ . \| : -`. Похожее на телефон запрещено ([`src/core/publish.mjs#L54-L60`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L54)). Значение фиксируется при создании лендинга и наследуется при перевыпуске ([`src/adapters/landing-identity.mjs#L108-L111`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/landing-identity.mjs#L108)) |
 | Что принимает аналитика | Только значения из списка `analyticsUtmValues`: `meta, facebook, instagram, google, yandex, vk, telegram, email, paid, cpc, social, organic, qa` ([`data/settings.json#L5-L19`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/data/settings.json#L5)). Всё остальное записывается как `other`. Список: до 50 значений вида `[a-z0-9_.-]{1,64}` ([`src/waitlist.mjs#L25-L33`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/waitlist.mjs#L25)) |
 | `qa` | Так помечаются проверки. Отчёты их отбрасывают ([`src/stats.mjs#L8-L11`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/stats.mjs#L8), [`src/adapters/posthog/pair-metrics.mjs#L30`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/pair-metrics.mjs#L30)) |
 | Обязательна? | Нет. Без неё страница работает, просто событие уходит без источника |
@@ -96,7 +98,7 @@ https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddg
 | В ссылке связки | **Номер связки** (pair id): `p` + 16 букв от `a` до `p`, регулярка `^p[a-p]{16}$`, ровно 17 символов |
 | Как считается | Хеш SHA-256 от адреса лендинга, его версии, `creative.id` и sha256 файлов креатива. Первые 16 шестнадцатеричных знаков переводятся в буквы `a`–`p` ([`src/bundles.mjs#L11-L12`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L11), [`#L35-L38`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L35)). Цифр нет нарочно: страница отбрасывает всё, что похоже на телефон |
 | Свойства | Одинаковые лендинг и креатив всегда дают один и тот же номер. Новая версия лендинга или новый файл креатива дают новый номер. Если тот же номер пришёл с другой гипотезой, движок вернёт ошибку и второй ссылки не сделает ([`src/bundles.mjs#L74-L86`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L74)) |
-| В ссылке публикации | Вариант `v-a`, `v-b`, … ([`src/adapters/landing-identity.mjs#L11-L15`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/landing-identity.mjs#L11)). Закрепляется за ключом варианта навсегда |
+| В ссылке публикации | Вариант `v-a`, `v-b`, … ([`src/adapters/landing-identity.mjs#L18-L22`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/landing-identity.mjs#L18)). Закрепляется за ключом варианта навсегда |
 | Что принимает аналитика | Само значение `utm_content` в аналитику **не попадает никогда**. Если оно похоже на номер связки, страница отправляет его отдельным полем `pair_id` ([`public/landing.js#L71`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L71)) |
 
 ### utm_term
@@ -117,8 +119,9 @@ https://lp.revrs.ai/h/l-lcbimadkbnclgncofpcoblclmnkjmfoo-r-ngphofefepolhlmjmaddg
 | Что | Формат | Где видно |
 | --- | --- | --- |
 | Номер лендинга `landing_id` | `l-[a-p]{32}`, 34 символа. Один на лендинг навсегда | в адресе страницы, `data-landing-id`, `data-campaign`, PostHog `landing_id`, Loops `landingCampaign` |
-| Ревизия `revision_id` | `r-[a-p]{32}`. Новая при каждом перевыпуске | в адресе `/h/<лендинг>-<ревизия>/…` ([`src/core/publish.mjs#L117`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L117)). В связке это `landing.version` |
-| Ключ варианта | slug `[a-z0-9-]`, до 40 символов, например `a`, `original-full` | последняя часть адреса, `data-variant`, PostHog `variant` |
+| Ревизия `revision_id` | `r-[a-p]{32}`. Новая при каждом перевыпуске | в адресе старых страниц `/h/<лендинг>-<ревизия>/…`. В связке это `landing.version` |
+| Код страницы | `[a-z0-9]{6}` с цифрой. Новый у каждой страницы новой публикации или перевыпуска | весь адрес новой страницы `/<код>/` ([`src/core/publish.mjs`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs), `planUrls`); хранится в журнале идентичностей движка |
+| Ключ варианта | slug `[a-z0-9-]`, до 40 символов, например `a`, `original-full` | последняя часть адреса старых страниц, `data-variant`, PostHog `variant` |
 | Метка варианта | `v-[a-z]+` | `utm_content` в ссылке публикации, `data-utm-content` |
 | Старый режим (без `operation`) | `landing_id` = `<клиент>/<гипотеза>`, адрес `/h/<гипотеза>/<вариант>/` | тот же набор полей |
 
@@ -130,13 +133,13 @@ Slug. В связке он становится `utm_campaign`, на стран�
 
 | Что | Формат | Где |
 | --- | --- | --- |
-| `build_id` | SHA-256 (64 hex) от параметров публикации, своё значение у каждой ревизии ([`src/mcp/publication.mjs#L100`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/mcp/publication.mjs#L100)) | `data-build`, PostHog `build_id`, поле `build` заявки |
+| `build_id` | SHA-256 (64 hex) от параметров публикации, своё значение у каждой ревизии ([`src/mcp/publication.mjs#L101`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/mcp/publication.mjs#L101)) | `data-build`, PostHog `build_id`, поле `build` заявки |
 | `version` страницы | `<гипотеза>-<вариант>` у страниц из Hub ([`src/adapters/posthog/tracking.mjs#L68`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/tracking.mjs#L68)), код версии у страниц из студии | `data-version`, заявка, Loops `landingVersion`, `source` |
 
 ## 2. Как креатив связывается с лендингом
 
 ```
-гипотеза (журнал) ──► публикация лендинга ──► адрес /h/l-…-r-…/<вариант>/
+гипотеза (журнал) ──► публикация лендинга ──► адрес /<код>/ (старые: /h/l-…-r-…/<вариант>/)
                                                    │
 креатив (creative.image.render) ──► creative_id + sha256 файла
                                                    │

@@ -170,3 +170,16 @@ test("[AC-14] Catalogue publication rebuilds all retained pinned inputs under th
   await assert.rejects(publisher.deploy({ clientId: "reverse", intentId: "intent-broken", inputs: { hypothesis: "new" }, catalogue: { build: async () => ({ "h/new/a/index.html": html }) } }), { code: "conflict" });
   assert.equal(publisher.provider.deployments.length, 2);
 });
+
+test("[SHORT] short <code>/index.html pages publish and verify next to legacy h/ routes", async t => {
+  const { publisher } = await fixture(t);
+  await publisher.deploy(publication("budget"));
+  publisher.provider.verified.length = 0;
+  const result = await publisher.deploy({ clientId: "reverse", intentId: "intent-short", files: { "k3x9qa/index.html": html }, plannedUrls: { a: "https://example.test/k3x9qa/" } });
+  assert.deepEqual(result.urls, ["https://example.test/k3x9qa/"]);
+  assert.deepEqual(publisher.provider.verified, ["https://example.test/h/budget/a/", "https://example.test/k3x9qa/"]);
+  await assert.rejects(publisher.verify(["https://example.test/k3x9qa/extra/"]), { code: "invalid_input" });
+  await assert.rejects(publisher.verify(["https://example.test/api/"]), { code: "invalid_input" });
+  const { pageUrls, encodeFiles } = await import("../../src/adapters/vercel/validation.mjs");
+  assert.throws(() => pageUrls(encodeFiles({ "k3x9qa7/index.html": html }), "https://example.test"), { code: "invalid_input" });
+});

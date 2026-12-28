@@ -102,6 +102,13 @@ export function validatePublishInput(input, { profile, catalogue }) {
   return args;
 }
 
+// A published page's short public code: the whole first path segment of its URL, `${baseUrl}/<code>/`.
+// It always holds a digit, so it never equals a word-like path the studio or the Hub serves at the root;
+// the explicit list names the root segments both deployments serve today.
+export const PAGE_CODE = /^(?=[a-z0-9]*[0-9])[a-z0-9]{6}$/;
+export const RESERVED_ROOT_SEGMENTS = new Set(["h", "v", "api", "assets", "_astro", "_assets", "_tracking", "landing.css", "landing.js", "index.html", "404.html", "favicon.ico", "robots.txt", "sitemap.xml"]);
+export const isPageCode = code => typeof code === "string" && PAGE_CODE.test(code) && !RESERVED_ROOT_SEGMENTS.has(code);
+
 export function planUrls(input, binding) {
   if (!binding || binding.clientId !== input.client_ref) invalidInput("binding.clientId", "engine binding must match the requested client");
   const { baseUrl } = binding;
@@ -112,9 +119,16 @@ export function planUrls(input, binding) {
   let url;
   try { url = new URL(baseUrl); } catch { invalidInput("binding.baseUrl", "invalid base URL"); }
   if (baseUrl.split("/").some(part => part === "." || part === "..") || url.username || url.password || url.search || url.hash) invalidInput("binding.baseUrl", "unsafe base URL");
+  // Publications reserved before short codes keep their /h/<route>/<variant>/ path.
+  const codes = input.page_codes;
+  if (codes !== undefined && (input.route_key === undefined || codes === null || typeof codes !== "object" || Array.isArray(codes)
+    || Object.keys(codes).length !== input.variants.length || !Object.values(codes).every(isPageCode)
+    || new Set(Object.values(codes)).size !== input.variants.length)) invalidInput("page_codes", "invalid page codes");
+  const base = baseUrl.replace(/\/+$/, "");
   const entries = input.variants.map((page, i) => {
     validateSchema(page.key, inputSchema.$defs.slug, `variants[${i}].key`);
-    return [page.key, `${baseUrl.replace(/\/+$/, "")}/h/${input.route_key ?? input.hypothesis.key}/${page.key}/`];
+    if (codes && !Object.hasOwn(codes, page.key)) invalidInput("page_codes", "every variant needs a page code");
+    return [page.key, codes ? `${base}/${codes[page.key]}/` : `${base}/h/${input.route_key ?? input.hypothesis.key}/${page.key}/`];
   });
   if (new Set(entries.map(([key]) => key)).size !== entries.length) invalidInput("variants", "duplicate variant key");
   return Object.fromEntries(entries);

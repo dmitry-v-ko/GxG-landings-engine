@@ -59,11 +59,16 @@ test("hubPagesOrigin serves the Hub marketer pages on the versions domain; witho
   const config = JSON.parse(await readFile(join(routed.directory, "vercel.json"), "utf8"));
   assert.deepEqual(config.rewrites.map((r) => [r.source, r.destination]), [
     ["/h/:path*/", "https://hub.example.app/h/:path*/"],
+    ["/:code([a-z0-9]{6})/", "https://hub.example.app/:code/"],
     ["/api/hub-subscribe/", "https://hub.example.app/api/hub-subscribe/"],
     ["/_astro/:path*", "https://hub.example.app/_astro/:path*"],
     ["/_assets/:path*", "https://hub.example.app/_assets/:path*"],
     ["/_tracking/:path*", "https://hub.example.app/_tracking/:path*"],
   ]);
+  // The filesystem wins over a rewrite on Vercel: no studio root entry may look like a short page code.
+  const { isPageCode, RESERVED_ROOT_SEGMENTS } = await import("../src/core/publish.mjs");
+  for (const name of [...await readdir(join(routed.directory, "public")), ...config.rewrites.map((r) => r.source.split("/")[1])])
+    if (!name.startsWith(":")) assert.ok(!isPageCode(name) && (RESERVED_ROOT_SEGMENTS.has(name) || !/^[a-z0-9]{6}$/.test(name)), name);
   await writeFile(join(root, "data/settings.json"), JSON.stringify({ baseUrl: "", demoMode: true, hubPagesOrigin: "http://hub.example.app/x" }));
   await assert.rejects(mod.build({ root, codes: ["budget"], outputRoot: output }), /hubPagesOrigin/);
 });

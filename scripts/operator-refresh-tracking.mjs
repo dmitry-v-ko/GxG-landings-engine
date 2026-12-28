@@ -1,6 +1,6 @@
 // Operator re-render of a client's live engine pages after a tracking change. Live pages are immutable for the
 // engine, so a change of public/landing.js or of the client's analytics ids reaches them only through this step:
-// every h/<landing>/<variant>/index.html gets the current content-addressed tracking script and the client's
+// every live page file (h/<landing>/<variant>/index.html or <code>/index.html) gets the current content-addressed tracking script and the client's
 // third-party ids (Meta Pixel, GA, GTM, consent banner) from the given profile; nothing else in the pages changes.
 // Runs inside the engine container, under the publisher's client lock, as one recorded attempt:
 //   node scripts/operator-refresh-tracking.mjs <engine config> <client id> <profile.json> <intent id> [--dry-run]
@@ -8,7 +8,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { VercelPublisher } from '../src/adapters/vercel/http.mjs';
-import { encodeFiles, decodeFiles, pageUrls } from '../src/adapters/vercel/validation.mjs';
+import { encodeFiles, decodeFiles, pageUrls, PAGE_FILE } from '../src/adapters/vercel/validation.mjs';
 import { canonicalHash } from '../src/core/canonical.mjs';
 import { trackingScript, trackingPath, trackingAttributes } from '../src/adapters/posthog/tracking.mjs';
 import { CLIENT_ANALYTICS } from '../src/client-analytics.mjs';
@@ -53,7 +53,7 @@ await publisher.state.lock(clientId, async () => {
   if (production?.id !== state.live.deploymentId || production?.meta?.gxg_build_id !== state.live.buildId)
     throw Error('Production changed outside the engine; reconcile first');
   const files = decodeFiles(state.live.files);
-  const pages = Object.keys(files).filter(path => /^h\/.+\/index\.html$/.test(path));
+  const pages = Object.keys(files).filter(path => PAGE_FILE.test(path));
   for (const path of pages) files[path] = Buffer.from(refresh(files[path].toString('utf8')));
   files[trackingPath.slice(1)] = trackingScript;
   const encoded = encodeFiles(files);

@@ -19,7 +19,9 @@ test('the full ReVerse catalogue landing is published end to end by an agent', a
   const s = await stand(t);
   const input = structuredClone(s.input);
   input.hypothesis = { key: 'reverse-full', statement: 'A finance assistant gives people back time' };
-  input.utm_campaign = 'reverse-full';
+  // Identity mode: the page gets a short public address, loaded below by a real browser with all its assets.
+  delete input.utm_campaign;
+  input.operation = 'new';
   input.idempotency_key = 'hyp:reverse-full:v1';
   input.analytics.ab = false;
   input.variants = [{ key: 'a', locale: example.locale, seo: example.seo, sections: example.sections }];
@@ -36,6 +38,7 @@ test('the full ReVerse catalogue landing is published end to end by an agent', a
   assert.equal(final.status, 'succeeded', JSON.stringify(final));
 
   const url = result.planned_urls.a;
+  assert.match(new URL(url).pathname, /^\/[a-z0-9]{6}\/$/);
   const response = await s.request(url);
   assert.equal(response.status, 200, url);
   const html = await response.text();
