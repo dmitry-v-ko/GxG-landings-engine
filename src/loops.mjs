@@ -4,6 +4,7 @@ const ENDPOINT = "https://app.loops.so/api/v1/contacts/update";
 const KEY_ENV = /^LOOPS_API_KEY_[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
 const LIST_ENV = /^LOOPS_LIST_[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
 const PAIR_ID = /^p[a-p]{16}$/;
+const CONTACT_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const UTM = {
   utm_source: "utmSource",
   utm_medium: "utmMedium",
@@ -80,6 +81,14 @@ export function loopsContact(lead, delivery, { host, list, now = new Date() } = 
   if (PAIR_ID.test(lead.utm?.utm_content ?? "")) contact.pairId = lead.utm.utm_content;
   if (lead.ad_id) contact.adId = lead.ad_id;
   return contact;
+}
+
+export function loopsReceipt({ id }) {
+  return {
+    ok: true,
+    saved: "loops",
+    ...(typeof id === "string" && CONTACT_ID.test(id) ? { waitlist_id: id } : {}),
+  };
 }
 
 // Upserts one contact. `subscribed` is never sent: Loops subscribes new contacts by default and

@@ -238,7 +238,7 @@ test("packaged handler: demo mode is still 503 with a key set; live mode sends t
     assert.deepEqual(await call(await packagedHandler({ demoMode: true })), { status: 503, body: { error: "demo_mode" } });
     assert.equal(calls.length, 0);
     const live = await packagedHandler({ demoMode: false });
-    assert.deepEqual(await call(live), { status: 200, body: { ok: true, saved: "loops" } });
+    assert.deepEqual(await call(live), { status: 200, body: { ok: true, saved: "loops", waitlist_id: "c" } });
     assert.deepEqual(calls, ["https://app.loops.so/api/v1/contacts/update"]);
     delete process.env.LOOPS_API_KEY_REVERSE;
     assert.deepEqual(await call(live), { status: 503, body: { error: "receiver_not_configured" } });
@@ -344,7 +344,7 @@ test("local stand for gxg-test: its own page and consent, leads only into its ow
   assert.equal(r.status, 400, "a reVerse version is not part of the gxg-test stand");
   assert.equal(s.loops.length, 0);
   r = await s.submit("live-test");
-  assert.deepEqual(await r.json(), { ok: true, saved: "loops" });
+  assert.deepEqual(await r.json(), { ok: true, saved: "loops", waitlist_id: "c" });
   assert.equal(s.loops.length, 1);
   assert.equal(s.loops[0].headers.Authorization, "Bearer gxg");
   const contact = JSON.parse(s.loops[0].body);

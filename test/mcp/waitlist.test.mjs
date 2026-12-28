@@ -71,7 +71,7 @@ test('a Hub publication carries a working /api/subscribe with the client config 
   assert.ok(Object.values(pages).every(p => p.consentTextVersion === 'ru-test-1' && p.campaign === 'ex-spend'));
 
   const calls = fakeNetwork(t);
-  assert.deepEqual(await post(handler, leadFor(keys[0])), { status: 200, body: { ok: true, saved: 'loops' } });
+  assert.deepEqual(await post(handler, leadFor(keys[0])), { status: 200, body: { ok: true, saved: 'loops', waitlist_id: 'c' } });
   assert.equal(calls.length, 1);
   const contact = JSON.parse(calls[0][1].body);
   assert.deepEqual(contact.mailingLists, { list_hub: true });
@@ -93,7 +93,7 @@ test('the client domain reaches the Hub handler through /api/hub-subscribe/: its
   const calls = fakeNetwork(t);
   const lead = { ...leadFor(Object.keys(pages)[0]), ad_id: '120212345678901234' };
   const rewritten = { host: 'hub.vercel.example', origin: 'https://lp.example.test' };
-  assert.deepEqual(await post(handler, lead, rewritten), { status: 200, body: { ok: true, saved: 'loops' } });
+  assert.deepEqual(await post(handler, lead, rewritten), { status: 200, body: { ok: true, saved: 'loops', waitlist_id: 'c' } });
   const contact = JSON.parse(calls[0][1].body);
   assert.equal(contact.adId, '120212345678901234');
   assert.match(contact.source, /@lp\.example\.test$/);
