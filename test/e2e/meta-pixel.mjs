@@ -30,14 +30,14 @@ const inBanner = async (page, label) => {
 };
 const banner = {
   shown: page => page.locator('#cc-main .cm').isVisible(),
-  refuse: page => inBanner(page, 'Reject all'),
+  refuse: page => inBanner(page, 'Reject'),
   statisticsOnly: async page => {
-    await inBanner(page, 'Manage preferences');
+    await inBanner(page, 'Preferences');
     await page.locator('#cc-main .pm').waitFor({ state: 'visible' });
     await page.locator('#cc-main .pm input.section__toggle[value="analytics"]').evaluate(e => { if (!e.checked) e.click(); });
     await inBanner(page, 'Save preferences');
   },
-  acceptAll: page => inBanner(page, 'Accept all'),
+  acceptAll: page => inBanner(page, 'Accept All'),
   settings: async page => {
     await page.click('[data-analytics-settings]');
     await page.locator('#cc-main .pm').waitFor({ state: 'visible' });

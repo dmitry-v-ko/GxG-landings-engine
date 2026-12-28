@@ -78,7 +78,7 @@ test('local stand rehearsal of manual AC-23: a visitor who accepts consent sends
   assert.deepEqual(s.posthogRequests, [], 'the SDK is not even loaded before consent');
   assert.deepEqual(await phStorage(), [], 'no PostHog storage before consent');
   // Statistics only: the visit is measured, nothing goes to Meta.
-  await page.click('#cc-main .cm button:has-text("Manage preferences")');
+  await page.click('#cc-main .cm button[data-role="show"]');
   await page.locator('#cc-main .pm input.section__toggle[value="analytics"]').evaluate(e => e.click());
   await page.click('#cc-main .pm button:has-text("Save preferences")');
   const view = await waitFor(() => events().find(e => e.event === 'landing_view'), 15000);

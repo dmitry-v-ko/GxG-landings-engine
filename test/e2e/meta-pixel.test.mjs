@@ -118,9 +118,9 @@ test('a new engine page carries the pixel and the consent bar from the client pr
   assert.deepEqual(pick(checked, KEYS), expected);
   assert.equal(checked.ownPromptShown, false);
   const actions = new Map(checked.bannerActions.map(([text, ...rest]) => [text, rest]));
-  assert.deepEqual([...actions.keys()], ['Accept all', 'Reject all', 'Manage preferences']);
-  const [accept, reject, prefs] = ['Accept all', 'Reject all', 'Manage preferences'].map(k => actions.get(k));
+  assert.deepEqual([...actions.keys()], ['Accept All', 'Reject', 'Preferences']);
+  const [accept, reject, prefs] = ['Accept All', 'Reject', 'Preferences'].map(k => actions.get(k));
   assert.notEqual(accept[0], reject[0], 'accept is filled and reject remains a visible button');
-  assert.ok(accept[1] >= 150 && Math.abs(accept[1] - reject[1]) <= 8 && accept[2] >= 48, `accept and reject are large and equal: ${accept} ${reject}`);
-  assert.ok(prefs[1] < accept[1] && prefs[2] < accept[2], `preferences is a compact link: ${prefs}`);
+  assert.ok(accept[1] > reject[1] * 1.8 && accept[2] >= reject[2], `Accept All spans the row above the others: ${accept} ${reject}`);
+  assert.ok(Math.abs(reject[1] - prefs[1]) <= 2 && reject[2] >= 40 && prefs[2] >= 40, `Reject and Preferences are equal real buttons: ${reject} ${prefs}`);
 });

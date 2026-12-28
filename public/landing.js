@@ -406,14 +406,15 @@
       `--cc-cookie-category-block-bg:${background};--cc-cookie-category-block-border:${ink}33;--cc-cookie-category-block-hover-bg:${background};` +
       `--cc-footer-bg:${background};--cc-footer-color:${ink};--cc-footer-border-color:${ink}33;--cc-link-color:${ink}}` +
       `#cc-main .cm--bar{border-top:1px solid ${ink}33}` +
-      // Accept all and Reject all: two equally large buttons side by side; Manage preferences: a compact text link.
-      `#cc-main .cm .cm__btns{gap:10px}#cc-main .cm .cm__btn{font-size:16px;font-weight:600;min-height:52px;padding:14px 32px}` +
-      `#cc-main .cm .cm__btn-group:first-child{display:flex;flex-direction:row!important;align-items:stretch;gap:12px}` +
-      `#cc-main .cm .cm__btn[data-role=all],#cc-main .cm .cm__btn[data-role=necessary]{flex:1 1 0;min-width:190px;margin:0!important}` +
-      `#cc-main .cm .cm__btn-group:has(> [data-role=show]){display:flex;justify-content:center;width:auto;margin:0}` +
-      `#cc-main .cm .cm__btn[data-role=show]{background:none!important;border:0!important;color:${ink}!important;text-decoration:underline;` +
-      `text-underline-offset:3px;min-width:0;min-height:0;width:auto!important;flex:0 0 auto!important;margin:0 auto;padding:6px 8px;font-size:14px;font-weight:400}` +
-      `@media (max-width:640px){#cc-main .cm .cm__btn[data-role=all],#cc-main .cm .cm__btn[data-role=necessary]{min-width:0!important;width:auto!important;padding:14px 12px}}`;
+      // Owner layout: Accept All full width on top; Reject and Preferences below as two equal buttons in one row.
+      `#cc-main .cm .cm__btns{display:grid!important;grid-template-columns:1fr 1fr;gap:10px;min-width:min(100%,420px)}` +
+      `#cc-main .cm .cm__btn-group{display:contents!important}` +
+      `#cc-main .cm .cm__btn{margin:0!important;width:auto!important;min-width:0!important;flex:none!important;font-size:15px;font-weight:600;min-height:46px;padding:12px 16px}` +
+      `#cc-main .cm .cm__btn[data-role=all]{grid-column:1/-1;order:1;font-size:17px;min-height:56px}` +
+      `#cc-main .cm .cm__btn[data-role=necessary]{grid-column:1;order:2}#cc-main .cm .cm__btn[data-role=show]{grid-column:2;order:3}` +
+      // Reopening the choice: a text link in the footer, styled like the footer links, not a separate button.
+      `[data-analytics-settings].consent-link{all:unset;display:inline!important;cursor:pointer;color:inherit;font:inherit;text-decoration:inherit}` +
+      `[data-analytics-settings].consent-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}`;
     document.head.append(css);
     const statisticsTools = ["PostHog (EU servers, a random browser ID, no email)", gaValid && "Google Analytics"].filter(Boolean).join(" and "),
       marketingTools = [pixelId && "Meta Pixel", gtmId && "Google Tag Manager"].filter(Boolean).join(" and ");
@@ -423,8 +424,19 @@
     ];
     if (marketingTools) sections.push({ title: "Marketing", linkedCategory: "marketing",
       description: `Measures our ads with ${marketingTools}. Meta receives the fact of this page view, the page address, your IP address and browser details, and may link them to your Facebook or Instagram account.` });
-    sections.push({ title: "Change or withdraw", description: "Use “Cookie settings” at the bottom of the page at any time." });
-    consentSettings.textContent = "Cookie settings";
+    sections.push({ title: "Change or withdraw", description: "Use “Cookie Settings” at the bottom of the page at any time." });
+    consentSettings.textContent = "Cookie Settings";
+    // Right after the cookie policy link of the footer disclosure when the page has one, in the same style.
+    const policy = [...document.querySelectorAll("footer a")].find((a) => /cookie/i.test(a.textContent));
+    const footer = consentSettings.closest("footer") || document.querySelector("footer");
+    if (policy) policy.after(document.createTextNode(" · "), consentSettings);
+    else if (footer && !consentSettings.closest("footer")) footer.append(consentSettings);
+    const like = policy || footer?.querySelector("a");
+    consentSettings.classList.add("consent-link");
+    if (like) {
+      const look = getComputedStyle(like);
+      Object.assign(consentSettings.style, { color: look.color, textDecoration: look.textDecoration, fontSize: look.fontSize });
+    }
     consentSettings.hidden = false;
     CookieConsent.run({
       guiOptions: {
@@ -445,10 +457,10 @@
           en: {
             consentModal: {
               title: "We use cookies",
-              description: `We use analytics${marketingTools ? " and marketing" : ""} cookies only with your consent. You can change your choice at any time in “Cookie settings”.`,
-              acceptAllBtn: "Accept all",
-              acceptNecessaryBtn: "Reject all",
-              showPreferencesBtn: "Manage preferences",
+              description: `We use analytics${marketingTools ? " and marketing" : ""} cookies only with your consent. You can change your choice at any time in “Cookie Settings”.`,
+              acceptAllBtn: "Accept All",
+              acceptNecessaryBtn: "Reject",
+              showPreferencesBtn: "Preferences",
             },
             preferencesModal: {
               title: "Cookie preferences",

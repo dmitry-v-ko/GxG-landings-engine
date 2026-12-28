@@ -57,7 +57,7 @@ async function visit(b, directory, { api, marketing = true, demo = false, submit
     } catch { return r.fulfill({ status: 404, body: '' }); }
   });
   await page.goto(`${origin}/v/budget/${query}`);
-  await page.locator(`#cc-main .cm button:has-text("${marketing ? 'Accept all' : 'Reject all'}")`).click();
+  await page.locator(`#cc-main .cm button[data-role="${marketing ? 'all' : 'necessary'}"]`).click();
   if (then) await page.goto(`${origin}/v/budget/${then}`);
   const opener = page.locator('[data-open="closing-form"]');
   if (await opener.count()) await opener.click();
