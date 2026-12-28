@@ -3,6 +3,7 @@ import { join, resolve, extname } from "node:path";
 import { hash as sha256 } from "./engine.mjs";
 import { validateLeadDelivery, assertSeparateLoopsKeys } from "./loops.mjs";
 import { validateClientAnalytics } from "./client-analytics.mjs";
+import { faviconAssets, FAVICON_NAME } from "./favicon.mjs";
 
 export function profilesDirectory(root, env = process.env) {
   return resolve(root, env.CLIENT_PROFILES_DIR || "clients");
@@ -19,13 +20,15 @@ export async function loadProfile(root, env = process.env, id = env.LOCAL_LEAD_C
   validateLeadDelivery(profile.leadDelivery, id);
   validateClientAnalytics(profile.analytics, `${id}/profile.json analytics`);
   const style = join(directory, "landings/styles", profile.defaultLandingStyle);
+  const assets = join(directory, "landings/assets");
   return {
     directory,
     profile,
+    favicon: await studioFavicon(profile.favicon, assets, `${id}/profile.json`),
     versions: join(directory, "landings/versions.csv"),
     template: join(style, "template.html"),
     styles: join(style, "landing.css"),
-    assets: join(directory, "landings/assets"),
+    assets,
   };
 }
 
@@ -120,4 +123,19 @@ export async function checkProfiles(root, env = process.env) {
       profiles.push((await loadProfile(root, env, entry.name)).profile);
     }
   assertSeparateLoopsKeys(profiles);
+}
+
+// Studio and local builds: clients/<id>/profile.json `favicon` names files in the client's landings/assets; the
+// pages link them as /assets/<name>, and the build copies every referenced /assets file into its output.
+export async function studioFavicon(favicon, assetsDirectory, label = "profile.json") {
+  if (favicon === undefined) return { files: {}, links: [], html: "" };
+  if (!favicon || typeof favicon !== "object" || Array.isArray(favicon) || typeof favicon.icon !== "string" ||
+      Object.keys(favicon).some((key) => !["icon", "apple_touch_icon"].includes(key)) ||
+      Object.values(favicon).some((name) => typeof name !== "string" || !FAVICON_NAME.test(name)))
+    throw Error(`${label} favicon: expected { icon, apple_touch_icon? } PNG file names in landings/assets`);
+  return faviconAssets(favicon, async (name) => {
+    const path = join(assetsDirectory, name);
+    if (!(await lstat(path)).isFile()) throw Error(`${label} favicon: ${name} is not a regular file`);
+    return readFile(path);
+  }, (name) => `/assets/${name}`);
 }

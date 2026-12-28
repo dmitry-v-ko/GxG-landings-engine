@@ -21,6 +21,7 @@ import {
   BLOCKS,
 } from "./engine.mjs";
 import { loadProfile } from "./profiles.mjs";
+import { applyFavicon } from "./favicon.mjs";
 import { validateClientAnalytics } from "./client-analytics.mjs";
 import { build, readProject } from "./build.mjs";
 import { assertTracking } from "./analytics.mjs";
@@ -191,11 +192,12 @@ export async function startServer({
         if (url.pathname === "/api/preview") {
           validateRows([body.row]);
           const p = await readProject(root, env);
+          const html = render(body.template ?? p.template, body.row, {
+            ...p.settings,
+            preview: true,
+          });
           return send(res, 200, {
-            html: render(body.template ?? p.template, body.row, {
-              ...p.settings,
-              preview: true,
-            }),
+            html: p.faviconHtml && /<\/head\s*>/i.test(html) ? applyFavicon(html, p.faviconHtml) : html,
           });
         }
         if (url.pathname === "/api/import") {

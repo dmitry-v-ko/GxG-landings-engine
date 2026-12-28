@@ -21,7 +21,7 @@ async function setup(t, external) {
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const folder of ["src", "data"]) await cp(join(repo, folder), join(root, folder), { recursive: true });
   const profiles = join(root, external ? "private-profiles" : "clients");
-  for (const file of ["profile.json", "landings/versions.csv", "landings/styles/design-c-1/template.html", "landings/styles/design-c-1/landing.css"])
+  for (const file of ["profile.json", "landings/versions.csv", "landings/styles/design-c-1/template.html", "landings/styles/design-c-1/landing.css", "landings/assets/favicon-32.png", "landings/assets/apple-touch-icon.png"])
     await put(join(profiles, "reverse", file), await readFile(join(repo, "clients/reverse", file)));
   return { root, profiles, env: { ...process.env, CLIENT_PROFILES_DIR: external ? profiles : "" } };
 }

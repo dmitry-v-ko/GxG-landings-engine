@@ -44,6 +44,7 @@ export function validateProfile(profile, { clientId, version }) {
   const add = path => paths.add(relativePath(path));
   add(profile.logo.primary);
   if (profile.logo.on_dark) add(profile.logo.on_dark);
+  for (const role of ['icon', 'apple_touch_icon']) if (profile.favicon?.[role]) add(profile.favicon[role]);
   for (const font of Object.values(profile.tokens.font)) {
     add(font.licence.path);
     for (const file of font.files) add(file.path);

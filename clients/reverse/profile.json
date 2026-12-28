@@ -11,6 +11,10 @@
   "defaultAdStyle": null,
   "defaultAdLayout": null,
   "status": "active",
+  "favicon": {
+    "icon": "favicon-32.png",
+    "apple_touch_icon": "apple-touch-icon.png"
+  },
   "leadDelivery": {
     "kind": "loops",
     "client": "reverse",
