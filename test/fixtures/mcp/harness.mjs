@@ -74,6 +74,8 @@ export async function harness(t, options = {}) {
     publisher: {
       deploy: async input => { calls.push(['publisher.deploy', input]); if (fixtures.deployError) throw fixtures.deployError; return { deploymentId: 'dpl_test', urls: ['https://example.test/h/ex-spend/a/'] }; },
       findByIntent: async id => { calls.push(['publisher.find', id]); if (fixtures.findError) throw fixtures.findError; return fixtures.finding; },
+      // Live page files of the client (path -> Buffer); unset means the publisher state cannot be read.
+      liveSet: async ({ clientId }) => { calls.push(['publisher.liveSet', clientId]); if (!fixtures.liveFiles) throw new Error('no state'); return { files: fixtures.liveFiles }; },
     },
   };
   const store = new MemoryBundleStore();

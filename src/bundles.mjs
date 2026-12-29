@@ -45,6 +45,29 @@ export function pairLink(landing, { pair_id, hypothesis, source = "meta", medium
   return url.toString();
 }
 
+// The campaign identifiers a published page records as themselves (public/landing.js): the trusted list
+// (data-utm-known) and the page's own (data-utm-campaigns); data-campaign is the page's preferred one.
+// Null when the page's body does not say.
+export function pageCampaigns(html) {
+  const body = /<body\b([^>]*)>/i.exec(html)?.[1];
+  if (body === undefined) return null;
+  const words = (name) => (new RegExp(`\\s${name}="([^"]*)"`).exec(body)?.[1] ?? "").split(/\s+/).filter(Boolean);
+  const own = words("data-utm-campaigns");
+  const preferred = words("data-campaign")[0] ?? own[0];
+  return preferred ? { accepted: new Set([...words("data-utm-known"), ...own, preferred]), preferred } : null;
+}
+
+// The link a caller gets for a stored or planned pair: on the client's canonical origin, same path and query, and
+// with a utm_campaign the target page accepts. `campaigns(pathname)` returns pageCampaigns of the page or null when
+// unknown; an unknown page keeps its campaign. utm_content, utm_source and utm_medium never change.
+export function issueLink(link, { baseUrl, campaigns = () => null }) {
+  const stored = new URL(link);
+  const url = new URL(stored.pathname + stored.search + stored.hash, baseUrl);
+  const page = campaigns(url.pathname);
+  if (page && !page.accepted.has(url.searchParams.get("utm_campaign"))) url.searchParams.set("utm_campaign", page.preferred);
+  return url.toString();
+}
+
 // `code` lets an adapter tell a caller's mistake from a storage failure without parsing the message.
 const fail = (message, code = "invalid_input") => { throw Object.assign(Error(message), { code }); };
 
