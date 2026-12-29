@@ -2,6 +2,8 @@ const ENDPOINT = "https://eu.posthog.com/api/projects/371221/query/";
 // Starting rule of thumb, not a significance test.
 const MIN_VISITORS = 200,
   MIN_LEADS = 10;
+// Studio pages send version; engine (Hub) pages send hypothesis_key and variant instead.
+const VERSION = "coalesce(properties.version, concat(properties.hypothesis_key, '/', properties.variant))";
 const COUNTS = `uniqIf(distinct_id, event = 'landing_view') AS visitors,
   uniqIf(distinct_id, event = 'cta_click') AS clickers,
   uniqIf(distinct_id, event = 'lead_submitted') AS leads`;
@@ -14,25 +16,25 @@ const funnel = (columns, names) =>
   `SELECT ${columns}, ${COUNTS} FROM events WHERE ${FILTER}
   GROUP BY ${names} ORDER BY leads DESC, visitors DESC LIMIT 1000`;
 export const QUERIES = {
-  versions: funnel("properties.version AS version", "version"),
+  versions: funnel(`${VERSION} AS version`, "version"),
   traffic: funnel(
-    "properties.version AS version, properties.utm_source AS utm_source, properties.referrer_host AS referrer",
+    `${VERSION} AS version, properties.utm_source AS utm_source, properties.referrer_host AS referrer`,
     "version, utm_source, referrer",
   ),
   // Bundle pairs are tagged with utm_content = pair id; the page sends it to analytics as pair_id.
   pairs: funnel("properties.pair_id AS pair", "pair"),
   designs: funnel(
-    "properties.version AS version, properties.design_variant AS design",
+    `${VERSION} AS version, properties.design_variant AS design`,
     "version, design",
   ),
-  buttons: `SELECT properties.version AS version, properties.source AS button, count() AS clicks
+  buttons: `SELECT ${VERSION} AS version, properties.source AS button, count() AS clicks
   FROM events WHERE ${FILTER} AND event = 'cta_click'
   GROUP BY version, button ORDER BY clicks DESC LIMIT 1000`,
-  health: `SELECT properties.version AS version, properties.build_id AS build, max(timestamp) AS last_event,
+  health: `SELECT ${VERSION} AS version, properties.build_id AS build, max(timestamp) AS last_event,
   countIf(event = 'lead_failed') AS failures,
   groupUniqArrayIf(properties.failure_reason, event = 'lead_failed') AS reasons
   FROM events WHERE ${FILTER} GROUP BY version, build ORDER BY last_event DESC LIMIT 1000`,
-  proof: `SELECT event, properties.version AS version, properties.design_variant AS design,
+  proof: `SELECT event, ${VERSION} AS version, properties.design_variant AS design,
   properties.environment AS environment, count() AS n
   FROM events WHERE properties.utm_campaign = {marker} AND timestamp > now() - INTERVAL 1 DAY
   GROUP BY event, version, design, environment ORDER BY event LIMIT 100`,
