@@ -12,6 +12,8 @@ import { BUNDLE_EFFECTS, executeEffect, listHypotheses, listPairs, proposeHypoth
 import catalogInput from '../../schemas/landing-catalog.input.json' with { type: 'json' };
 import catalogOutput from '../../schemas/landing-catalog.output.json' with { type: 'json' };
 import publishInput from '../../schemas/landing-publish.input.json' with { type: 'json' };
+import publishedSearchInput from '../../schemas/landing-published-search.input.json' with { type: 'json' };
+import publishedSearchOutput from '../../schemas/landing-published-search.output.json' with { type: 'json' };
 import publishOutput from '../../schemas/landing-publish.output.json' with { type: 'json' };
 import pairsInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
 import pairsOutput from '../../schemas/bundle-pairs-list.output.json' with { type: 'json' };
@@ -32,6 +34,7 @@ const write = { readOnlyHint: false, destructiveHint: false };
 const landingTools = [
   { name: 'landing.catalog.list', description: 'List the block catalogue available to a granted client.', inputSchema: catalogInput, outputSchema: catalogOutput, annotations: { readOnlyHint: true } },
   { name: 'landing.page.propose_publish', description: 'Validate landing pages and create a publication intent for approval.', inputSchema: publishInput, outputSchema: publishOutput, annotations: write },
+  { name: 'landing.published.search', description: 'Find live landing links for a granted client, newest publication first. Omit query and set limit to 1 to find the latest, even with no creative pair.', inputSchema: publishedSearchInput, outputSchema: publishedSearchOutput, annotations: { readOnlyHint: true } },
 ];
 const bundleTools = [
   { name: 'bundle.pairs.list', description: 'List landing and creative pairs with their latest ad run results for a granted client, newest first.', inputSchema: pairsInput, outputSchema: pairsOutput, annotations: { readOnlyHint: true } },
@@ -45,6 +48,12 @@ const bundleTools = [
 const handlers = {
   'landing.catalog.list': { action: 'read', run: ({ args, ports }) => { validateSchema(args, catalogInput); return catalogueMetadata(ports.catalogue); } },
   'landing.page.propose_publish': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => propose(args, identity, binding, ports, signal) },
+  'landing.published.search': { action: 'read', run: ({ args, binding, ports }) => {
+    validateSchema(args, publishedSearchInput);
+    if (!ports.publisher.searchPublished) throw new CoreError('effect_disabled', 'Published landing search is disabled on this engine');
+    const { query, limit, offset } = args;
+    return ports.publisher.searchPublished({ clientId: binding.clientId, query, limit, offset });
+  } },
   'bundle.pairs.list': { action: 'read', run: ({ args, binding, ports }) => listPairs(args, binding, ports.bundles) },
   'bundle.hypotheses.list': { action: 'read', run: ({ args, binding, ports }) => listHypotheses(args, binding, ports.bundles) },
   'bundle.hypothesis.create': { action: 'propose', run: ({ args, identity, binding, ports, signal }) => proposeHypothesis(args, identity, binding, ports, signal) },
