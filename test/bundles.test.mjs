@@ -209,3 +209,17 @@ test("an existing pair id with a different hypothesis is a conflict, never a sec
   assert.equal(store.rows.filter((r) => r.kind === "pair").length, 1);
   assert.equal((await pair(store, { hypothesis: "first" })).existing, true);
 });
+
+test("a page's accepted campaigns come from its body; data-campaign is preferred", async () => {
+  const { pageCampaigns, issueLink } = await import("../src/bundles.mjs");
+  const page = pageCampaigns('<html><body class="x" data-campaign="l-a" data-utm-known="meta" data-utm-campaigns="l-a hyp">');
+  assert.deepEqual([...page.accepted].sort(), ["hyp", "l-a", "meta"]);
+  assert.equal(page.preferred, "l-a");
+  assert.equal(pageCampaigns('<body data-utm-campaigns="v1 v2">').preferred, "v1");
+  assert.equal(pageCampaigns("<body>"), null);
+  assert.equal(pageCampaigns("no body"), null);
+  const link = "https://old.vercel.app/h/a/b/?utm_source=meta&utm_medium=paid&utm_campaign=other-hyp&utm_content=paaaaaaaaaaaaaaaa";
+  assert.equal(issueLink(link, { baseUrl: "https://lp.example", campaigns: () => page }),
+    "https://lp.example/h/a/b/?utm_source=meta&utm_medium=paid&utm_campaign=l-a&utm_content=paaaaaaaaaaaaaaaa");
+  assert.equal(issueLink(link, { baseUrl: "https://lp.example" }), link.replace("https://old.vercel.app", "https://lp.example"));
+});

@@ -492,3 +492,58 @@ test('raw run keys may not take the engine prefixes: refused before an intent an
   const allowed = structured(await h.call('bundle.run.add', { client_ref: 'reverse', pair_id: PAIR, idempotency_key: 'metricsish:0001' }));
   assert.ok(!allowed.code, JSON.stringify(allowed));
 });
+
+// A live engine page: the tracker records utm_campaign values from data-utm-known and data-utm-campaigns only.
+const LIVE_PAGE = 'h/l-kej-r-ind/original-full/index.html';
+const livePage = (campaigns = 'l-kej original-site', preferred = 'l-kej') => ({ [LIVE_PAGE]: Buffer.from(
+  `<!doctype html><html><body data-catalogue-tracking="true" data-campaign="${preferred}" data-utm-known="meta paid" data-utm-campaigns="${campaigns}"><main></main></body></html>`) });
+const liveArgs = extra => pairArgs({ hypothesis: 'budget-test', landing: { url: 'https://example.test/h/l-kej-r-ind/original-full/', version: 'original-full@1' }, ...extra });
+
+test('pair link: a campaign the target page does not accept becomes its data-campaign at propose; the stored link and conflict check are unchanged', async t => {
+  const h = await harness(t);
+  h.fixtures.liveFiles = livePage();
+  await recorded(h, 'budget-test');
+  const { proposed, execution } = await approve(h, 'bundle.pair.create', liveArgs());
+  assert.deepEqual(Object.fromEntries(new URL(proposed.link).searchParams), { utm_source: 'meta', utm_medium: 'paid', utm_campaign: 'l-kej', utm_content: proposed.pair_id });
+  assert.equal(new URL(proposed.link).pathname, '/h/l-kej-r-ind/original-full/');
+  assert.equal(h.created().preview.fields.find(f => f.label === 'Ad link').value, proposed.link);
+  assert.equal((await h.http('/internal/v1/execute/bundle.pair.execute', execution, await service(h))).body.status, 'succeeded');
+  const stored = h.store.rows.find(r => r.kind === 'pair');
+  assert.equal(new URL(stored.link).searchParams.get('utm_campaign'), 'budget-test', 'the ledger row keeps the planned link');
+  assert.equal(stored.hypothesis, 'budget-test');
+  const again = structured(await h.call('bundle.pair.create', liveArgs({ idempotency_key: 'pair-key-0009' })));
+  assert.equal(again.link, proposed.link, 'the same pair is not a conflict and gets the same issued link');
+  const listed = structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' }));
+  assert.equal(listed.pairs[0].link, proposed.link);
+  assert.equal(listed.pairs[0].hypothesis, 'budget-test');
+});
+
+test('pair link: an accepted campaign is kept; an unknown page or unreadable publisher state keeps the hypothesis', async t => {
+  const h = await harness(t);
+  await recorded(h, 'budget-test');
+  h.fixtures.liveFiles = livePage('l-kej budget-test');
+  assert.equal(new URL(structured(await h.call('bundle.pair.create', liveArgs())).link).searchParams.get('utm_campaign'), 'budget-test');
+  h.fixtures.liveFiles = {};
+  assert.equal(new URL(structured(await h.call('bundle.pair.create', liveArgs())).link).searchParams.get('utm_campaign'), 'budget-test');
+  h.fixtures.liveFiles = undefined;
+  assert.equal(new URL(structured(await h.call('bundle.pair.create', liveArgs())).link).searchParams.get('utm_campaign'), 'budget-test');
+});
+
+test('list: stored links on technical hosts come back on the client origin with an accepted campaign, rows untouched', async t => {
+  const h = await harness(t, { grant: ['read'] });
+  h.fixtures.liveFiles = livePage();
+  const hub = 'https://reverse-landings-hub-x.vercel.app/h/l-kej-r-ind/original-full/?utm_source=meta&utm_medium=paid&utm_campaign=budget-test&utm_content=paaaaaaaaaaaaaaaa';
+  const studio = 'https://reverse-landing-versions-x.vercel.app/v/budget/?utm_source=meta&utm_medium=paid&utm_campaign=budget-test&utm_content=pbbbbbbbbbbbbbbbb';
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'paaaaaaaaaaaaaaaa', hypothesis: 'budget-test', link: hub });
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'pbbbbbbbbbbbbbbbb', hypothesis: 'budget-test', link: studio });
+  await h.store.insert({ client: 'reverse', company: 'reverse', kind: 'pair', pair_id: 'pcccccccccccccccc', hypothesis: 'budget-test', link: 'not a url' });
+  const { pairs } = structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' }));
+  const link = id => pairs.find(p => p.pair_id === id).link;
+  assert.equal(link('paaaaaaaaaaaaaaaa'), 'https://example.test/h/l-kej-r-ind/original-full/?utm_source=meta&utm_medium=paid&utm_campaign=l-kej&utm_content=paaaaaaaaaaaaaaaa');
+  assert.equal(link('pbbbbbbbbbbbbbbbb'), 'https://example.test/v/budget/?utm_source=meta&utm_medium=paid&utm_campaign=budget-test&utm_content=pbbbbbbbbbbbbbbbb');
+  assert.equal(link('pcccccccccccccccc'), 'not a url');
+  assert.deepEqual(h.store.rows.map(r => r.link), [hub, studio, 'not a url']);
+  h.fixtures.liveFiles = undefined;
+  assert.equal(structured(await h.call('bundle.pairs.list', { client_ref: 'reverse' })).pairs.find(p => p.pair_id === 'paaaaaaaaaaaaaaaa').link,
+    'https://example.test/h/l-kej-r-ind/original-full/?utm_source=meta&utm_medium=paid&utm_campaign=budget-test&utm_content=paaaaaaaaaaaaaaaa');
+});

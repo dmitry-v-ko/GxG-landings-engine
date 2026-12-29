@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { CoreError, invalidInput } from '../core/errors.mjs';
 import { canonicalHash, canonicalize, normalize } from '../core/canonical.mjs';
 import { validateSchema } from '../core/schema.mjs';
-import { addRun, checkMetricsPeriod, checkMetricsRow, createPair, planMetrics, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { addRun, checkMetricsPeriod, checkMetricsRow, createPair, issueLink, pageCampaigns, planMetrics, planPair, planRun, samePair, summarize } from '../bundles.mjs';
+import { PAGE_FILE } from '../adapters/vercel/validation.mjs';
 import { pairMetricsLink, pairMetricsQuery } from '../adapters/posthog/pair-metrics.mjs';
 import { createHypothesis, planHypothesis, planStatus, summarizeHypotheses, updateHypothesisStatus } from '../hypotheses.mjs';
 import listInput from '../../schemas/bundle-pairs-list.input.json' with { type: 'json' };
@@ -48,12 +49,26 @@ async function submit(ports, value, signal) {
   return ports.intentStore.create(value, { signal });
 }
 
-export async function listPairs(args, binding, { store: bundleStore }) {
+// Stored pair links are the ledger truth and are never rewritten; a link is corrected when it is issued (see issueLink).
+// Accepted campaigns come from the engine's own live pages in the publisher state (h/<landing>/<variant>/ and
+// <code>/); a page outside it (a studio /v/ page) or an unreadable state keeps the link's campaign.
+async function linkIssuer(publisher, binding) {
+  let files = {};
+  try { ({ files } = await publisher.liveSet({ clientId: binding.clientId })); } catch {}
+  const campaigns = pathname => {
+    const path = `${pathname.slice(1)}index.html`;
+    return PAGE_FILE.test(path) && Object.hasOwn(files, path) ? pageCampaigns(files[path].toString('utf8')) : null;
+  };
+  return link => { try { return issueLink(link, { baseUrl: binding.baseUrl, campaigns }); } catch { return link; } };
+}
+
+export async function listPairs(args, binding, { store: bundleStore }, publisher) {
   validateSchema(args, listInput);
   const rows = await store(() => bundleStore.list(where(binding)));
   const all = summarize(rows).reverse();
+  const issue = await linkIssuer(publisher, binding);
   const pairs = all.slice(0, args.limit ?? 50).map(pair => ({
-    ...defined({ pair_id: pair.pair_id, hypothesis: pair.hypothesis, link: pair.link, landing: pair.landing, creative: pair.creative,
+    ...defined({ pair_id: pair.pair_id, hypothesis: pair.hypothesis, link: pair.link && issue(pair.link), landing: pair.landing, creative: pair.creative,
       recorded_at: pair.recorded_at, recorded_by: pair.recorded_by, metrics: pair.metrics && latestMetrics(pair.metrics) }),
     runs: pair.runs.map(run => defined({ run_id: run.run_id, platform: run.platform, ad_ref: run.ad_ref, period_from: run.period_from,
       period_to: run.period_to, results: run.results, report_ref: run.report_ref, recorded_at: run.recorded_at, recorded_by: run.recorded_by })),
@@ -97,6 +112,7 @@ export async function proposePair(args, identity, binding, ports, signal) {
   await assertHypothesis(ports.bundles.store, binding, canonical.hypothesis);
   const existing = await storedPair(ports.bundles.store, binding, row);
   if (existing) row.link = existing.link;
+  row.link = (await linkIssuer(ports.publisher, binding))(row.link);
   const fields = [
     { label: 'Hypothesis', value: canonical.hypothesis, kind: 'identifier' },
     { label: 'Landing', value: `${canonical.landing.url}\n${canonical.landing.version}`, kind: 'multiline' },
