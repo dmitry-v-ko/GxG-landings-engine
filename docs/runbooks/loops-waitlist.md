@@ -162,6 +162,8 @@ Rollback: set `demoMode: true` and redeploy, or remove `leadDelivery` to go back
 
 ## Emails
 
-Nothing is emailed now, so no sending domain is configured. Any future email from Loops — including
-double opt-in confirmation, welcome loops or campaigns — needs a verified sending domain in that Loops
-team first, and the owner's yes.
+On December 29, 2026, Loops verified `mail.revrs.ai` as the sending domain for the reVerse team.
+A Loops test email from `test@mail.revrs.ai` reached the Gmail inbox. Gmail reported that SPF, DKIM,
+and DMARC passed.
+
+Double opt-in confirmations, welcome workflows, and campaigns still require the owner's approval.
