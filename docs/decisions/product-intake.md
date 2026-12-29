@@ -1,6 +1,8 @@
 # Decision: M1.1 product intake boundary (ProductSource)
 
-Status: design for builder, 2026-12-14. Base `main` at `9b787970`. Inputs: [`intent/product-intake/brief.md`](../../intent/product-intake/brief.md), [`criteria.md`](../../intent/product-intake/criteria.md), PR34 `75faff33` (M1.1, A2, A10; read only). Orca task `task_c03fb1ce7dae` / dispatch `ctx_0fa5eda8b2e0`, analyst `task_a27d44eca580` / `ctx_fb1364c56e24`. No code here.
+Status: the M1.1 [use case](../../src/app/product-intake.mjs), validation and tests are in the repository. The use case still has injected ports and an in-memory store. The running [MCP server](../../src/mcp/README.md) exposes publication of prepared variants. It has no product-intake tool.
+
+Original decision, 2026-12-14. Base `main` at `9b787970`. Inputs: [`intent/product-intake/brief.md`](../../intent/product-intake/brief.md), [`criteria.md`](../../intent/product-intake/criteria.md), PR34 `75faff33` (M1.1, A2, A10; read only).
 
 ## Choice
 

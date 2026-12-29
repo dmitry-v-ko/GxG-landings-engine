@@ -1,19 +1,23 @@
 # GxG-landings-engine
 
-Инструмент публикации лендингов для системы проверки маркетинговых гипотез. Агент вызывает его через GxG Hub как MCP-инструмент: передаёт гипотезу, тексты и ссылку на клиента, а движок собирает страницу из готовых блоков, применяет дизайн клиента, встраивает PostHog для A/B и публикует её. Цель и границы — [`docs/intent.md`](docs/intent.md), архитектура — [`docs/decisions/landing-tool-architecture.md`](docs/decisions/landing-tool-architecture.md) (согласована владельцем 2026-12-10).
+Инструмент сборки и публикации лендингов для маркетинговых гипотез. В репозитории есть сервис для GxG Hub и локальная студия Re:verse. [Требования](docs/requirements.md) описывают цели продукта. [Рабочий контур](docs/runbooks/hermes-engine.md#running-setup) и [контракт MCP](src/mcp/README.md) описывают реализованные интерфейсы.
 
-Ниже описано текущее состояние кода: локальная студия Re:verse, которая будет заменена инструментом.
+## Публикация через GxG Hub
+
+Профиль Hermes `marketer` готовит тексты и варианты из общего каталога Astro для клиента `reverse`. `landing.page.propose_publish` создаёт заявку на публикацию. После одобрения владельцем исполнитель Hub передаёт её движку, который собирает страницы в отдельном контейнере, публикует их на Vercel и проверяет адреса. Маркетолог проверяет `effects.status` и получает подтверждённые UTM-ссылки для запросов с постоянным идентификатором, повторяя исходный запрос с тем же ключом. Опубликованные страницы сохраняются при добавлении новых.
+
+Страницы Hub выходят на `lp.revrs.ai`, а форма отправляет заявку в список ожидания REVRS в Loops. Креативы рендерит [отдельный генератор](https://github.com/dmitry-v-ko/GxG-creatives-engine). Ссылку для Ads Manager создаёт `bundle.pair.create` из опубликованной версии лендинга и файлов креатива. См. [правила UTM](docs/utm-reference.md) и [доставку заявок](docs/runbooks/loops-waitlist.md).
 
 ## Re:verse Landing Studio (текущий код)
 
 Один шаблон + CSV с версиями → отдельные статические лендинги → один Vercel-проект с адресами `/v/<code>/`.
 
-Дизайн взят из [makperova/reverse-landing](https://github.com/makperova/reverse-landing), стартовые семь версий — из предоставленного `reverse-jtbd.md`. Основной исходник не менялся. Node.js 22+, без runtime-зависимостей и без `npm install`.
+Дизайн взят из [makperova/reverse-landing](https://github.com/makperova/reverse-landing), стартовые семь версий — из предоставленного `reverse-jtbd.md`. Нужен Node.js 22.9 или новее. Установите зависимости из lockfile.
 
 ## Запуск
 
 ```bash
-cd /Users/dk1/go/GxG-landings-engine
+npm ci
 npm start
 ```
 
@@ -102,15 +106,15 @@ npm run deploy -- --versions budget,goals
 
 Текущий проект: `reverse-landing-versions`. Его ID и ID команды хранятся вне Git: локально в `.env` (`VERCEL_PROJECT_ID`, `VERCEL_ORG_ID`), в GitHub Actions — в secrets соответствующего environment. Без них деплой останавливается до сборки. Перед загрузкой движок проверяет соответствие project/team через Vercel API. Для другого проекта обновите эти переменные.
 
-В `.github/workflows/deploy.yml` подготовлен workflow: push в main с изменениями таблицы/шаблона/кода запускает тесты и staging-деплой; ручной запуск принимает список кодов и флаг production. Для использования поместите эту папку в свой GitHub-репозиторий и задайте `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID` в secrets соответствующего environment. Production environment рекомендуется защитить разрешённой веткой и required reviewers. Workflow подготовлен, но к GitHub-репозиторию пока не подключён; удалённых коммитов и PR не создавалось.
+Workflow `.github/workflows/deploy.yml` запускает тесты и staging-деплой студии при изменении её входных файлов или кода в `main`. Ручной запуск принимает список кодов и флаг production. `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` и `VERCEL_ORG_ID` берутся из секретов выбранного environment. Публикации агента идут через отдельный сервис Hub.
 
 `.github/workflows/preview.yml` для каждого pull request сначала запускает тесты без доступа к секретам. Затем задача деплоя ждёт, пока владелец одобрит её (Review deployments → `preview`): до одобрения код из pull request не видит токен. Каждый новый коммит требует нового одобрения. Защита задана в настройках environment `preview` (required reviewers, разрешённые ветки `main` и `refs/pull/*/merge`); staging-деплой из main использует тот же environment и тоже ждёт одобрения.
 
 ## Заявки и аналитика
 
-**Сейчас включён `demoMode: true` по запросу пользователя: формы не отправляют email, сервер также блокирует приём.** Чтобы позже включить приём, снимите флаг «Демонстрационный режим» в настройках и подключите получателя.
+Для reVerse рабочая конфигурация включает приём заявок в Loops. В демо-режиме сервер возвращает `503 demo_mode`. У студии маршрут `/api/subscribe`, у страниц Hub — `/api/hub-subscribe/`, который домен клиента перенаправляет в Vercel-проект Hub.
 
-При выключенном демонстрационном режиме локальная собранная страница сохраняет тестовую заявку в **`state/leads.jsonl`**, явно сообщает о локальном сохранении и не отправляет письма. Каталог state недоступен по HTTP и исключён из Git. На реальных людях доставку не проверяли.
+При выключенном демонстрационном режиме локальный сервер использует `leadDelivery` выбранного клиента для Loops. Для локального пути без Loops он сохраняет тестовую заявку в `state/leads.jsonl` и сообщает о локальном сохранении. Каталог `state` недоступен по HTTP и исключён из Git.
 
 Доставка в Loops (лист ожидания, отдельная аудитория на клиента): [`docs/runbooks/loops-waitlist.md`](docs/runbooks/loops-waitlist.md). Клиент с `leadDelivery.kind: "loops"` в `profile.json` не использует webhook.
 
@@ -154,7 +158,7 @@ GA4 ID вида `G-…` задаётся в аналитике клиента (`
 - **Публичный ключ** (`phc_…`, умеет только отправлять события) хранится в переменной Vercel `POSTHOG_PROJECT_KEY` для Preview и Production. Деплой читает его по `VERCEL_TOKEN`. Локальная переменная с тем же именем или поле в настройках имеют приоритет. После смены ключа нужен новый деплой.
 - **Хост**: по умолчанию `https://eu.i.posthog.com`. Другие адреса, кроме официального US, запрещены.
 - **Отправка**: официальный браузерный SDK PostHog (posthog-js). Требование владельца от 2026-12-28: сначала родные инструменты сервиса; отступление нужно обосновать и согласовать с владельцем. SDK загружается официальным сниппетом PostHog (`https://eu-assets.i.posthog.com/static/array.js`, для US-хоста — `us-assets`) только после согласия на статистику, все события идут через `posthog.capture`. Настройки `posthog.init`: `autocapture`, `capture_pageview`, `capture_pageleave`, тепловые карты, мёртвые клики, ошибки и производительность выключены; `disable_session_recording`, `disable_surveys`, `disable_external_dependency_loading`, `advanced_disable_flags`; `person_profiles: 'identified_only'` (identify не вызывается); `persistence: 'localStorage'`; `opt_out_capturing_by_default` и `opt_out_persistence_by_default` — до `opt_in_capturing` SDK ничего не хранит и не отправляет; `save_campaign_params` и `save_referrer` выключены. `before_send` убирает query и фрагмент из URL, у реферера оставляет только origin и удаляет копии UTM, которые SDK кладёт в `$session_entry_*`/`$initial_*`. Кроме меток ниже SDK добавляет свои стандартные свойства браузера (`$browser`, `$os`, размер экрана, `$session_id`).
-- **События**: `landing_view`, `cta_click`, `lead_submitted`, `lead_failed`. Метки: `version` (код лендинга), `design_variant` (настройка `designVariant`, по умолчанию `base`), `variant_id` (`version.design_variant`), `campaign`, `source` (место на странице), `environment`, `build_id`, `referrer_host`, `device_type`, входящие UTM. UTM с `@`, `+` и другими необычными знаками отбрасываются. Так же отбрасывается UTM, где есть группа из 7–15 цифр (разделители не считаются): это может быть телефон. Более длинные ID и даты вида `2026-12-04` сохраняются. Рекламные ID из 7–15 цифр в UTM до аналитики не дойдут: используйте текстовые названия. `utm_id` сейчас не собирается.
+- **События**: `landing_view`, `cta_click`, `lead_submitted`, `lead_failed` и `lead_saved` после успешного сохранения контакта в Loops. Атрибуция включает `version`, `campaign`, `source`, `environment`, `build_id` и [проверенные UTM, `pair_id` и `ad_id`](docs/utm-reference.md#в-posthog). Параметры `utm_content` и `utm_term` в PostHog не передаются. Для группировки Hub-страниц отчёт использует гипотезу и вариант.
 - **Согласие**: до согласия и после отказа ничего не отправляется и ID не создаётся. «Настройки аналитики» в подвале открывают выбор снова; отказ вызывает `posthog.opt_out_capturing()` и `posthog.reset()`, удаляет ключи SDK `ph_*`/`__ph_*` из localStorage и sessionStorage и останавливает отправку во всех открытых вкладках; повторное согласие включает SDK снова через `opt_in_capturing`, второго `landing_view` не будет. Если браузер запрещает хранилище, посетитель не измеряется: его отказ не дошёл бы до других вкладок. Email, полный URL и профиль человека не отправляются.
 - `demoMode` отключает только приём заявок: посещения и клики измеряются. Предпросмотр, локальные сборки и localhost ничего не отправляют.
 - Метка дизайна только подписывает события. Случайного A/B-распределения нет.
@@ -180,10 +184,10 @@ npm run -s stats -- proof --marker proof-12345  # дошло ли тестово
 
 Пока `baseUrl` пустой или включён `demoMode`, страницы имеют `noindex`, пустой sitemap и не имеют canonical. Перед публичным запуском задайте HTTPS-домен без пути. После отключения `demoMode` сборка выпускает canonical, абсолютное OG-изображение и sitemap. Отсутствующие версии возвращают настоящий 404.
 
-Первая публикация через Vercel автоматически получила production alias нового проекта при незаданном target. После проверки создан отдельный staging-деплой; движок теперь явно задаёт `staging` по умолчанию. По [проверке от 23 ноября 2026](docs/PUBLIC-PREVIEW-2026-11-23.md), для Preview alias создано отдельное исключение защиты: его страницы открывались без входа; уникальный deployment hostname оставался защищённым. Project-wide SSO не менялся. Это зафиксированное состояние на дату проверки; перед передачей ссылки повторно проверяйте её анонимным запросом. Это демонстрационные страницы: получатель заявок пока не подключён.
+Локальная студия публикует в staging по умолчанию. [Проверка Preview от 23 ноября 2026](docs/PUBLIC-PREVIEW-2026-11-23.md) описывает историческую настройку доступа. Перед передачей новой ссылки проверьте её анонимным запросом.
 
 Результаты и ссылки: `docs/VERIFICATION.md`. Исходный репозиторий сохранён в `reference/` для сравнения, не включается в пакет деплоя.
 
 ## Hypotheses and bundles journal
 
-Agents keep two journals through the Hub tools `bundle.*`: hypotheses (key, statement, target metric, expected change, status) and pairs of a landing and a creative with their ad runs. A pair needs a recorded hypothesis of the same client. Tools, the hypotheses table migration, the metrics entry proposal and how to copy the manifest to the Hub: [`src/mcp/README.md`](src/mcp/README.md#bundle-tools).
+Agents use the Hub `bundle.*` tools to read and record hypotheses, pairs, and PostHog metrics. A pair needs a recorded hypothesis of the same client. Run records are for an authorized operator. See the [bundle workflow](docs/decisions/landing-creative-bundles.md) and [MCP tool contracts](src/mcp/README.md#bundle-tools).

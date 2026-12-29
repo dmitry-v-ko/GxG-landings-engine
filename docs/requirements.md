@@ -71,11 +71,18 @@ The [2026-12-10 architecture](decisions/landing-tool-architecture.md) retains it
 | Section | Existing design and alignment needed |
 | --- | --- |
 | §4: core and ports | Retain and complete the hexagonal boundaries. Catalogue builds supplied page definitions; product-card reads, content preparation and section choice need application use cases behind ports. Analytics supplies embedded tracking configuration without management API calls in v1. Working measurement must be demonstrated; a new PostHog management API is not implied. |
-| §7: MCP contract | Requires prepared sections/content and has no explicit product or offer input. It returns `planned_urls`, with live confirmation through `effects.status`, while the effect result carries no URLs. Align the product-level request and confirmed UTM-link result; preserve signed propose/approval/execute/reconcile, pinned inputs and idempotency. This does not require a single synchronous MCP call. |
+| §7: MCP contract | The deployed publication tool accepts prepared variants. Identity-mode calls return `planned_utm_urls` and recover `live_utm_urls` by replaying the original request with the same key after verified publication. The product-level request remains a separate integration goal. Preserve signed propose/approval/execute/reconcile, pinned inputs and idempotency. |
 | §8: publication and A/B | Keep the configured client domain, distinct variant paths, private live-set preservation, consent and PostHog EU event attribution. Generate and return UTM links; integrate actual form-recipient acceptance. Design deviations require owner approval before publication. Traffic splitting remains with the campaign; no PostHog Experiment object or feature flag is required. |
 
 The [existing acceptance criteria](../intent/landing-tool/criteria.md), including AC-12/13/22–24, do not fully cover the agreed product-level workflow and need alignment. This document records required outcomes, not completed validation.
 
+Implementation snapshot, December 29, 2026. The pilot Hub policy requires a
+human decision for each publication. Hermes supplies prepared variants to the
+landing tool. Product intake exists as an internal use case with injected
+ports and a memory store. It is not registered as a Hub tool. Deployed reVerse
+forms save waitlist contacts in Loops. Refer to the [current deployment](runbooks/hermes-engine.md#running-setup)
+and the [MCP contract](../src/mcp/README.md) for operating instructions.
+
 ## Open implementation details
 
-The time target and D4 measurement boundaries, D1 UTM identity/lifecycle, corrected D2 CTA catalog, D5 provider independence, source responsibilities and owner-only design exception are settled above. Exact request/result/status schemas, product-card/CTA/receiver contracts, provider/model and product-fact handling policy, theme architecture/references/review channel, asynchronous orchestration, UTM encoding/allocation and remaining measurement conditions are open details in the [plan](implementation-plan.md). Approval of the requirements does not approve those proposals or authorize implementation, merge or deployment.
+The time target and D4 measurement boundaries, D1 UTM identity/lifecycle, corrected D2 CTA catalog, D5 provider independence, source responsibilities and owner-only design exception are settled above. The deployed publication contract is documented in the [MCP adapter](../src/mcp/README.md#persistent-utm-requests). The full product-level orchestration, provider selection, general CTA integrations and performance acceptance remain separate from that contract. The [implementation plan](implementation-plan.md) records the original proposals and acceptance conditions.

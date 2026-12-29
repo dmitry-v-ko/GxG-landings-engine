@@ -1,4 +1,52 @@
-# Landing engine on hermes-eu-01 — planned
+# Landing engine on hermes-eu-01
+
+## Running setup
+
+Read-only deployment check on December 29, 2026 found the landing engine and
+its builder in the Hub Compose stack on `hermes-eu-01`, running the
+`fcee9f007f32` engine image. The separate creative engine was running `a1ee17ba2123`.
+
+| Component | Active setup |
+| --- | --- |
+| Routing | GxG Hub routes the `landing` MCP connector to the landing engine. The Hermes `marketer` profile uses its own scoped Hub connection for `reverse`. |
+| Profiles | `profileSource: directory`. Both engines mount the versioned reVerse client profile read-only. An intent pins a profile version and its checksum. |
+| Building | `build.runner: container`. The engine sends build work to a separate unprivileged builder with no network. |
+| Publication | `publication.enabled: true` for `reverse`. Hub requires human approval for every landing publication. The publisher verifies the live Vercel routes before reporting success. |
+| Public pages | `https://lp.revrs.ai`. The Studio Vercel project serves `/v/<code>/` and rewrites Hub pages, their shared assets and `/api/hub-subscribe/` to the Hub Vercel project. New Hub pages use short codes. The existing `/h/...` URLs retain their routes. |
+| Waitlist | The engine packages `reverse`'s Loops delivery configuration with its pages. The form handler upserts a contact in the REVRS waitlist. The sending domain is configured in Loops. |
+| Bundles | The running engine has the Supabase bundle store configured. The marketer can create hypotheses and pairs through Hub. The campaign operator handles advertising and run records. |
+
+### Shared profile updates
+
+Build a new version with [`scripts/profile-bundle.mjs`](../../scripts/profile-bundle.mjs)
+and stage it in a clean directory. On macOS, use `COPYFILE_DISABLE=1` when
+archiving it to prevent AppleDouble `._*` files from being generated. Check
+the staged inventory for `._*` and `.DS_Store`. The bundle must contain only
+the paths in `CHECKSUMS.sha256` and the manifest itself. Load the exact staged
+version with both engines' `DirectoryProfileSource.get` before advancing
+`latest.json`. A valid pointer only proves that the version was selected.
+
+The December 29 check found `._*` files in `reverse/v5` and both running
+readers rejected that directory. A clean v5 rebuilt from the repository has
+the same checksum manifest as the deployed payload. The creative engine's
+earlier profile schema also lacked the optional `favicon` field. Validate the
+clean copy with both readers before retrying new work with v5. The creative
+reader needs the updated shared schema. Keep existing version pins intact.
+
+The runtime configuration lives in `/srv/hub/config/landing-engine.json`.
+Use the Hub Compose release process for the engine and builder. The
+[container build boundary](../../src/build-runner/README.md),
+[MCP contracts](../../src/mcp/README.md),
+[waitlist runbook](loops-waitlist.md) and
+[publisher recovery rules](../../src/adapters/vercel/README.md) describe the
+active interfaces and safeguards. For a publication with an uncertain
+outcome, check its Hub intent and reconcile the existing deployment before
+attempting another publication.
+
+## Historical T11 preparation
+
+The rest of this file records the T11 preparation proposal from December 2026.
+Use the running setup above for the Hub Compose deployment.
 
 This is T11 **preparation**, not an executed deployment or permission to deploy.
 No SSH, secret access, DNS change, provider publication or server command was

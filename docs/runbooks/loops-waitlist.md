@@ -5,15 +5,17 @@ team (audience). reVerse leads go only to the separate "reVerse" Loops team, nev
 Owner decision, 2026-12-24: switch reVerse on. Its leads go to the Loops team REVRS, private list
 "reVerse waitlist" (`cmy1u8y5ucrp50kvcelpkhwpa`), consent text version `2026-12-24`; the contact properties below
 were created in REVRS on 2026-12-24. The key `LOOPS_API_KEY_REVERSE` is a REVRS team API key kept only in the
-Vercel project env of the project that serves the form. The owner's Loops plugin in Codex is an interactive agent
-connection, not a runtime credential. Demo mode is switched off in `data/settings.json` only after the key works.
+Vercel environment of the project that serves the form. The owner's Loops plugin in Codex is an interactive agent
+connection. The form runtime uses its own API key. The current reVerse configuration has `demoMode: false`.
 
 ## How it works
 
-- `api/subscribe` (`src/subscribe.mjs`) validates the lead, returns `503 demo_mode` in demo mode, then
-  picks delivery from the client's `profile.json` → `leadDelivery`:
-  - `kind: "loops"` → `src/loops.mjs` `deliverToLoops`;
-  - absent or `kind: "webhook"` → the existing `LEAD_WEBHOOK_URL` path, unchanged.
+- The studio posts to `/api/subscribe`. Hub pages post to `/api/hub-subscribe/`.
+  The client domain rewrites the Hub route to the Hub Vercel project. Both routes use
+  [`src/subscribe.mjs`](../../src/subscribe.mjs), validate the lead, then return `503 demo_mode` in demo mode.
+- Studio delivery comes from the client's `profile.json` and Hub delivery from the
+  engine's `clients[].leadDelivery`. `kind: "loops"` uses [`deliverToLoops`](../../src/loops.mjs).
+  The studio web build can use `LEAD_WEBHOOK_URL` when Loops is absent. Hub pages require Loops.
 - One request per lead: `PUT https://app.loops.so/api/v1/contacts/update` (upsert by email, so a
   repeat sign-up updates the same contact). 8 s timeout, `redirect: "error"`, no retries.
   - `subscribed` is never sent. Loops subscribes new contacts by default; sending it would re-subscribe
@@ -33,7 +35,8 @@ connection, not a runtime credential. Demo mode is switched off in `data/setting
   hypothesis identifiers (`data-utm-campaigns`). Any other value is sent as `other`. Channel source and medium from a Hub request stay in the link (and reach Loops) but count for
   analytics only when listed in `analyticsUtmValues`. A bundle
   pair id (`p` + 16 letters a–p in `utm_content`) is sent as `pair_id`. A Meta ad id (`ad_id`, 16–20 digits, set by `ad_id={{ad.id}}` in the ad's URL parameters) is sent as `ad_id`. Loops still receives the full UTM. It is sent only
-  after the visitor accepted analytics, like every other event.
+  after the visitor accepted analytics, like every other event. With marketing consent,
+  Meta Pixel emits `Lead` after the same confirmed Loops response, once per page.
 
 ## Audience separation (enforced in code)
 
@@ -47,7 +50,7 @@ connection, not a runtime credential. Demo mode is switched off in `data/setting
 - The local stand serves one client, chosen at start: `LOCAL_LEAD_CLIENT` (default `reverse`) picks the
   page, its consent text, its versions and its lead delivery together. A gxg-test stand has only the
   gxg-test page, and a reVerse version submitted there is refused.
-- A page published through Hub (`landing.page.execute`) carries the same `/api/subscribe` function. Its
+- A page published through Hub (`landing.page.execute`) carries the handler at `/api/hub-subscribe/`. Its
   client config is the optional `leadDelivery` of that client in the engine config (`clients[]`), validated
   the same way at engine start. Without it the function answers `503 receiver_not_configured` before any
   transport; a Hub artifact never falls back to `LEAD_WEBHOOK_URL`.
@@ -138,27 +141,18 @@ Use only the owner-approved test address. Never print the key; the commands belo
 
 7. Repeat step 4 and confirm `mailingLists` is `{}`. Turn demo mode back on.
 
-## What the owner provides for reVerse
+## Configure a client or rotate its key
 
-1. The separate reVerse Loops team (created 2026-12-19) and its API key, added **by the owner** in the
-   Vercel project env as `LOOPS_API_KEY_REVERSE` (Production; Preview only if wanted). Never paste it in chat.
-2. The id of the waitlist mailing list in that team → `clients/reverse/profile.json`
-   `leadDelivery.mailingListId`.
-3. The approved consent text and its version label (e.g. `ru-2026-12-19`) →
-   `leadDelivery.consentTextVersion`. The current form says: «Согласен на обработку email для приглашения
-   в бета-тест.» If the text changes, change the template and the version together.
-4. Whether `userGroup` `reverse-waitlist` is the wanted name.
-5. The custom properties above, created in the reVerse team.
-6. A separate yes to switch on.
+1. Use a key from the client's Loops team. The owner sets `LOOPS_API_KEY_REVERSE` in the Vercel project
+   environment serving the reVerse form. Check the specific Studio or Hub project before rotating a key.
+2. Use the client's own mailing list and custom properties. Set `mailingListId`, `userGroup` and
+   `consentTextVersion` in the relevant `leadDelivery` settings. Change the form text and version together.
+   Hub publications record the consent version per page. Publishing a new version preserves previous entries.
+3. After approval to enable collection, set `demoMode: false` with the correct `baseUrl`, publish and submit
+   an authorized test address. Confirm the saved contact and attribution in the client's Loops team.
 
-## Switching on later
-
-1. PR that fills `mailingListId` and `consentTextVersion` in `clients/reverse/profile.json`.
-2. Owner sets `LOOPS_API_KEY_REVERSE` in Vercel.
-3. After the owner's yes: set `demoMode: false` (and a real `baseUrl`), deploy, submit one test email,
-   check it in the reVerse team, then announce.
-
-Rollback: set `demoMode: true` and redeploy, or remove `leadDelivery` to go back to the webhook path.
+To pause collection, set `demoMode: true` and republish. A Studio web build may use its webhook path.
+A Hub build with no Loops recipient fails closed with `503 receiver_not_configured`.
 
 ## Emails
 
