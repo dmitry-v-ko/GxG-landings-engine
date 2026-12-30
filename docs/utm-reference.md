@@ -2,19 +2,17 @@
 
 Справка для владельца. Что генератор лендингов и генератор креативов делают с UTM-метками на самом деле, по коду.
 
-- Источник: репозиторий `dmitry-v-ko/GxG-landings-engine`, ветка `main`, коммит `b8cf626` (24.12.2026).
-- Дополнительно смотрели: `GxG-creatives-engine` (`2722c89`), навык маркетолога `hermes-agent-admin/skills/reverse-bundles`, реестр развёртываний `data/deployments.json` в home-coding.
-- Ссылки на код ведут на `main`. Номера строк взяты из коммита `b8cf626` и могут сдвинуться после новых правок.
+Сверено 29.12.2026 с `GxG-landings-engine` (`b7ede7b`), `GxG-creatives-engine` (`a1ee17b`) и установленным навыком маркетолога. Рабочая конфигурация описана в [инструкции развёртывания](runbooks/hermes-engine.md#running-setup).
 
 ---
 
 ## Коротко
 
-1. Генератор креативов ссылок **не делает**: он рисует картинку и возвращает только `creative_id` и файл. Отдельного генератора рекламных ссылок нет.
+1. `creative.image.render` возвращает `intent_id` и статус. После рендера Hermes получает PNG и его описание через закрытый сокет загрузки.
 2. Ссылку с метками собирает **генератор лендингов**, когда сохраняет «связку» — пару «версия лендинга + креатив» (инструмент `bundle.pair.create`).
 3. `ad_id={{ad.id}}` в ссылку не вшит. Человек вписывает его вручную в Ads Manager, в поле «Параметры URL».
-4. Страница читает метки из адреса один раз, при открытии. Нигде их не запоминает: ни в sessionStorage, ни в cookie.
-5. Сейчас заявки с лендингов на lp.revrs.ai не сохраняются. Включён демо-режим, не заполнены настройки Loops, а форма отправляет заявку не в тот проект Vercel.
+4. Страница использует метки своего URL. При первом переходе с метками она сохраняет их в `sessionStorage`, чтобы подставлять их на страницах без меток в той же вкладке.
+5. Страницы Hub на `lp.revrs.ai` отправляют заявки через `/api/hub-subscribe/` в список ожидания REVRS в Loops. `ad_id` с 16–20 цифрами сохраняется в Loops как `adId`.
 
 ---
 
@@ -111,14 +109,14 @@ https://lp.revrs.ai/0abc12/?utm_campaign=l-lcbimadkbnclgncofpcoblclmnkjmfoo&utm_
 | --- | --- |
 | Откуда | Человек вручную вписывает `ad_id={{ad.id}}` в поле «Параметры URL» объявления, Meta подставляет номер ([`docs/runbooks/meta-ads-utm.md#L25`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/meta-ads-utm.md#L25)). Генераторы его в ссылку не добавляют |
 | Формат | 16–20 цифр, `^\d{16,20}$`. Телефон (до 15 цифр), текст или неподставленный `{{ad.id}}` не проходят ([`public/landing.js#L74`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L74)) |
-| Куда попадает | Только в события PostHog как `ad_id`. **В заявку и в Loops не попадает** (см. «Пробелы») |
+| Куда попадает | В события PostHog и в заявку как `ad_id`, в контакт Loops как `adId` |
 | Связь со связкой | Запись о запуске (`bundle.run.add`) хранит номер объявления в поле `ad_ref`, до 128 символов `[A-Za-z0-9_.:-]` ([`schemas/bundle-run-add.input.json#L10`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/schemas/bundle-run-add.input.json#L10)). Человек вводит его руками |
 
 ### Номер лендинга, ревизия, вариант
 
 | Что | Формат | Где видно |
 | --- | --- | --- |
-| Номер лендинга `landing_id` | `l-[a-p]{32}`, 34 символа. Один на лендинг навсегда | в адресе страницы, `data-landing-id`, `data-campaign`, PostHog `landing_id`, Loops `landingCampaign` |
+| Номер лендинга `landing_id` | `l-[a-p]{32}`, 34 символа. Один на лендинг навсегда | в старых длинных адресах, `data-landing-id`, `data-campaign`, PostHog `landing_id`, Loops `landingCampaign` |
 | Ревизия `revision_id` | `r-[a-p]{32}`. Новая при каждом перевыпуске | в адресе старых страниц `/h/<лендинг>-<ревизия>/…`. В связке это `landing.version` |
 | Код страницы | `[a-z0-9]{6}` с цифрой. Новый у каждой страницы новой публикации или перевыпуска | весь адрес новой страницы `/<код>/` ([`src/core/publish.mjs`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs), `planUrls`); хранится в журнале идентичностей движка |
 | Ключ варианта | slug `[a-z0-9-]`, до 40 символов, например `a`, `original-full` | последняя часть адреса старых страниц, `data-variant`, PostHog `variant` |
@@ -141,7 +139,7 @@ Slug. В связке он становится `utm_campaign`, на стран�
 ```
 гипотеза (журнал) ──► публикация лендинга ──► адрес /<код>/ (старые: /h/l-…-r-…/<вариант>/)
                                                    │
-креатив (creative.image.render) ──► creative_id + sha256 файла
+креатив (creative.image.render) ──► intent_id ──► сокет загрузки: creative_id + files[]
                                                    │
                        bundle.pair.create ◄────────┘
                                │
@@ -150,7 +148,7 @@ Slug. В связке он становится `utm_campaign`, на стран�
                 Ads Manager: Website URL = ссылка связки; Параметры URL = ad_id={{ad.id}}
 ```
 
-- Генератор креативов (`GxG-creatives-engine`) отдаёт только `creative_id` вида `cr-<16 hex>` и файл `<клиент>/<creative_id>/<sha256>.png`. Ссылок и меток в нём нет.
+- Запрос рендера возвращает `intent_id` и статус. После успеха Hermes получает из закрытого канала `creative_id` вида `cr-<16 hex>` и `files[]` с путями вида `<клиент>/<creative_id>/<sha256>.png` и хешами файлов. Рекламную ссылку делает `bundle.pair.create`.
 - Навык маркетолога кладёт в связку **только квадратный креатив** из пары размеров (дизайн A, если рендерили оба). Вертикальный 9:16 и дизайн B в связку не входят, они остаются в папке на Google Drive.
 - Адрес лендинга передаётся в связку **без query**. Схема это требует ([`schemas/bundle-pair-create.input.json#L11`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/schemas/bundle-pair-create.input.json#L11)), а навык запрещает подставлять `*_utm_urls`. Версией лендинга служит `revision_id`.
 - Адрес связки обязан быть на сайте клиента ([`src/mcp/bundles.mjs#L73`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/mcp/bundles.mjs#L73)).
@@ -168,13 +166,13 @@ Slug. В связке он становится `utm_campaign`, на стран�
 
 | Что | Где | Срок |
 | --- | --- | --- |
-| UTM и `ad_id` | только в памяти открытой страницы ([`public/landing.js#L56-L74`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L56)) | до перехода или перезагрузки без меток |
-| Случайный номер браузера для PostHog | localStorage `reverse-ph-id` | пока его не сотрут |
+| UTM и `ad_id` | `sessionStorage` (`reverse-attribution`) и параметры открытой страницы | первый набор сохраняется на время вкладки. URL со своими метками имеет приоритет |
+| Идентификатор браузера PostHog | хранилище SDK после согласия | до отзыва согласия или очистки браузерного хранилища |
 | Согласия | localStorage `reverse-analytics`, `reverse-marketing`, cookie баннера | пока его не сотрут |
 
-### В заявке (`POST /api/subscribe`)
+### В заявке
 
-Страница отправляет: `email`, `consent`, `source` (`hero`/`closing`), `version`, `campaign`, `build` и `utm` — пять меток как есть, до 150 символов ([`public/landing.js#L475-L489`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L475)). Сервер оставляет только эти пять меток, обрезает их до 150 символов ([`src/leads.mjs#L13-L21`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/leads.mjs#L13)) и берёт `campaign` из своего реестра страниц, а не из запроса ([`src/subscribe.mjs#L9-L14`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/subscribe.mjs#L9)).
+Студия отправляет `POST /api/subscribe`, страницы Hub — `POST /api/hub-subscribe/`. Форма передаёт `email`, `consent`, `source` (`hero`/`closing`), `version`, `campaign`, `build` и `utm`. В `utm` входят пять UTM до 150 символов и `ad_id`, если он содержит 16–20 цифр. Сервер определяет кампанию и версию согласия страницы Hub по собственному реестру. [Код формы](../public/landing.js), [валидация заявки](../src/leads.mjs), [обработчик](../src/subscribe.mjs).
 
 ### В Loops (контакт)
 
@@ -188,6 +186,7 @@ Slug. В связке он становится `utm_campaign`, на стран�
 | `landingForm` | `hero` / `closing` | `closing` |
 | `utmSource` … `utmTerm` | метки как пришли, если есть | `meta`, `paid`, `budget-control`, `pinjipccbokkijcdi` |
 | `pairId` | номер связки, если `utm_content` на него похож | `pinjipccbokkijcdi` |
+| `adId` | подтверждённый форматом номер объявления Meta | `120212345678901234` |
 | `waitlistConsent*` | согласие, время, версия текста | |
 
 Эти свойства нужно заранее создать в команде Loops, иначе Loops отклонит запрос ([`docs/runbooks/loops-waitlist.md#L62`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/loops-waitlist.md#L62)).
@@ -235,67 +234,54 @@ GA получает только `version`, `campaign`, `source`. `page_location
 1. Посетитель кликает по объявлению и попадает на страницу по ссылке связки с `ad_id`.
 2. Если он разрешил аналитику, PostHog получает `landing_view` с `pair_id` и `ad_id`.
 3. Посетитель оставляет email. После ответа сервера `saved: "loops"` в PostHog уходит `lead_saved` с теми же `pair_id` и `ad_id`.
-4. В Loops у контакта появляются `utmCampaign` (гипотеза), `utmContent`/`pairId` (связка) и `landingCampaign` (лендинг). `ad_id` в Loops не попадает.
+4. В Loops у контакта появляются `utmCampaign` (гипотеза), `utmContent`/`pairId` (связка), `landingCampaign` (лендинг) и `adId` (объявление, если номер прошёл проверку).
 5. Отчёт по связке (`bundle.metrics.record`) считает `lead_saved` по `pair_id` только в production и без `utm_source=qa`.
 6. Сопоставление с расходами идёт по `ad_ref` в записи о запуске, а оттуда к `pair_id`.
 
-Атрибуция получается «по последнему клику в рамках одной открытой страницы». В Loops при повторной заявке с тем же email новые метки **перезаписывают** старые. Пустые метки старые не стирают.
+На странице используются её собственные метки или первая сохранённая атрибуция этой вкладки. В Loops при повторной заявке с тем же email переданные метки обновляют контакт. Отсутствующие поля сохраняют прежние значения.
 
 ---
 
-# Пробелы и риски
+# Ограничения
 
-Что видно в коде на `main`. Отсортировано от важного к мелкому.
-
-| # | Что не так | Почему это важно | Где |
-| --- | --- | --- | --- |
-| 1 | **Заявки с лендингов Hub на lp.revrs.ai сейчас не сохраняются.** Домен обслуживает проект студии `reverse-landing-versions`. Он перенаправляет в проект Hub только `/h`, `/_astro`, `/_assets`, `/_tracking`, а `/api/subscribe` оставляет себе. Обработчик студии не знает страниц Hub и, по коду, ответит `400 invalid_request` | Ни одна заявка с рекламной страницы не дойдёт до Loops | [`src/build.mjs#L174-L180`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/build.mjs#L174), [`src/subscribe.mjs#L9-L14`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/subscribe.mjs#L9) |
-| 2 | **Включён демо-режим, Loops для reVerse не настроен.** `demoMode: true`; у reVerse пустые `mailingListId` и `consentTextVersion` | Форма показывает «демонстрация», ответ `503`. Даже без демо-режима будет `receiver_not_configured` | [`data/settings.json#L4`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/data/settings.json#L4), [`clients/reverse/profile.json#L14-L21`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/clients/reverse/profile.json#L14) |
-| 3 | **UTM не переживает переход и возврат.** Метки читаются из адреса один раз и хранятся только в памяти страницы. Нет sessionStorage, нет cookie | Переход на другую страницу, перезагрузка без меток или возврат позже — и заявка уходит без меток и без `pair_id`. Переходы по якорям внутри страницы метки не теряют: query остаётся в адресе | [`public/landing.js#L56-L74`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L56) |
-| 4 | **`ad_id` не попадает в заявку и в Loops**, только в PostHog | Лид в Loops нельзя привязать к объявлению напрямую, только через `pairId` | [`public/landing.js#L480-L488`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L480), [`src/leads.mjs#L13-L21`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/leads.mjs#L13) |
-| 5 | **Нет события `Lead` в Meta Pixel.** Уходит только `PageView` | Meta не может оптимизировать рекламу на заявки | [`public/landing.js#L158-L166`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L158) |
-| 6 | **`ad_id` не вшит в ссылку.** Его вписывает человек в «Параметры URL» | Забыли или опечатались — номера объявления в данных не будет. Код это не проверяет | [`docs/runbooks/meta-ads-utm.md#L25`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/meta-ads-utm.md#L25) |
-| 7 | **В связке только квадратный креатив.** Вертикальный 9:16 и дизайн B в связку не входят | Если вертикальный креатив или дизайн B запустить отдельным объявлением по той же ссылке, их результаты смешаются в одном `pair_id` | навык `reverse-bundles`, шаг 8 |
-| 8 | **Гипотеза связки не сверяется с гипотезой лендинга.** `planPair` не проверяет, что `hypothesis` связки равна ключу гипотезы страницы | При расхождении PostHog запишет `utm_campaign=other`. Связка всё равно посчитается по `pair_id` | [`src/bundles.mjs#L58-L69`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L58) |
-| 9 | **Разные правила формата ключа гипотезы.** Связка допускает `_` и до 63 символов, страница — только `a-z0-9-` и до 40 | Ключ с `_` или длиннее 40 символов не может совпасть с ключом страницы, поэтому кампания уйдёт как `other` | [`schemas/bundle-pair-create.input.json#L7`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/schemas/bundle-pair-create.input.json#L7), [`src/adapters/posthog/tracking.mjs#L26-L28`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/tracking.mjs#L26) |
-| 10 | **Канал в ссылке публикации допускает свободный текст** (до 100 символов, кириллица, заглавные). Аналитика принимает только список | `Facebook` или `рассылка` в ссылке превратятся в `other` | [`src/core/publish.mjs#L54-L60`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L54) |
-| 11 | **Кампания студии допускает заглавные и до 100 символов**, а в `data-utm-campaigns` попадают только `[a-z0-9_.-]{1,64}` | Кампания с заглавными или длиннее 64 символов в аналитике всегда `other`, хотя в заявке сохранится | [`src/engine.mjs#L138`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/engine.mjs#L138), [`src/build.mjs#L74-L76`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/build.mjs#L74) |
-| 12 | **В Loops метки перезаписываются последней заявкой** (upsert по email) | Первый источник лида теряется, если человек оставил заявку дважды с разных ссылок | [`src/loops.mjs#L79-L80`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/loops.mjs#L79) |
-| 13 | **Ревизии лендинга нет в Loops.** `landingVersion` = `<гипотеза>-<вариант>`, одинаковый у всех ревизий | Для лидов без связки не понять, какая ревизия страницы их привела | [`src/loops.mjs#L66-L78`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/loops.mjs#L66) |
-| 14 | **Цифры PostHog и Loops не сойдутся.** PostHog видит посетителя только после согласия на аналитику, Loops получает метки любой заявки | В отчёте по связке лидов меньше, чем в Loops. Это не ошибка, а следствие согласий | [`public/landing.js#L197-L226`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L197) |
-| 15 | **GA не видит UTM**: адрес без query, пустой referrer, в событиях меток нет | Если GA подключат, отчёт по источникам в нём будет пустым | [`public/landing.js#L229-L235`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L229), [`#L259`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L259) |
-| 16 | **`data-utm-content` (`v-a`) есть на странице, но скрипт его не читает** | Мелочь: вариант всё равно известен из `data-variant` | [`src/adapters/posthog/tracking.mjs#L63`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/tracking.mjs#L63) |
-| 17 | **Ссылка связки зашивает адрес на момент создания.** Если адрес лендинга изменится, старые ссылки продолжат вести на прежний адрес | Нужна новая связка и новое объявление | [`docs/runbooks/meta-ads-utm.md#L64-L66`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/meta-ads-utm.md#L64) |
-| 18 | **Свойства Loops надо создать вручную до включения.** Без них Loops отклонит контакт, и посетитель увидит ошибку | Включение приёма заявок может сорваться на этом шаге | [`docs/runbooks/loops-waitlist.md#L62-L74`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/loops-waitlist.md#L62) |
+| Ограничение | Почему это важно | Где |
+| --- | --- | --- |
+| Первая атрибуция хранится в пределах одной вкладки | При независимом открытии страницы без меток параметров для атрибуции может не быть | [`public/landing.js`](../public/landing.js) |
+| `ad_id` добавляет оператор в «Параметры URL» объявления | Без подстановки `ad_id={{ad.id}}` в данных может быть только номер связки | [Настройка объявления](runbooks/meta-ads-utm.md#как-поставить-в-ads-manager) |
+| **В связке только квадратный креатив.** Вертикальный 9:16 и дизайн B в связку не входят | Если вертикальный креатив или дизайн B запустить отдельным объявлением по той же ссылке, их результаты смешаются в одном `pair_id` | навык `reverse-bundles`, шаг 8 |
+| **Гипотеза связки не сверяется с гипотезой лендинга.** `planPair` не проверяет, что `hypothesis` связки равна ключу гипотезы страницы | При расхождении PostHog запишет `utm_campaign=other`. Связка всё равно посчитается по `pair_id` | [`src/bundles.mjs#L58-L69`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/bundles.mjs#L58) |
+| **Разные правила формата ключа гипотезы.** Связка допускает `_` и до 63 символов, страница — только `a-z0-9-` и до 40 | Ключ с `_` или длиннее 40 символов не может совпасть с ключом страницы, поэтому кампания уйдёт как `other` | [`schemas/bundle-pair-create.input.json#L7`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/schemas/bundle-pair-create.input.json#L7), [`src/adapters/posthog/tracking.mjs#L26-L28`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/tracking.mjs#L26) |
+| **Канал в ссылке публикации допускает свободный текст** (до 100 символов, кириллица, заглавные). Аналитика принимает только список | `Facebook` или `рассылка` в ссылке превратятся в `other` | [`src/core/publish.mjs#L54-L60`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/core/publish.mjs#L54) |
+| **Кампания студии допускает заглавные и до 100 символов**, а в `data-utm-campaigns` попадают только `[a-z0-9_.-]{1,64}` | Кампания с заглавными или длиннее 64 символов в аналитике всегда `other`, хотя в заявке сохранится | [`src/engine.mjs#L138`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/engine.mjs#L138), [`src/build.mjs#L74-L76`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/build.mjs#L74) |
+| **В Loops метки перезаписываются последней заявкой** (upsert по email) | Первый источник лида теряется, если человек оставил заявку дважды с разных ссылок | [`src/loops.mjs#L79-L80`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/loops.mjs#L79) |
+| **Ревизии лендинга нет в Loops.** `landingVersion` = `<гипотеза>-<вариант>`, одинаковый у всех ревизий | Для лидов без связки не понять, какая ревизия страницы их привела | [`src/loops.mjs#L66-L78`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/loops.mjs#L66) |
+| **Цифры PostHog и Loops не сойдутся.** PostHog видит посетителя только после согласия на аналитику, Loops получает метки любой заявки | В отчёте по связке лидов меньше, чем в Loops. Это не ошибка, а следствие согласий | [`public/landing.js#L197-L226`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L197) |
+| **GA не видит UTM**: адрес без query, пустой referrer, в событиях меток нет | Если GA подключат, отчёт по источникам в нём будет пустым | [`public/landing.js#L229-L235`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L229), [`#L259`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/public/landing.js#L259) |
+| **`data-utm-content` (`v-a`) есть на странице, но скрипт его не читает** | Мелочь: вариант всё равно известен из `data-variant` | [`src/adapters/posthog/tracking.mjs#L63`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/adapters/posthog/tracking.mjs#L63) |
+| **Ссылка связки зашивает адрес на момент создания.** Если адрес лендинга изменится, старые ссылки продолжат вести на прежний адрес | Нужна новая связка и новое объявление | [`docs/runbooks/meta-ads-utm.md#L64-L66`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/meta-ads-utm.md#L64) |
+| **Свойства Loops надо создать вручную до включения.** Без них Loops отклонит контакт, и посетитель увидит ошибку | Включение приёма заявок может сорваться на этом шаге | [`docs/runbooks/loops-waitlist.md#L62-L74`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/docs/runbooks/loops-waitlist.md#L62) |
 
 Не проверено: сохраняет ли редирект Vercel `/` → `/v/<код>/` на старых страницах query-строку. В коде это явно не задано ([`src/build.mjs#L183-L189`](https://github.com/dmitry-v-ko/GxG-landings-engine/blob/main/src/build.mjs#L183)).
 
 ---
 
-# Планируется
+# Реализованные проверки
 
-Решение уже принято. Сделать три вещи.
-
-### 1. Событие `Lead` в Meta Pixel
+### Событие `Lead` в Meta Pixel
 
 - `fbq('track', 'Lead')` отправляется **только после того, как сервер подтвердил запись email**: ответ `ok` и `saved: "loops"`.
 - Не отправляется при клике, при ошибке, в демо-режиме и при повторной отправке формы.
 - Только при согласии на рекламу (marketing).
 - Email в событие не передаётся никогда.
 
-### 2. UTM и номера живут всю сессию
+### Атрибуция в пределах вкладки
 
-- `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, а также номера креатива и лендинга (`ad_id`, `pair_id`, лендинг, вариант) сохраняются с **первого захода** на лендинг и держатся всю сессию.
-- Они уходят вместе с заявкой.
-- Уже сохранённые значения **не перезаписываются**.
-- Закрывает пробелы 3 и 4.
+- Первый URL с пятью UTM и `ad_id` сохраняет имеющиеся параметры в `sessionStorage` вкладки. Сам URL может содержать любое подмножество этих параметров.
+- Страницы со своими метками используют их, а страницы без меток подставляют сохранённый набор. Сохранённый набор при этом остаётся прежним.
+- Идентификаторы лендинга и варианта приходят из собранной страницы. `pair_id` получается из `utm_content` подходящего формата.
 
-### 3. Приём заявок на lp.revrs.ai
+### Приём заявок на lp.revrs.ai
 
-- Исправить маршрут `/api/subscribe` на lp.revrs.ai, чтобы форма страницы Hub попадала в обработчик Hub.
-- Включить запись заявок reVerse в Loops: выключить демо-режим, заполнить список и версию текста согласия, создать свойства контакта.
-- Закрывает пробелы 1, 2 и 18.
-
-> Реализация пунктов 1 и 2 и исправление маршрута из пункта 3: https://github.com/dmitry-v-ko/GxG-landings-engine/pull/65 (в работе). Пока он не слит в `main`, разделы выше описывают поведение без этих правок.
->
-> Уточнение к пункту 2: если ссылка страницы содержит свои метки, действуют они; сохранённые в вкладке метки подставляются только на страницы без меток. Сохранённое значение первого захода не перезаписывается.
+- Страница Hub использует `/api/hub-subscribe/`. Этот маршрут ведёт в проект Hub, а `/api/subscribe` остаётся маршрутом студии.
+- Рабочая конфигурация reVerse использует свою команду и свой список Loops. Условия подключения и проверка контакта описаны в [инструкции Loops](runbooks/loops-waitlist.md).
+- Изменения маршрута, атрибуции и события Meta `Lead` вошли в [PR #65](https://github.com/dmitry-v-ko/GxG-landings-engine/pull/65).

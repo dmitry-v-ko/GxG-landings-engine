@@ -38,10 +38,9 @@ Supply these dependencies to `createLandingServer`:
 - `catalogue`: the `Catalogue` port: `list()` returns `{version, layouts,
   blocks}`; `build({page, tokens, assets})` returns file bytes. The adapter maps
   metadata to the public `{catalogue_version, layouts, types}` shape and
-  gathers only pinned profile assets for building. Supply the production
-  catalogue through T7's isolated build runner and T6's tracking gate in the
-  deployment composition; this adapter never starts a shell or bypasses those
-  implementations. Tests use in-memory ports, not the in-progress adapters.
+  gathers only pinned profile assets for building. The deployment composition
+  supplies the Astro catalogue, isolated build runner and tracking gate.
+  The MCP adapter delegates to those ports. See the [running setup](../../docs/runbooks/hermes-engine.md#running-setup).
 - `intentStore`: `ApprovalServiceClient({baseUrl, privateKey})`, or a port
   implementing `create(intent, {signal})` and
   `dispatch(executionId, executionToken)`. The client mints a fresh 60-second
@@ -92,13 +91,10 @@ schemas. `test/fixtures/mcp/*.schema.json` are unmodified copies from the same
 Hub commit. The SEC-03 Unicode hash vector was computed independently using
 Python `json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=False)`.
 
-Hub's `check-connectors --connector <dir>` currently requires a Python
-`pyproject.toml` and an ASGI harness; it exits 2 for this Node connector before
-running checks. The Node contract tests validate its manifest and wire schemas;
-they are not a claim that the Python conformance runner passed. T9/T11 still
-need the ContextForge stand check (gateway bearer on every upstream request),
-effect tools initially disabled, public-URL exception, production port wiring,
-and real readiness probes. No production service was contacted by these tests.
+The Node contract tests validate the manifest and wire schemas with local
+ports. Use the [running setup](../../docs/runbooks/hermes-engine.md#running-setup)
+and its release evidence for live deployment checks. Hub's Python
+`check-connectors` harness uses a different test entry point.
 
 The Hub registration mismatch noted for T9 is resolved: the connector id, the
 JWT audience and the issuer of the engine's service JWTs to the Approval
@@ -112,11 +108,11 @@ the server lists the two landing tools and the bundle execute paths return
 401. Core logic is in `src/bundles.mjs`; `src/mcp/bundles.mjs` only
 validates, builds intents and runs approved effects.
 
-Creatives are not rendered here. Since 2026-12-19 (owner decision) the ad
-creative generator is the separate service GxG-creatives-engine with its own
-Hub connector `creative` and tool `creative.image.render`, so new creative
-formats never depend on landings. The only contract between the two is the
-file shape a pair accepts (below).
+The separate [creative engine](https://github.com/dmitry-v-ko/GxG-creatives-engine)
+owns rendering. The `creative.image.render` tool returns an intent ID and
+status. The marketer retrieves the artifact after success through the creative
+engine's client-bound download socket, then passes the file descriptors below
+to `bundle.pair.create`.
 
 | Tool | Class | Does | Executes via |
 | --- | --- | --- | --- |
@@ -144,8 +140,7 @@ The pair id covers the landing and creative only. If that pair is already
 stored, `bundle.pair.create` returns the stored link when hypothesis, landing,
 creative and link match, and `conflict` otherwise, both at propose and before
 dispatch. Creative file paths must be `<client>/<creative_id>/<sha256>.png` of
-the same client and creative, as `creative.image.render` of the creatives
-engine returns them.
+the same client and creative. Use the artifact receipt's `files[]` descriptors.
 
 ## Hypotheses journal
 
@@ -162,12 +157,10 @@ already carry. Every new pair, from these tools or the CLI
 refuses a key without a record for the same client and company; pairs imported
 from the old git ledger (`bundle import-ledger`) skip that check.
 
-The table needs a migration before these rows can be written:
+New journal installations need the hypotheses migration:
 `supabase/migrations/20261219160000_landing_creative_bundles_hypotheses.sql` in
-dmitry-v-ko/gxg_agents_v2 ([PR #403](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/403), not applied). Until it is
-applied, `bundle.hypothesis.create` fails at the store, and `bundle.pair.create`
-refuses every hypothesis, because none is recorded. Apply the migration before
-deploying this engine version.
+dmitry-v-ko/gxg_agents_v2 ([PR #403](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/403)).
+Verify the schema on the target database before enabling journal writes.
 
 ## Metrics entries
 
@@ -209,8 +202,8 @@ policy.
 - The totals query counts `landing_view`, `cta_click` and `lead_saved` events
   with `properties.pair_id = <pair_id>` (the page copies it from
   `utm_content`), `environment = production`, excluding `utm_source=qa`, from
-  `from` 00:00 UTC up to the day after `to`; versions are `version`
-  (catalogue pages: `landing_id`). Every inlined value matches a closed pattern
+  `from` 00:00 UTC up to the day after `to`. The breakdown prefers the event's
+  `version` and falls back to `landing_id`. Every inlined value matches a closed pattern
   first. Version values come from page events anyone can send, so a value
   outside `[A-Za-z0-9@._:/-]{1,120}` is reported as `other`.
 - **Replay and idempotency.** Hub keeps idempotency keys per requester, so the
@@ -248,16 +241,16 @@ or other permission bits; the engine refuses to start otherwise), and each
 client's `posthogProjectId` is its PostHog project. A client without a project,
 or an engine without `bundles.metrics`, answers `effect_disabled`.
 
-The table needs
+New journal installations also need
 `supabase/migrations/20261219230000_landing_creative_bundles_metrics.sql` in
-dmitry-v-ko/gxg_agents_v2 ([PR #404](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/404), not applied) before the first entry can be written.
+dmitry-v-ko/gxg_agents_v2 ([PR #404](https://github.com/dmitry-v-ko/gxg_agents_v2/pull/404)) before recording metrics.
 
 ## Copying the manifest to the Hub
 
-The Hub keeps a copy of this connector's manifest and schemas in GxG-hub at
-`deploy/railway/manifests/landing/`. After a change is merged, copy
-`gxg-manifest.yaml` there unchanged and copy every file it names into
-`deploy/railway/manifests/landing/schemas/` byte for byte;
+The Hub keeps this connector's manifest and schemas in GxG-hub at
+`deploy/railway/manifests/landing/`. Keep the manifest's connector fields and
+tool definitions identical, preserve Hub's `card` metadata, and copy the tool
+schemas the manifest names into that directory byte for byte.
 `test/mcp/contracts.test.mjs` validates this manifest against the Hub schema.
 Grants and the approval policy of each new execute path are part of the same
 Hub change and need the owner's approval (`widening-approved`).

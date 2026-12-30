@@ -1,5 +1,7 @@
 # Design: the landing engine as a publishing tool behind GxG Hub
 
+> Architecture decision from December 10, 2026. For the active Compose deployment, profile directory and current human approval policy, see the [running setup](../runbooks/hermes-engine.md#running-setup). The [MCP adapter](../../src/mcp/README.md) and `gxg-manifest.yaml` document the implemented tool contract.
+
 Status: **architecture agreed by the owner on 2026-12-10** with the changes in section 0. Docs only: no code, no file moves, no deployments.
 Date: 2026-12-10. Base: engine `main` at `1d8e76f`; GxG Hub `origin/main` at `b788365`.
 Intent: [`docs/intent.md`](../intent.md). Criteria: [`intent/landing-tool/criteria.md`](../../intent/landing-tool/criteria.md). Profile schema: [`docs/schemas/client-profile.v1.schema.json`](../schemas/client-profile.v1.schema.json). Block catalogue plan: [`docs/CATALOG-MIGRATION-PLAN.md`](../CATALOG-MIGRATION-PLAN.md) (committed here unchanged from the local copy of 2026-12-04).
