@@ -1,0 +1,9 @@
+# Default gitleaks rules plus xAI API keys, which the default set does not detect on their own.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "xai-api-key"
+description = "xAI API key"
+regex = '''\bxai-[A-Za-z0-9]{40,}\b'''
+keywords = ["xai-"]
